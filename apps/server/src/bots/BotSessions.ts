@@ -150,8 +150,13 @@ const PROMPT_CACHE_MS = 60 * 60_000;
 const COMPACT_STEP = "compact-";
 
 /** Describes a finished compaction for the thread. */
-const compactNote = (trigger: "manual" | "auto") =>
-  trigger === "auto" ? "Conversation compacted automatically" : "Conversation compacted";
+const compactNote = (trigger: "manual" | "auto" | "idle") => {
+  if (trigger === "idle") {
+    return "Conversation compacted after idle time";
+  }
+
+  return trigger === "auto" ? "Conversation compacted automatically" : "Conversation compacted";
+};
 
 /** Gives a clone a name that no other bot has, so that `@Name` finds exactly one bot. */
 const uniqueName = (wanted: string, bots: ReadonlyArray<StoredBot>) => {
@@ -1757,7 +1762,11 @@ export class BotSessions extends Context.Service<
             );
             setStepStatus(runtime, new Set(running.map((step) => step.id)));
 
-            yield* record(runtime, botId, "compact", compactNote(message.compact_metadata.trigger));
+            // The SDK reports the /compact that clots sends after idle time as manual.
+            const trigger = runtime.compactsBeforePrompt
+              ? "idle"
+              : message.compact_metadata.trigger;
+            yield* record(runtime, botId, "compact", compactNote(trigger));
 
             return;
           }
