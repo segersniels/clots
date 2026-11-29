@@ -149,21 +149,9 @@ const PROMPT_CACHE_MS = 60 * 60_000;
 /** The start of the id of the step that shows a compaction while it runs. */
 const COMPACT_STEP = "compact-";
 
-/** Writes a token count the short way, for example 4.5k or 180k. */
-const shortTokens = (tokens: number) =>
-  tokens < 10_000 ? `${(tokens / 1000).toFixed(1)}k` : `${Math.round(tokens / 1000)}k`;
-
-/** Describes a finished compaction for the thread, for example "Conversation compacted · 180k → 32k tokens". */
-const compactNote = (trigger: "manual" | "auto", before: number, after: number | undefined) => {
-  const what =
-    trigger === "auto" ? "Conversation compacted automatically" : "Conversation compacted";
-
-  if (after === undefined) {
-    return `${what} · ${shortTokens(before)} tokens before`;
-  }
-
-  return `${what} · ${shortTokens(before)} → ${shortTokens(after)} tokens`;
-};
+/** Describes a finished compaction for the thread. */
+const compactNote = (trigger: "manual" | "auto") =>
+  trigger === "auto" ? "Conversation compacted automatically" : "Conversation compacted";
 
 /** Gives a clone a name that no other bot has, so that `@Name` finds exactly one bot. */
 const uniqueName = (wanted: string, bots: ReadonlyArray<StoredBot>) => {
@@ -1769,8 +1757,7 @@ export class BotSessions extends Context.Service<
             );
             setStepStatus(runtime, new Set(running.map((step) => step.id)));
 
-            const { trigger, pre_tokens, post_tokens } = message.compact_metadata;
-            yield* record(runtime, botId, "compact", compactNote(trigger, pre_tokens, post_tokens));
+            yield* record(runtime, botId, "compact", compactNote(message.compact_metadata.trigger));
 
             return;
           }
