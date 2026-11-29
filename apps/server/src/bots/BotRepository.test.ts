@@ -327,3 +327,32 @@ test("the operator's order holds, a new bot comes last, and a bot that joins a g
   expect(reordered).toEqual(["Nova", "Scout", "Atlas", "Late"]);
   expect(afterJoin).toEqual(["Scout", "Atlas", "Late", "Nova"]);
 });
+
+test("a pinned bot keeps its project and goes after the other pinned bots", async () => {
+  const [pinned, unpinned] = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO projects (id, name, directory, created_at) VALUES ('site', 'Site', NULL, 0)`;
+      const scout = yield* bots.create({ ...newScout, projectId: "site" });
+      const atlas = yield* bots.create(newAtlas);
+      const pins = Effect.map(bots.list, (list) =>
+        list.filter((bot) => bot.pinned).map((bot) => [bot.name, bot.projectId]),
+      );
+
+      yield* bots.setPinned(atlas.id, true);
+      yield* bots.setPinned(scout.id, true);
+      const pinned = yield* pins;
+
+      yield* bots.setPinned(atlas.id, false);
+
+      return [pinned, yield* pins] as const;
+    }).pipe(Effect.orDie),
+  );
+
+  expect(pinned).toEqual([
+    ["Atlas", null],
+    ["Scout", "site"],
+  ]);
+  expect(unpinned).toEqual([["Scout", "site"]]);
+});

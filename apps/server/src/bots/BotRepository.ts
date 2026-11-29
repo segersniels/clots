@@ -51,6 +51,7 @@ export interface StoredBot extends Bot {
   readonly lastMessageText: string | null;
   readonly lastMessageAt: number | null;
   readonly unread: boolean;
+  readonly pinned: boolean;
   /** The bot that made this clone. It gets the clone's reports and can delete it. */
   readonly orchestratedBy: BotId | null;
   /** The name of the bot that this clone mirrors. */
@@ -59,12 +60,17 @@ export interface StoredBot extends Bot {
   readonly parentDirectory: string | null;
 }
 
-/** A bot as SQLite returns it: the unread flag is an integer. */
-interface BotRow extends Omit<StoredBot, "unread"> {
+/** A bot as SQLite returns it: the flags are integers. */
+interface BotRow extends Omit<StoredBot, "unread" | "pinned"> {
   readonly unread: number;
+  readonly pinned: number;
 }
 
-const toStoredBot = (row: BotRow): StoredBot => ({ ...row, unread: row.unread === 1 });
+const toStoredBot = (row: BotRow): StoredBot => ({
+  ...row,
+  unread: row.unread === 1,
+  pinned: row.pinned === 1,
+});
 
 /** A message as SQLite returns it: the attachment list is JSON text. */
 interface MessageRow extends Omit<Message, "attachments" | "steps"> {
@@ -92,6 +98,8 @@ export class BotRepository extends Context.Service<
     /** Deletes the bot, its thread, its routines and its notes directory. */
     remove(bot: StoredBot): Effect.Effect<void>;
     setUnread(botId: BotId, unread: boolean): Effect.Effect<void>;
+    /** Pins or unpins a bot. A bot that gets pinned goes to the end of the order, after the other pinned bots. */
+    setPinned(botId: BotId, pinned: boolean): Effect.Effect<void>;
     setSdkSessionId(botId: BotId, sdkSessionId: string): Effect.Effect<void>;
     setClaudePid(botId: BotId, pid: number | null): Effect.Effect<void>;
     setSyncedUuid(botId: BotId, uuid: string): Effect.Effect<void>;
@@ -159,6 +167,7 @@ export class BotRepository extends Context.Service<
           threads.claude_pid AS claudePid,
           threads.synced_uuid AS syncedUuid,
           threads.unread,
+          bots.pinned,
           (
             SELECT text FROM messages
             -- A trace has no text, and a divider is no message, so the bot list skips them.
@@ -235,6 +244,15 @@ export class BotRepository extends Context.Service<
           Effect.asVoid,
           Effect.orDie,
         );
+
+      const setPinned = (botId: BotId, pinned: boolean) =>
+        sql`
+          UPDATE bots
+          SET
+            sort_order = CASE WHEN ${pinned ? 1 : 0} = 1 AND pinned = 0 THEN (SELECT MAX(sort_order) + 1 FROM bots) ELSE sort_order END,
+            pinned = ${pinned ? 1 : 0}
+          WHERE id = ${botId}
+        `.pipe(Effect.asVoid, Effect.orDie);
 
       const setSdkSessionId = (botId: BotId, sdkSessionId: string) =>
         sql`UPDATE threads SET sdk_session_id = ${sdkSessionId} WHERE bot_id = ${botId}`.pipe(
@@ -421,6 +439,7 @@ export class BotRepository extends Context.Service<
         create,
         remove,
         setUnread,
+        setPinned,
         update,
         setSdkSessionId,
         setClaudePid,

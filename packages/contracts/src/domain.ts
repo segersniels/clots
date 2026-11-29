@@ -69,6 +69,8 @@ export const BotSummary = Schema.Struct({
   lastMessageAt: Schema.NullOr(Schema.Number),
   /** The operator marked the bot as unread. The mark goes away when the operator opens the bot. */
   unread: Schema.Boolean,
+  /** The operator pinned the bot to the top of the sidebar. It keeps its project. */
+  pinned: Schema.Boolean,
 });
 export type BotSummary = typeof BotSummary.Type;
 

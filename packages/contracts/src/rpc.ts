@@ -217,6 +217,12 @@ export class ClotsRpcs extends RpcGroup.make(
     error: BotNotFound,
   }),
 
+  /** Pins a bot to the top of the sidebar, or unpins it. A pinned bot goes after the other pinned bots. */
+  Rpc.make("SetBotPinned", {
+    payload: { botId: BotId, pinned: Schema.Boolean },
+    error: BotNotFound,
+  }),
+
   /** Creates a bot with the settings of another bot. The copy starts with an empty thread and no notes. */
   Rpc.make("DuplicateBot", {
     payload: { botId: BotId },

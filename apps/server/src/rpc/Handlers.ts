@@ -79,6 +79,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         clonedFrom: bot.clonedFrom,
         lastMessageAt: bot.lastMessageAt,
         unread: bot.unread,
+        pinned: bot.pinned,
         createdAt: bot.createdAt,
         // Work in the background, such as a subagent, keeps the bot working after its turn ends.
         status: live.status === "idle" && live.tasks.length > 0 ? "working" : live.status,
@@ -178,6 +179,13 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       SetBotUnread: ({ botId, unread }) =>
         requireBot(botId).pipe(
           Effect.andThen(bots.setUnread(botId, unread)),
+          Effect.andThen(PubSub.publish(sessions.statusChanges, undefined)),
+          Effect.asVoid,
+        ),
+
+      SetBotPinned: ({ botId, pinned }) =>
+        requireBot(botId).pipe(
+          Effect.andThen(bots.setPinned(botId, pinned)),
           Effect.andThen(PubSub.publish(sessions.statusChanges, undefined)),
           Effect.asVoid,
         ),

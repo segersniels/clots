@@ -197,6 +197,13 @@ const projectOrder = Effect.gen(function* () {
   yield* sql`CREATE TABLE settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`;
 });
 
+const pins = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // A pinned bot shows at the top of the sidebar instead of in its group. It keeps its project.
+  yield* sql`ALTER TABLE bots ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -213,5 +220,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0011_search": search,
     "0012_mirrors": mirrors,
     "0013_project_order": projectOrder,
+    "0014_pins": pins,
   }),
 });

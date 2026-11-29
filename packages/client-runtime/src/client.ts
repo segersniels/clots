@@ -71,6 +71,8 @@ export interface ClotsClient {
   ): Promise<void>;
   setBotModel(botId: BotId, model: BotModel): Promise<void>;
   setBotUnread(botId: BotId, unread: boolean): Promise<void>;
+  /** Pins a bot to the top of the sidebar, or unpins it. */
+  setBotPinned(botId: BotId, pinned: boolean): Promise<void>;
   /** Puts the bots of one sidebar group in this order. */
   reorderBots(botIds: ReadonlyArray<BotId>): Promise<void>;
   /** Closes the bot's browser. The bot opens it again when it needs it. */
@@ -403,6 +405,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     setBotProject: (botId, projectId) => call((rpc) => rpc.SetBotProject({ botId, projectId })),
     setBotModel: (botId, model) => call((rpc) => rpc.SetBotModel({ botId, model })),
     setBotUnread: (botId, unread) => call((rpc) => rpc.SetBotUnread({ botId, unread })),
+    setBotPinned: (botId, pinned) => call((rpc) => rpc.SetBotPinned({ botId, pinned })),
     reorderBots: (botIds) => call((rpc) => rpc.ReorderBots({ botIds })),
     stopBrowser: (botId) => call((rpc) => rpc.StopBrowser({ botId })),
     navigateBrowser: (botId, action, target) =>
