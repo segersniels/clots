@@ -2,7 +2,7 @@ import { Character } from "@clots/character";
 import type { BotSummary } from "@clots/contracts";
 import { BoxIcon } from "lucide-react";
 
-import { splitReferences, type KnownNames, type ReferenceKind } from "../references.ts";
+import { splitReferences, type KnownNames, type ReferenceKind } from "@clots/client-runtime";
 
 /**
  * Shows a reference to a skill or a bot as a chip, in a message and in the composer alike. The chip

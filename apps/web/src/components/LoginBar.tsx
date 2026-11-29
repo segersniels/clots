@@ -17,10 +17,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { formatAgo } from "@clots/client-runtime";
-
-/** Tells the operator what a copied login can do to the other bot. */
-export const LOGIN_RISK = "Both bots then share one session. Some sites sign one of them out.";
+import { formatAgo, LOGIN_RISK } from "@clots/client-runtime";
 
 /** How long the bar says that the copy worked after the page reloads. */
 const DONE_MS = 2000;

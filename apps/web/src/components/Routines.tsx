@@ -44,7 +44,7 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
-import { knownNames, type KnownNames } from "../references.ts";
+import { knownNames, type KnownNames } from "@clots/client-runtime";
 import {
   CUSTOM_SCHEDULE,
   DEFAULT_SCHEDULE,

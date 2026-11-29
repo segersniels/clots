@@ -10,7 +10,9 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
-import { desktop, SELF_HOSTING_GUIDE } from "./bridge.ts";
+import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
+
+import { desktop } from "./bridge.ts";
 import { Screen, ScreenDescription, ScreenTitle } from "./Screen.tsx";
 
 type Connection =

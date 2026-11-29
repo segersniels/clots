@@ -1,5 +1,11 @@
 import { Character } from "@clots/character";
-import { formatAgo, formatClock, formatDuration, unconfirmedMessages } from "@clots/client-runtime";
+import {
+  formatAgo,
+  formatClock,
+  formatDuration,
+  LOGIN_RISK,
+  unconfirmedMessages,
+} from "@clots/client-runtime";
 import type {
   ApprovalDecision,
   BotId,
@@ -59,9 +65,8 @@ import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
-import { LOGIN_RISK } from "./LoginBar.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
-import { knownNames, type KnownNames } from "../references.ts";
+import { knownNames, type KnownNames } from "@clots/client-runtime";
 
 /** A new time label shows when this much time passed since the previous message. */
 const TIME_LABEL_GAP_MS = 30 * 60 * 1000;

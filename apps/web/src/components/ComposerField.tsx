@@ -30,7 +30,7 @@ import {
   splitReferences,
   type KnownNames,
   type ReferenceKind,
-} from "../references.ts";
+} from "@clots/client-runtime";
 import { ReferencePicker, type PickerItem } from "./ReferencePicker.tsx";
 import { ReferenceChip } from "./ReferenceText.tsx";
 

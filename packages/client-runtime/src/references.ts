@@ -125,3 +125,40 @@ export const splitReferences = (text: string, known: KnownNames): ReadonlyArray<
 
   return parts;
 };
+
+/** Marks inline code that stands for a chip. The parser never reads a chip's own text, which can hold markdown characters. */
+export const CHIP_MARK = "\uE000";
+
+/** Matches fenced and inline code, where a reference stays plain text. */
+const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
+
+/**
+ * Prepares what the operator wrote for the markdown parser. Each line break stays a line break, as
+ * typed, and each reference outside code becomes inline code that names its chip: the chip mark and
+ * the index of the chip in `chips`.
+ */
+export const prepareTyped = (text: string, known: KnownNames) => {
+  const chips: Array<{ kind: ReferenceKind; name: string }> = [];
+  const outsideCode = (part: string) =>
+    splitReferences(part, known)
+      .map(({ text: piece, reference }) => {
+        if (reference === null) {
+          return piece.replaceAll(/(?<!\n)\n(?!\n)/g, "  \n");
+        }
+
+        chips.push(reference);
+
+        return `\`${CHIP_MARK}${chips.length - 1}\``;
+      })
+      .join("");
+
+  let prepared = "";
+  let from = 0;
+
+  for (const match of text.matchAll(CODE)) {
+    prepared += outsideCode(text.slice(from, match.index)) + match[0];
+    from = match.index + match[0].length;
+  }
+
+  return { markdown: prepared + outsideCode(text.slice(from)), chips };
+};
