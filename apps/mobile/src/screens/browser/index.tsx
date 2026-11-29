@@ -3,7 +3,6 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import * as Haptics from "expo-haptics";
-import { Square } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Spinner } from "@/components/ui/spinner";
@@ -56,7 +55,6 @@ export function ComputerCard({
   const [stopping, setStopping] = useState(false);
   const [frameRatio, setFrameRatio] = useState(NORMAL_SCREEN_RATIO);
   const socket = useRef<WebSocket | null>(null);
-  const foreground = useCssVariable("--foreground");
   const muted = useCssVariable("--muted");
 
   useEffect(() => {
@@ -147,15 +145,19 @@ export function ComputerCard({
         {(live || frame === null) && (
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={stopping ? "Stopping" : "Stop"}
             disabled={stopping}
             onPress={stop}
-            hitSlop={6}
-            className={`h-8 flex-row items-center gap-1.5 rounded-full bg-secondary px-3 active:bg-accent ${stopping ? "opacity-50" : ""}`}
+            // The touch area is 44, the least that a finger hits well.
+            hitSlop={2}
+            className="size-10 items-center justify-center rounded-full bg-secondary active:bg-accent"
           >
-            <Square size={14} color={foreground} />
-            <Text className="text-sm font-medium text-secondary-foreground">
-              {stopping ? "Stopping…" : "Stop"}
-            </Text>
+            {/* The square is the stop mark of the send button of the thread. */}
+            {stopping ? (
+              <Spinner size={16} />
+            ) : (
+              <View className="size-3.5 rounded-[3px] bg-foreground" />
+            )}
           </Pressable>
         )}
       </View>
