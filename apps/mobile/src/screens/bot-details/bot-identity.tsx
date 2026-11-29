@@ -35,7 +35,8 @@ export function BotIdentity({ client, bot }: { client: ClotsClient; bot: BotSumm
   const character = <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={72} />;
 
   return (
-    <View className="items-center gap-1.5">
+    // The sheet has no header, so the top room keeps the character clear of the grabber.
+    <View className="items-center gap-1.5 pt-6">
       {bot.clonedFrom !== null && <View className="p-2">{character}</View>}
       {bot.clonedFrom === null && (
         <Pressable

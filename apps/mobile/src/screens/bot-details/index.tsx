@@ -1,7 +1,7 @@
 import type { BotSummary } from "@clots/contracts";
 
 import { PICKER_ROOM, ReferencePickerDock } from "@/components/reference-picker";
-import { Sheet, SheetBody, SheetField, SheetHeader, SheetTextArea } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetField, SheetTextArea } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { BotSkills } from "@/screens/bot-skills";
@@ -29,9 +29,9 @@ export function BotDetails({ server, bot }: { server: Server; bot: BotSummary })
 
   return (
     <Sheet>
-      <SheetHeader left={<ModelSelect client={client} bot={bot} />} />
       <SheetBody keyboardRoom={instructions.picker.open ? PICKER_ROOM : 16}>
         <BotIdentity client={client} bot={bot} />
+        <ModelSelect client={client} bot={bot} />
         <ComputerCard server={server} bot={bot} inline />
 
         {!isClone && (
