@@ -10,8 +10,11 @@ import { devToolsPort } from "./BrowserEnvironment.ts";
 /** The time between two looks at the titles and addresses of the bot's pages while a client watches. */
 const PAGE_POLL_MS = 500;
 
-/** The time without a change of the page after which the client gets a sharp picture of it. */
-const STILL_PAGE_MS = 250;
+/**
+ * The time without a change of the page after which the client gets a sharp picture of it. A text
+ * cursor blinks each 500 ms, and a shorter time makes the page change between soft and sharp on each blink.
+ */
+const STILL_PAGE_MS = 700;
 
 /** The start of a frame message of agent-browser, which puts the picture first. */
 const FRAME_START = '{"data":"';
