@@ -17,7 +17,7 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
-import { ReferenceChip } from "@/components/ui/reference-chip";
+import { CHIP_HEIGHT, LineChip, ReferenceChip } from "@/components/ui/reference-chip";
 import { fontOf, MONO_FAMILY } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
@@ -60,6 +60,9 @@ const BLOCK_TEXT: Record<string, TextKind> = {
   th: { size: 14, lineHeight: 20, weight: 600 },
   td: { size: 14, lineHeight: 20, weight: 400 },
 };
+
+/** The most characters of inline code that stand on a rounded chip. A chip does not break, so it must fit in the narrowest bubble. */
+const CHIP_CODE_LENGTH = 24;
 
 /** The space between two blocks, as in the web client. The first and the last block add no space. */
 const BLOCK_GAP = 16;
@@ -310,9 +313,9 @@ export function Markdown({
           </ReactNativeText>
         ),
         /**
-         * The code is a text in the line, so it breaks and stands on the baseline as the words
-         * around it do. A text in a line takes no padding and no rounded corners: a thin space at
-         * each end keeps the fill off the letters, and the corners are square.
+         * Long code is a text in the line, so it breaks as the words around it do. A text in a
+         * line takes no padding and no rounded corners: a thin space at each end keeps the fill
+         * off the letters, and the corners are square.
          */
         code_inline: (node) => {
           const chip = node.content.startsWith(CHIP_MARK)
@@ -332,6 +335,25 @@ export function Markdown({
                 color={foreground}
                 size={BODY_TEXT.size}
               />
+            );
+          }
+
+          // Short code stands on a rounded chip, which cannot break. Long code must break with the line.
+          if (node.content.length <= CHIP_CODE_LENGTH) {
+            return (
+              <LineChip key={node.key} fill={translucent(background, 0.6)} size={BODY_TEXT.size}>
+                <ReactNativeText
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: MONO_FAMILY,
+                    fontSize: 13.5,
+                    lineHeight: CHIP_HEIGHT,
+                    color: foreground,
+                  }}
+                >
+                  {node.content}
+                </ReactNativeText>
+              </LineChip>
             );
           }
 
