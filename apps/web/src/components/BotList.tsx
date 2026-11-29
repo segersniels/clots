@@ -15,6 +15,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type DraggableSyntheticListeners,
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
@@ -91,6 +92,18 @@ const SLIDE = { duration: 250, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 
 /** Gives the drop area of a group an id that cannot be the id of a bot. */
 const groupDropId = (group: string) => `group:${group}`;
+
+/** Gives a group, which the operator drags by its header, an id that cannot be the id of a bot or a drop area. */
+const groupSortId = (group: string) => `section:${group}`;
+
+/** Checks whether an id belongs to a dragged group and not to a bot. */
+const isGroupSortId = (id: UniqueIdentifier) => String(id).startsWith("section:");
+
+/** The header of a group starts its drag. */
+interface GroupHandle {
+  readonly ref: (element: HTMLElement | null) => void;
+  readonly listeners: DraggableSyntheticListeners;
+}
 
 /** Finds the group of a bot row, or of the drop area of a group. */
 function groupOf(groups: Groups, id: UniqueIdentifier) {
@@ -483,7 +496,7 @@ function useBotDrag(storeGroups: Groups) {
     const group = zone === undefined ? undefined : groupOf(groups, zone.id);
     const rows = args.droppableContainers.filter((container) =>
       group === undefined
-        ? !String(container.id).startsWith("group:")
+        ? !String(container.id).startsWith("group:") && !isGroupSortId(container.id)
         : groups[group]?.includes(container.id as BotId),
     );
 
@@ -579,11 +592,101 @@ function useBotDrag(storeGroups: Groups) {
 }
 
 /**
+ * Makes a group draggable by its header. While the operator drags it, its place stays empty and
+ * shows where it lands.
+ */
+function SortableGroup({
+  group,
+  disabled = false,
+  children,
+}: {
+  group: string;
+  disabled?: boolean;
+  children: (handle: GroupHandle) => ReactNode;
+}) {
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } =
+    useSortable({ id: groupSortId(group), disabled, transition: reduceMotion ? null : SLIDE });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={isDragging ? "rounded-xl bg-sidebar-accent/50 *:opacity-0" : ""}
+    >
+      {children({ ref: setActivatorNodeRef, listeners })}
+    </div>
+  );
+}
+
+/**
+ * Lets the operator drag a group by its header to another place in the sidebar. Until the store
+ * shows the new order, the list shows the dropped order instead of the store order.
+ */
+function useGroupDrag(storeOrder: ReadonlyArray<string>) {
+  const [draggedGroup, setDraggedGroup] = useState<string | null>(null);
+  const [override, setOverride] = useState<ReadonlyArray<string> | null>(null);
+
+  // The server saved the drop, so the store order is the same as the dropped order now.
+  if (draggedGroup === null && override !== null && override.join() === storeOrder.join()) {
+    setOverride(null);
+  }
+
+  const order = override ?? storeOrder;
+
+  /** Aims at the nearest group, so a group never lands between the bots of another group. */
+  const collisionDetection: CollisionDetection = (args) =>
+    closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((container) =>
+        isGroupSortId(container.id),
+      ),
+    });
+
+  const onDragStart = ({ active }: DragStartEvent) =>
+    setDraggedGroup(String(active.id).slice("section:".length));
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDraggedGroup(null);
+    if (over === null) {
+      return;
+    }
+
+    const from = order.indexOf(String(active.id).slice("section:".length));
+    const to = order.indexOf(String(over.id).slice("section:".length));
+    if (from === -1 || to === -1 || from === to) {
+      return;
+    }
+
+    const dropped = arrayMove([...order], from, to);
+    setOverride(dropped);
+
+    const projectIds = dropped.filter((group) => group !== PERSONAL);
+    void client.reorderProjects(projectIds, dropped.indexOf(PERSONAL)).finally(() => {
+      // A failed call, or a project that came or went meanwhile, must not hold the dropped order forever.
+      setTimeout(() => setOverride((current) => (current === dropped ? null : current)), 2000);
+    });
+  };
+
+  return {
+    order,
+    draggedGroup,
+    collisionDetection,
+    onDragStart,
+    onDragEnd,
+    onDragCancel: () => setDraggedGroup(null),
+  };
+}
+
+/** Names the storage key that marks a group as closed. */
+const groupClosedKey = (group: string) => `clots.groupClosed.${group}`;
+
+/**
  * Keeps whether a bot group is open across restarts. The storage holds the closed groups, so a
  * new group starts open.
  */
 function useGroupOpen(group: string) {
-  const key = `clots.groupClosed.${group}`;
+  const key = groupClosedKey(group);
   const [open, setOpen] = useState(() => !readPaneOpen(key));
 
   const toggle = () => {
@@ -646,42 +749,49 @@ function ProjectSection({
   const [renaming, setRenaming] = useState(false);
   const renameField = useRef<HTMLInputElement>(null);
 
+  // While the name is in edit, a drag on the header would steal the selection in the field.
   return (
-    <BotDropZone group={project.id} highlighted={highlighted}>
-      <ProjectMenu
-        project={project}
-        botCount={botCount}
-        onRename={() => setRenaming(true)}
-        renameField={renameField}
-      >
-        {renaming ? (
-          <div className={`${GROUP_LABEL} px-2.5`}>
-            <RenameField
-              ref={renameField}
-              name={project.name}
-              label="Project name"
-              onSave={(name) => void client.renameProject(project.id, name)}
-              onDone={() => setRenaming(false)}
-            />
+    <SortableGroup group={project.id} disabled={renaming}>
+      {(handle) => (
+        <BotDropZone group={project.id} highlighted={highlighted}>
+          <div ref={handle.ref} {...handle.listeners}>
+            <ProjectMenu
+              project={project}
+              botCount={botCount}
+              onRename={() => setRenaming(true)}
+              renameField={renameField}
+            >
+              {renaming ? (
+                <div className={`${GROUP_LABEL} px-2.5`}>
+                  <RenameField
+                    ref={renameField}
+                    name={project.name}
+                    label="Project name"
+                    onSave={(name) => void client.renameProject(project.id, name)}
+                    onDone={() => setRenaming(false)}
+                  />
+                </div>
+              ) : (
+                <GroupToggle
+                  name={project.name}
+                  open={open}
+                  onToggle={toggleOpen}
+                  rows={rows}
+                  {...(project.directory === null ? {} : { title: project.directory })}
+                />
+              )}
+            </ProjectMenu>
           </div>
-        ) : (
-          <GroupToggle
-            name={project.name}
-            open={open}
-            onToggle={toggleOpen}
-            rows={rows}
-            {...(project.directory === null ? {} : { title: project.directory })}
-          />
-        )}
-      </ProjectMenu>
 
-      <Collapse open={open}>
-        <div className={BOT_ROWS}>
-          <BotRows rows={rows} />
-          {rows.length === 0 && <p className={EMPTY_HINT}>Drag Bots here</p>}
-        </div>
-      </Collapse>
-    </BotDropZone>
+          <Collapse open={open}>
+            <div className={BOT_ROWS}>
+              <BotRows rows={rows} />
+              {rows.length === 0 && <p className={EMPTY_HINT}>Drag Bots here</p>}
+            </div>
+          </Collapse>
+        </BotDropZone>
+      )}
+    </SortableGroup>
   );
 }
 
@@ -701,6 +811,7 @@ export function BotList() {
   /** Closes the create dialog when it reports that it closed. */
   const closeCreate = (open: boolean) => open || setCreating(null);
   const projects = useStore(client.projects);
+  const personalIndex = useStore(client.personalIndex);
   const connection = useStore(client.connection);
   const updates = useUpdates();
   const [search, setSearch] = useState<{ open: boolean; instant: boolean }>({
@@ -730,6 +841,36 @@ export function BotList() {
   );
   const drag = useBotDrag(storeGroups);
   const draggedBot = drag.draggedBotId === undefined ? undefined : botsById.get(drag.draggedBotId);
+
+  const storeOrder = projects.map((project) => project.id);
+  storeOrder.splice(personalIndex, 0, PERSONAL);
+  const groupDrag = useGroupDrag(storeOrder);
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
+
+  // One drag context holds both drags, so a group header and a bot row each start their own.
+  const dragContext = {
+    sensors: drag.context.sensors,
+    collisionDetection: ((args) =>
+      isGroupSortId(args.active.id)
+        ? groupDrag.collisionDetection(args)
+        : drag.context.collisionDetection(args)) satisfies CollisionDetection,
+    onDragStart: (event: DragStartEvent) =>
+      isGroupSortId(event.active.id)
+        ? groupDrag.onDragStart(event)
+        : drag.context.onDragStart(event),
+    // Only a bot moves between groups while it is dragged. A group moves on the drop.
+    onDragOver: (event: DragOverEvent) => {
+      if (!isGroupSortId(event.active.id)) {
+        drag.context.onDragOver(event);
+      }
+    },
+    onDragEnd: (event: DragEndEvent) =>
+      isGroupSortId(event.active.id) ? groupDrag.onDragEnd(event) : drag.context.onDragEnd(event),
+    onDragCancel: () => {
+      groupDrag.onDragCancel();
+      drag.context.onDragCancel();
+    },
+  };
 
   /** Lists the rows of a group in the order that the store or the running drag gives. */
   const rowsOf = (group: string): ReadonlyArray<Row> =>
@@ -808,38 +949,60 @@ export function BotList() {
         <NewProjectDialog open={creating === "project"} onOpenChange={closeCreate} />
       </header>
 
-      <DndContext {...drag.context}>
+      <DndContext {...dragContext}>
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-3 px-3 pb-3">
-            {projects.map((project) => (
-              <ProjectSection
-                key={project.id}
-                project={project}
-                rows={rowsOf(project.id)}
-                botCount={bots.filter((bot) => bot.projectId === project.id).length}
-                highlighted={drag.highlightedGroup === project.id}
-              />
-            ))}
+            <SortableContext
+              items={groupDrag.order.map(groupSortId)}
+              strategy={verticalListSortingStrategy}
+            >
+              {groupDrag.order.map((group) => {
+                const project = projectsById.get(group);
 
-            <BotDropZone group={PERSONAL} highlighted={drag.highlightedGroup === PERSONAL}>
-              {/* Without a project there is one plain list, so the heading would only add noise. */}
-              {projects.length > 0 && (
-                <GroupToggle
-                  name="Personal"
-                  open={personalOpen}
-                  onToggle={togglePersonal}
-                  rows={personal}
-                />
-              )}
-              <Collapse open={personalOpen || projects.length === 0}>
-                <div className={BOT_ROWS}>
-                  <BotRows rows={personal} />
-                  {projects.length > 0 && personal.length === 0 && (
-                    <p className={EMPTY_HINT}>Drag Bots here</p>
-                  )}
-                </div>
-              </Collapse>
-            </BotDropZone>
+                if (project !== undefined) {
+                  return (
+                    <ProjectSection
+                      key={project.id}
+                      project={project}
+                      rows={rowsOf(project.id)}
+                      botCount={bots.filter((bot) => bot.projectId === project.id).length}
+                      highlighted={drag.highlightedGroup === project.id}
+                    />
+                  );
+                }
+
+                return (
+                  <SortableGroup key={PERSONAL} group={PERSONAL}>
+                    {(handle) => (
+                      <BotDropZone
+                        group={PERSONAL}
+                        highlighted={drag.highlightedGroup === PERSONAL}
+                      >
+                        {/* Without a project there is one plain list, so the heading would only add noise. */}
+                        {projects.length > 0 && (
+                          <div ref={handle.ref} {...handle.listeners}>
+                            <GroupToggle
+                              name="Personal"
+                              open={personalOpen}
+                              onToggle={togglePersonal}
+                              rows={personal}
+                            />
+                          </div>
+                        )}
+                        <Collapse open={personalOpen || projects.length === 0}>
+                          <div className={BOT_ROWS}>
+                            <BotRows rows={personal} />
+                            {projects.length > 0 && personal.length === 0 && (
+                              <p className={EMPTY_HINT}>Drag Bots here</p>
+                            )}
+                          </div>
+                        </Collapse>
+                      </BotDropZone>
+                    )}
+                  </SortableGroup>
+                );
+              })}
+            </SortableContext>
 
             {/* A wide window shows the empty state in the main area. On a phone the list is the home page, so it shows it here. */}
             {bots.length === 0 && !wide && (
@@ -855,6 +1018,17 @@ export function BotList() {
           {draggedBot !== undefined && (
             <div className="rounded-xl bg-sidebar-accent shadow-lg ring-1 ring-foreground/10 **:transition-none">
               <BotRow bot={draggedBot} />
+            </div>
+          )}
+          {/* A dragged group shows only its header, also when its bots are open. */}
+          {groupDrag.draggedGroup !== null && (
+            <div className="rounded-lg bg-sidebar-accent px-1.5 shadow-lg ring-1 ring-foreground/10 **:transition-none">
+              <GroupToggle
+                name={projectsById.get(groupDrag.draggedGroup)?.name ?? "Personal"}
+                open={!readPaneOpen(groupClosedKey(groupDrag.draggedGroup))}
+                onToggle={() => undefined}
+                rows={rowsOf(groupDrag.draggedGroup)}
+              />
             </div>
           )}
         </DragOverlay>
