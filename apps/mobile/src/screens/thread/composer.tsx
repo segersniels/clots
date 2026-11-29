@@ -28,13 +28,13 @@ const HEIGHT_SPRING = LinearTransition.springify()
   .reduceMotion(ReduceMotion.System);
 
 /**
- * Puts each button 6 from the outer edge of the surface, so the 28 circle follows the 20 corner.
- * The 1 border of the surface is the rest of the 6.
+ * Puts each 32 button in the middle of the closed surface. The closed surface is 44 high inside
+ * its border, as high as the search field and the buttons of a header.
  */
-const BUTTON_INSET = 5;
+const BUTTON_INSET = 6;
 
 /** The room that a button takes: before and after the closed field, and under the open one. */
-const BUTTON_ROOM = 36;
+const BUTTON_ROOM = 42;
 
 /** The files of each draft. They wait here while the app runs, because a file cannot go in the storage. */
 const draftFiles = new Map<string, ReadonlyArray<DraftFile>>();
@@ -197,7 +197,7 @@ export function Composer({
         <Pressable
           accessible={false}
           onPress={() => field.current?.focus()}
-          className="min-h-[38px] justify-center"
+          className="min-h-11 justify-center"
         >
           {/* The field keeps its place in the tree in both states, so it keeps the focus and the draft. */}
           <TextInput
@@ -239,7 +239,7 @@ export function Composer({
                   }
             }
           />
-          <View className="absolute size-7" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
+          <View className="absolute size-8" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
             <NativeMenu
               actions={[
                 { id: "photos", title: "Photos", image: "photo" },
@@ -253,13 +253,13 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel="Attach files"
                 hitSlop={8}
-                className="size-7 items-center justify-center rounded-full bg-muted"
+                className="size-8 items-center justify-center rounded-full bg-muted"
               >
                 <Plus size={18} color={mutedForeground} />
               </View>
             </NativeMenu>
           </View>
-          <View className="absolute size-7" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
+          <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={stops ? "Stop" : "Send"}
@@ -270,7 +270,7 @@ export function Composer({
             >
               {({ pressed }) => (
                 <Animated.View
-                  className={`size-7 items-center justify-center rounded-full bg-primary ${empty ? "opacity-50" : ""}`}
+                  className={`size-8 items-center justify-center rounded-full bg-primary ${empty ? "opacity-50" : ""}`}
                   style={{
                     transform: [{ scale: pressed ? 0.97 : 1 }],
                     transitionProperty: "transform",
