@@ -1,5 +1,6 @@
 import { ATTACHMENTS_PATH, type Message } from "@clots/contracts";
-import { Linking, Pressable, View } from "react-native";
+import * as WebBrowser from "expo-web-browser";
+import { Pressable, View } from "react-native";
 import { ImageAttachment } from "@/components/media";
 import { Text } from "@/components/ui/text";
 
@@ -29,7 +30,7 @@ export function MessageAttachments({ message, origin }: { message: Message; orig
           <Pressable
             key={attachment.id}
             accessibilityRole="button"
-            onPress={() => void Linking.openURL(url)}
+            onPress={() => void WebBrowser.openBrowserAsync(url)}
             className="rounded-2xl border border-border bg-background px-3.5 py-2.5"
           >
             <Text numberOfLines={1} className="text-sm font-medium text-foreground">

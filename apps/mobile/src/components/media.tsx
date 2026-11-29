@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
+import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 /** The frame of a picture or a video in the thread, as in the web client. */
 const FRAME = "overflow-hidden rounded-2xl border border-border bg-muted";
@@ -9,7 +10,7 @@ const FRAME = "overflow-hidden rounded-2xl border border-border bg-muted";
 /** The height of the frame. A fixed height keeps the thread still while the file loads. */
 const FRAME_HEIGHT = 224;
 
-/** Shows an image of the thread. A press opens the image. */
+/** Shows an image of the thread. A press opens the image in the in-app browser. */
 export function ImageAttachment({ url, name }: { url: string; name: string }) {
   // The frame is a square until the image tells its shape.
   const [aspectRatio, setAspectRatio] = useState(1);
@@ -18,7 +19,7 @@ export function ImageAttachment({ url, name }: { url: string; name: string }) {
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityLabel={`Open ${name}`}
-      onPress={() => void Linking.openURL(url)}
+      onPress={() => void WebBrowser.openBrowserAsync(url)}
       className={FRAME}
       style={{ height: FRAME_HEIGHT, aspectRatio, minWidth: 96, maxWidth: "100%" }}
     >
