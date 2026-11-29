@@ -786,7 +786,7 @@ function ProjectSection({
           <Collapse open={open}>
             <div className={BOT_ROWS}>
               <BotRows rows={rows} />
-              {rows.length === 0 && <p className={EMPTY_HINT}>Drag Bots here</p>}
+              {rows.length === 0 && <p className={EMPTY_HINT}>Drag bots here</p>}
             </div>
           </Collapse>
         </BotDropZone>
@@ -993,7 +993,7 @@ export function BotList() {
                           <div className={BOT_ROWS}>
                             <BotRows rows={personal} />
                             {projects.length > 0 && personal.length === 0 && (
-                              <p className={EMPTY_HINT}>Drag Bots here</p>
+                              <p className={EMPTY_HINT}>Drag bots here</p>
                             )}
                           </div>
                         </Collapse>
