@@ -486,9 +486,13 @@ export function Chat({
     <>
       {/* No item is a scroll anchor: the thread follows its end, so a request from the bot is always in view. */}
       <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-        {/* A thread that loads stays hidden until its history is in, then fades in once, complete and at its end. */}
+        {/**
+         * A thread that loads stays hidden until its history is in, then fades in once, complete and at its end.
+         * The thread runs under the floating header and fades out there. The fade sits here, because the
+         * viewport's own mask is the fade at the bottom, which shows while the thread is not at its end.
+         */}
         <MessageScroller
-          className={`flex-1 ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null ? "" : "opacity-0"}`}
+          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null ? "" : "opacity-0"}`}
         >
           <OlderMessagesLoader
             hasOlder={firstShown > 0 || hasOlderOnServer}
@@ -514,11 +518,8 @@ export function Chat({
               }}
             />
           )}
-          {/* The thread runs under the floating header and fades out there. The top padding clears the header. */}
-          <MessageScrollerViewport
-            preserveScrollOnPrepend
-            className="[mask-image:linear-gradient(to_bottom,transparent,black_4rem)]"
-          >
+          {/* The top padding clears the floating header. A short fade at the bottom only hints that the thread goes on. */}
+          <MessageScrollerViewport preserveScrollOnPrepend className="scroll-fade-b-6">
             <MessageScrollerContent className="gap-1.5 px-4 pt-16 pb-3">
               {shownMessages.slice(firstShown).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
