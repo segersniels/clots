@@ -28,7 +28,7 @@ export function ProjectSelect({
 
   return (
     <View className="flex-row items-center justify-between gap-3">
-      <Text className="px-1 text-[13px] text-muted-foreground">Works in</Text>
+      <Text className="px-1 text-base text-muted-foreground">Works in</Text>
       <Select
         value={projectId ?? PERSONAL}
         onValueChange={(value) => onChange(value === PERSONAL ? null : value)}

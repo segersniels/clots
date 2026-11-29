@@ -285,7 +285,7 @@ function SheetField({
   return (
     <View className="gap-1.5">
       <View className="min-h-7 flex-row items-center justify-between px-1">
-        <Text className="text-sm text-muted-foreground">{label}</Text>
+        <Text className="text-base text-muted-foreground">{label}</Text>
         {action}
       </View>
       {children}
