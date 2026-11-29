@@ -77,7 +77,11 @@ export default function RootLayout() {
               })}
             />
             {/* Search is a task of its own, so it comes up over the list and a swipe down closes it. */}
-            <Stack.Screen name="search" options={{ presentation: "modal" }} />
+            <Stack.Screen
+              name="search"
+              // On iOS, the screen draws its own header with a glass search field.
+              options={{ presentation: "modal", headerShown: process.env.EXPO_OS !== "ios" }}
+            />
             <Stack.Screen
               name="account"
               // The sheet is as high as its rows, and it takes a new height when the plan unfolds.
