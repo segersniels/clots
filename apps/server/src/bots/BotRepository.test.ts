@@ -69,6 +69,34 @@ test("messages get rising sequences per bot, and the cursor skips what a client 
   expect(afterFirst.map((message) => [message.sequence, message.text])).toEqual([[2, "two"]]);
 });
 
+test("older messages come one page at a time, or from a given message on", async () => {
+  const [lastPage, pageBefore, fromFifth] = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const scout = yield* bots.create(newScout);
+      const stored = [];
+
+      for (let number = 1; number <= 120; number += 1) {
+        stored.push(yield* bots.appendMessage(scout.id, "user", String(number)));
+      }
+
+      return [
+        yield* bots.messagesBefore(scout.id, Number.MAX_SAFE_INTEGER),
+        yield* bots.messagesBefore(scout.id, 71),
+        yield* bots.messagesBefore(scout.id, 21, stored[4]?.id),
+      ] as const;
+    }),
+  );
+  const range = (messages: typeof lastPage) => [
+    messages.at(0)?.sequence,
+    messages.at(-1)?.sequence,
+  ];
+
+  expect(range(lastPage)).toEqual([71, 120]);
+  expect(range(pageBefore)).toEqual([21, 70]);
+  expect(range(fromFifth)).toEqual([5, 20]);
+});
+
 test("a message keeps the id that the client made for it", async () => {
   const id = crypto.randomUUID();
   const [stored, replayed] = await run(

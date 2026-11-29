@@ -320,7 +320,7 @@ function OlderMessagesLoader({ hasOlder, onLoad }: { hasOlder: boolean; onLoad: 
   return <LoadOlderMessages onLoad={onLoad} />;
 }
 
-/** Loads one page of older messages when it mounts. */
+/** Loads older messages when it mounts: one page, or the messages up to a search result. */
 function LoadOlderMessages({ onLoad }: { onLoad: () => void }) {
   useMountEffect(onLoad);
 
@@ -405,6 +405,8 @@ export function Chat({
 
   const [shownCount, setShownCount] = useState(MESSAGES_PER_PAGE);
   const firstShown = Math.max(0, messages.length - shownCount);
+  // The thread holds only the pages that it loaded. The first message of a thread has sequence 1.
+  const hasOlderOnServer = thread.synced && (messages[0]?.sequence ?? 1) > 1;
 
   // The synced thread is the one to show at the next start.
   useMountEffect(() => {
@@ -424,7 +426,14 @@ export function Chat({
     return store.subscribe(save);
   });
 
-  const showOlder = () => setShownCount((count) => count + MESSAGES_PER_PAGE);
+  const showOlder = async () => {
+    // The page is not in memory yet, so the server sends it first.
+    if (firstShown === 0) {
+      await client.loadOlderMessages(botId);
+    }
+
+    setShownCount((count) => count + MESSAGES_PER_PAGE);
+  };
   const [highlightedId, setHighlightedId] = useState<string>();
 
   const jumpIndex =
@@ -481,7 +490,16 @@ export function Chat({
         <MessageScroller
           className={`flex-1 ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null ? "" : "opacity-0"}`}
         >
-          <OlderMessagesLoader hasOlder={firstShown > 0} onLoad={showOlder} />
+          <OlderMessagesLoader
+            hasOlder={firstShown > 0 || hasOlderOnServer}
+            onLoad={() => void showOlder()}
+          />
+          {jumpTo !== undefined && jumpIndex < 0 && hasOlderOnServer && (
+            <LoadOlderMessages
+              key={jumpTo}
+              onLoad={() => void client.loadOlderMessages(botId, jumpTo)}
+            />
+          )}
           {jumpTo !== undefined && jumpIndex >= firstShown && (
             <ScrollToMessage
               key={jumpTo}

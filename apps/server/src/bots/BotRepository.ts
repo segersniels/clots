@@ -25,6 +25,9 @@ import { ClotsConfig, DEFAULT_PORT } from "../config.ts";
 /** The model of a new bot. The operator changes it per bot. */
 const DEFAULT_MODEL: BotModel = "opus";
 
+/** The messages of one page of a thread. A client loads a thread page by page, from its end. */
+const THREAD_PAGE_SIZE = 50;
+
 /**
  * Finds the first port that a server gives to a bot's browser stream. The DevTools port of each bot
  * is 1000 higher. A server on another port, such as a test server, gets a range of its own below the
@@ -113,6 +116,12 @@ export class BotRepository extends Context.Service<
       id?: string,
     ): Effect.Effect<Message | undefined>;
     messagesAfter(botId: BotId, afterSequence: number): Effect.Effect<ReadonlyArray<Message>>;
+    /** Reads the page of messages before `beforeSequence`, oldest first. With `fromMessageId`, it reads every message from that one on. */
+    messagesBefore(
+      botId: BotId,
+      beforeSequence: number,
+      fromMessageId?: string,
+    ): Effect.Effect<ReadonlyArray<Message>>;
     /** Finds the messages of every thread that hold each word of the query as a word or the start of one, best match first. */
     searchMessages(query: string, limit: number): Effect.Effect<ReadonlyArray<MessageHit>>;
     skills(botId: BotId): Effect.Effect<ReadonlyArray<Skill>>;
@@ -320,11 +329,15 @@ export class BotRepository extends Context.Service<
           Effect.orDie,
         );
 
+      /** The columns of a message row. The queries that read messages share them, so they cannot drift apart. */
+      const messageColumns = (botId: BotId) => sql`
+        messages.id, ${botId} AS botId, messages.sequence, messages.role, messages.text,
+        messages.attachments, messages.steps, messages.created_at AS createdAt
+      `;
+
       const messagesAfter = (botId: BotId, afterSequence: number) =>
         sql<MessageRow>`
-          SELECT
-            messages.id, ${botId} AS botId, messages.sequence, messages.role, messages.text,
-            messages.attachments, messages.steps, messages.created_at AS createdAt
+          SELECT ${messageColumns(botId)}
           FROM messages
           JOIN threads ON threads.id = messages.thread_id
           WHERE threads.bot_id = ${botId} AND messages.sequence > ${afterSequence}
@@ -333,6 +346,37 @@ export class BotRepository extends Context.Service<
           Effect.map((rows) => rows.map(toMessage)),
           Effect.orDie,
         );
+
+      const messagesBefore = (botId: BotId, beforeSequence: number, fromMessageId?: string) => {
+        const columns = messageColumns(botId);
+
+        if (fromMessageId !== undefined) {
+          return sql<MessageRow>`
+            SELECT ${columns}
+            FROM messages
+            JOIN threads ON threads.id = messages.thread_id
+            WHERE threads.bot_id = ${botId}
+              AND messages.sequence < ${beforeSequence}
+              AND messages.sequence >= (SELECT sequence FROM messages WHERE id = ${fromMessageId})
+            ORDER BY messages.sequence
+          `.pipe(
+            Effect.map((rows) => rows.map(toMessage)),
+            Effect.orDie,
+          );
+        }
+
+        return sql<MessageRow>`
+          SELECT ${columns}
+          FROM messages
+          JOIN threads ON threads.id = messages.thread_id
+          WHERE threads.bot_id = ${botId} AND messages.sequence < ${beforeSequence}
+          ORDER BY messages.sequence DESC
+          LIMIT ${THREAD_PAGE_SIZE}
+        `.pipe(
+          Effect.map((newestFirst) => newestFirst.toReversed().map(toMessage)),
+          Effect.orDie,
+        );
+      };
 
       const searchMessages = (query: string, limit: number) => {
         // Each word is a quoted prefix, so the operator's quotes and operators are plain text. Punctuation alone finds nothing.
@@ -386,6 +430,7 @@ export class BotRepository extends Context.Service<
         reorder,
         appendMessage,
         messagesAfter,
+        messagesBefore,
         searchMessages,
         skills,
         setSkills,

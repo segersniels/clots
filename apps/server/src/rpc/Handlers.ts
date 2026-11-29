@@ -233,7 +233,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
             // Subscribe before the replay, so that no event falls between the replay and the live part.
             const subscription = yield* PubSub.subscribe(sessions.events(botId));
-            const stored = yield* bots.messagesAfter(botId, afterSequence);
+            // A client without messages shows one page. It asks for older pages as the operator scrolls up.
+            const stored =
+              afterSequence === 0
+                ? yield* bots.messagesBefore(botId, Number.MAX_SAFE_INTEGER)
+                : yield* bots.messagesAfter(botId, afterSequence);
             const replayedThrough = stored.at(-1)?.sequence ?? afterSequence;
 
             return Stream.fromIterable(
@@ -249,6 +253,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
               ),
             );
           }),
+        ),
+
+      GetOlderMessages: ({ botId, beforeSequence, fromMessageId }) =>
+        requireBot(botId).pipe(
+          Effect.andThen(bots.messagesBefore(botId, beforeSequence, fromMessageId)),
         ),
 
       // The stream sends nothing. It lives as long as the conversation is on screen, so the operator views the bot until it ends.

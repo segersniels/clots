@@ -11,6 +11,7 @@ import {
   BotSummary,
   LoginDecision,
   LoginSource,
+  Message,
   Project,
   ProjectList,
   RoutinePlace,
@@ -255,12 +256,28 @@ export class ClotsRpcs extends RpcGroup.make(
     error: BotNotFound,
   }),
 
-  /** Replays the stored messages after `afterSequence`, then sends live events. */
+  /**
+   * Replays the stored messages after `afterSequence`, then sends live events. A client without
+   * messages sends 0 and gets only the last page of the thread.
+   */
   Rpc.make("SubscribeThread", {
     payload: { botId: BotId, afterSequence: Schema.Number },
     success: ThreadEvent,
     error: BotNotFound,
     stream: true,
+  }),
+  /**
+   * Reads the page of messages before `beforeSequence`, oldest first. With `fromMessageId`, it reads
+   * every message from that one on, so the thread can open at an old message that the search found.
+   */
+  Rpc.make("GetOlderMessages", {
+    payload: {
+      botId: BotId,
+      beforeSequence: Schema.Number,
+      fromMessageId: Schema.optional(Schema.String),
+    },
+    success: Schema.Array(Message),
+    error: BotNotFound,
   }),
   /** Counts the operator as a viewer of the bot's conversation while the stream is open. A bot turns unread only while nobody views it. */
   Rpc.make("ViewBot", { payload: { botId: BotId }, error: BotNotFound, stream: true }),
