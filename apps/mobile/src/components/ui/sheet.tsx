@@ -101,7 +101,8 @@ function Spacer({ children }: { children: ReactNode }) {
 /**
  * The row under the grabber: a title, with room for one control at each side. An empty side takes
  * the room of the control at the other side, so the title stays in the middle. With large text, the
- * empty side gives its room away, and the title and the control keep their width.
+ * empty side gives its room away, and the title and the control keep their width. With a control
+ * at each side, the title stands in the middle of the sheet, and the controls can have any width.
  */
 function SheetHeader({
   left,
@@ -112,6 +113,18 @@ function SheetHeader({
   right?: ReactNode;
   children?: ReactNode;
 }) {
+  if (left !== undefined && right !== undefined) {
+    return (
+      <View className="mt-4 min-h-11 flex-row items-center justify-between gap-2 px-4">
+        <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+          {children}
+        </View>
+        {left}
+        {right}
+      </View>
+    );
+  }
+
   return (
     <View className="mt-4 min-h-11 flex-row items-center gap-2 px-4">
       {left ?? <Spacer>{right}</Spacer>}
@@ -336,9 +349,20 @@ function SheetDestructive({ children, onPress }: { children: string; onPress: ()
   );
 }
 
-/** Holds the rows of a sheet with no header. The text of a row starts 16 from the edge of the sheet. */
+/**
+ * Holds the rows of a sheet with no header, which is as high as its rows. The text of a row starts
+ * 16 from the edge of the sheet.
+ */
 function SheetRows({ children }: { children: ReactNode }) {
-  return <View className="px-1.5 pt-6">{children}</View>;
+  const insets = useSafeAreaInsets();
+  // The sheet of iOS adds the room for the home bar itself.
+  const paddingBottom = process.env.EXPO_OS === "ios" ? 12 : insets.bottom + 6;
+
+  return (
+    <View className="px-1.5 pt-6" style={{ paddingBottom }}>
+      {children}
+    </View>
+  );
 }
 
 /** One row of a row sheet: an icon, a label, and a value or a control at its end. A row with `onPress` answers a press. */
