@@ -5,6 +5,8 @@ import {
   BellIcon,
   FolderInputIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   UserRoundPlusIcon,
   UserRoundXIcon,
 } from "lucide-react";
@@ -43,7 +45,8 @@ const ICON = "text-muted-foreground";
 
 /**
  * Opens the actions for one bot on a right-click or a long press on `children`.
- * When the menu closes after "Rename", the focus goes to `renameField`.
+ * When the menu closes after "Rename", the focus goes to `renameField`. Without `onRename`, such as
+ * on a pinned bot that has no name field, the menu leaves out "Rename".
  */
 export function BotMenu({
   bot,
@@ -52,8 +55,8 @@ export function BotMenu({
   children,
 }: {
   bot: BotSummary;
-  onRename: () => void;
-  renameField: RefObject<HTMLInputElement | null>;
+  onRename?: () => void;
+  renameField?: RefObject<HTMLInputElement | null>;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -89,10 +92,14 @@ export function BotMenu({
           {children}
         </ContextMenuTrigger>
 
-        <ContextMenuContent className="w-48" finalFocus={() => renameField.current ?? true}>
+        <ContextMenuContent className="w-48" finalFocus={() => renameField?.current ?? true}>
           <ContextMenuItem onClick={() => client.setBotUnread(bot.id, !bot.unread)}>
             {bot.unread ? <BellIcon className={ICON} /> : <BellDotIcon className={ICON} />}
             {bot.unread ? "Mark as read" : "Mark as unread"}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => client.setBotPinned(bot.id, !bot.pinned)}>
+            {bot.pinned ? <PinOffIcon className={ICON} /> : <PinIcon className={ICON} />}
+            {bot.pinned ? "Unpin" : "Pin"}
           </ContextMenuItem>
 
           <ContextMenuSub>
@@ -119,10 +126,12 @@ export function BotMenu({
 
           <ContextMenuSeparator />
 
-          <ContextMenuItem onClick={onRename}>
-            <PencilIcon className={ICON} />
-            Rename
-          </ContextMenuItem>
+          {onRename !== undefined && (
+            <ContextMenuItem onClick={onRename}>
+              <PencilIcon className={ICON} />
+              Rename
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={duplicate}>
             <UserRoundPlusIcon className={ICON} />
             Duplicate

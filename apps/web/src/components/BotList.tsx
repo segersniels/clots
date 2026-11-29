@@ -1,3 +1,4 @@
+import { PreviewCard } from "@base-ui/react/preview-card";
 import { Character } from "@clots/character";
 import type { BotId, BotSummary, Project } from "@clots/contracts";
 import {
@@ -20,6 +21,7 @@ import {
 } from "@dnd-kit/core";
 import {
   arrayMove,
+  rectSortingStrategy,
   SortableContext,
   useSortable,
   verticalListSortingStrategy,
@@ -77,6 +79,24 @@ const BOT_ROWS = "flex flex-col gap-1 pt-1";
 
 /** The group of the bots without a project. The other groups use their project id. */
 const PERSONAL = "personal";
+
+/** The grid of pinned bots above the groups. A pinned bot keeps its project, but shows only here. */
+const PINNED = "pinned";
+
+/** A pinned bot's square. The dragged copy takes the same layout over the grid. */
+const TILE = "flex aspect-square flex-col items-center justify-center gap-1 rounded-xl px-1";
+
+/** The height of a bot row: 8 px above and below its 36 px character. */
+const ROW_HEIGHT = 52;
+
+/** The size of the character in a row and in a tile. */
+const CHARACTER_SIZE = 36;
+
+/** The top left of the character in a row. */
+const ROW_CHARACTER = { x: 10, y: 8 };
+
+/** The height of a tile's content: the character, a 4 px gap and the 16 px name line. */
+const TILE_CONTENT_HEIGHT = 56;
 
 /** The ids of the top-level bot rows of each group, in the order that the sidebar shows them. */
 type Groups = Readonly<Record<string, ReadonlyArray<BotId>>>;
@@ -240,6 +260,9 @@ function DraftGlance({ onGlance }: { onGlance: (glancing: boolean) => void }) {
 /** Checks whether a bot needs the operator, because it waits for an answer or has an unread reply. */
 const needsOperator = (bot: BotSummary) => bot.status === "waiting" || bot.unread;
 
+/** Shows the mood of a bot's character: an idle bot with an unread reply calls the operator, as a bot that waits does. */
+const moodOf = (bot: BotSummary) => (bot.status === "idle" && bot.unread ? "waiting" : bot.status);
+
 function BotRow({ bot }: { bot: BotSummary }) {
   const [entersLate] = useState(listHasShown);
   const [renaming, setRenaming] = useState(false);
@@ -253,8 +276,7 @@ function BotRow({ bot }: { bot: BotSummary }) {
   const dotShown = needsOperator(bot);
   // A bot that waits or is unread needs the operator more than a working bot, so the dot wins.
   const spinnerShown = bot.status === "working" && !dotShown;
-  // An idle bot with an unread reply calls the operator, as a bot that waits for an answer does.
-  const mood = bot.status === "idle" && bot.unread ? "waiting" : bot.status;
+  const mood = moodOf(bot);
 
   // An unread reply reads like the name above it, so it catches the eye. A working bot pulses instead.
   let statusTone = "text-muted-foreground";
@@ -428,6 +450,7 @@ function SortableRow({ bot, clones }: Row) {
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...listeners}
+      data-bot-drag
       className={`group/row ${isDragging ? "rounded-xl bg-sidebar-accent/50 *:opacity-0" : ""}`}
     >
       {/**
@@ -461,6 +484,207 @@ function BotRows({ rows }: { rows: ReadonlyArray<Row> }) {
         ))}
       </div>
     </SortableContext>
+  );
+}
+
+/**
+ * Shows a pinned bot as a square in the grid. A click opens the bot, and a hover shows a card with
+ * its project and last message, because the square has room for the name only.
+ */
+function PinnedTile({ bot }: { bot: BotSummary }) {
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const projects = useStore(client.projects);
+  const [cardOpen, setCardOpen] = useState(false);
+  const { setNodeRef, listeners, transform, transition, isDragging, active } = useSortable({
+    id: bot.id,
+    transition: reduceMotion ? null : SLIDE,
+  });
+  const projectName = projects.find((project) => project.id === bot.projectId)?.name ?? "Personal";
+
+  // A drag hides the card, so it does not cover the grid while the operator aims.
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      {...listeners}
+      data-bot-drag
+      className={isDragging ? "rounded-xl bg-sidebar-accent/50 *:opacity-0" : ""}
+    >
+      <BotMenu bot={bot}>
+        <PreviewCard.Root open={cardOpen && active === null} onOpenChange={setCardOpen}>
+          <PreviewCard.Trigger
+            render={
+              <Link
+                to="/bots/$botId"
+                params={{ botId: bot.id }}
+                className={`${TILE} transition-colors duration-150 hover:bg-sidebar-accent`}
+                activeProps={{ className: "bg-sidebar-accent" }}
+              />
+            }
+          >
+            <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={36} />
+            <span className="w-full truncate text-center text-xs">{bot.name}</span>
+          </PreviewCard.Trigger>
+          <PreviewCard.Portal>
+            <PreviewCard.Positioner
+              side="right"
+              align="start"
+              sideOffset={8}
+              className="isolate z-50"
+            >
+              <PreviewCard.Popup className="w-56 origin-(--transform-origin) rounded-xl bg-popover px-3 py-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={16} />
+                  <span className="truncate text-sm font-medium">{bot.name}</span>
+                  <span className="shrink-0 text-[0.8125rem] text-muted-foreground">
+                    {projectName}
+                  </span>
+                </div>
+                <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">
+                  {bot.statusLine}
+                </p>
+              </PreviewCard.Popup>
+            </PreviewCard.Positioner>
+          </PreviewCard.Portal>
+        </PreviewCard.Root>
+      </BotMenu>
+    </div>
+  );
+}
+
+/**
+ * Shows the pinned bots three to a row. With nothing pinned, a drag shows a zone of one tile row
+ * instead, so the operator finds where to pin, and the first pin does not move the list.
+ */
+function PinnedBots({ bots, firstPin }: { bots: ReadonlyArray<BotSummary>; firstPin: boolean }) {
+  const { setNodeRef } = useDroppable({ id: groupDropId(PINNED) });
+  const tiles = (
+    <SortableContext items={bots.map((bot) => bot.id)} strategy={rectSortingStrategy}>
+      {bots.map((bot) => (
+        <PinnedTile key={bot.id} bot={bot} />
+      ))}
+    </SortableContext>
+  );
+
+  if (!firstPin) {
+    return (
+      <div ref={setNodeRef} className="grid grid-cols-3 gap-1">
+        {tiles}
+      </div>
+    );
+  }
+
+  // The zone fills in once the dragged bot is over it, which puts the bot in the pinned list.
+  const over = bots.length > 0;
+
+  /**
+   * The zone is a grid of the same cells, so its height is one tile. The dragged bot's hidden square
+   * sits in the first cell, where it lands, so the drop ends where the bot shows after it.
+   */
+  return (
+    <div ref={setNodeRef} className="relative grid grid-cols-3 gap-1">
+      <div
+        className={`absolute inset-0 flex items-center justify-center rounded-xl border border-dashed text-[0.8125rem] text-muted-foreground transition-colors duration-150 ${
+          over
+            ? "border-foreground/30 bg-sidebar-accent"
+            : "border-foreground/20 bg-sidebar-accent/50"
+        }`}
+      >
+        Drag here to pin
+      </div>
+      <div className="aspect-square" />
+      <div className="invisible col-start-1 row-start-1">{tiles}</div>
+    </div>
+  );
+}
+
+/** The sizes and the grab point of a dragged bot, which the dragged copy needs to change between a row and a tile. */
+interface DragShape {
+  /** The drag started on a pinned tile, not on a row. */
+  readonly fromTile: boolean;
+  readonly rowWidth: number;
+  readonly tileSize: number;
+  /** Where the pointer took the bot, from the top left of the row or tile. */
+  readonly grab: { readonly x: number; readonly y: number };
+}
+
+/**
+ * Measures the shape of a drag from the row or tile that it started on. Rows span the list, and three
+ * tiles fill it with two 4 px gaps. dnd-kit measures the dragged element only after the drag starts,
+ * so this measures the element that the pointer pressed.
+ */
+function dragShape({ activatorEvent }: DragStartEvent, fromTile: boolean): DragShape {
+  const pressed = activatorEvent?.target instanceof Element ? activatorEvent.target : null;
+  const rect = pressed?.closest("[data-bot-drag]")?.getBoundingClientRect();
+  const width = rect?.width ?? 0;
+  const point =
+    activatorEvent !== null && "touches" in activatorEvent
+      ? (activatorEvent as TouchEvent).touches[0]
+      : (activatorEvent as MouseEvent | null);
+
+  return {
+    fromTile,
+    rowWidth: fromTile ? width * 3 + 8 : width,
+    tileSize: fromTile ? width : (width - 8) / 3,
+    grab: {
+      x: (point?.clientX ?? 0) - (rect?.left ?? 0),
+      y: (point?.clientY ?? 0) - (rect?.top ?? 0),
+    },
+  };
+}
+
+/**
+ * Shows the dragged bot as a row over the list and as a tile over the pinned grid, so the operator
+ * sees how it will look where it lands. The character stays under the pointer while the shape
+ * changes. The time and the status line fade out, and the name fades in under the character.
+ */
+function DragMirror({ bot, tile, shape }: { bot: BotSummary; tile: boolean; shape: DragShape }) {
+  const { fromTile, rowWidth, tileSize, grab } = shape;
+  const tileCharacter = {
+    x: (tileSize - CHARACTER_SIZE) / 2,
+    y: (tileSize - TILE_CONTENT_HEIGHT) / 2,
+  };
+  const half = CHARACTER_SIZE / 2;
+
+  // The shape that the drag started in stays where it was taken. The other one centers its character on the pointer.
+  const rowAt = fromTile
+    ? { x: grab.x - ROW_CHARACTER.x - half, y: grab.y - ROW_CHARACTER.y - half }
+    : { x: 0, y: 0 };
+  const tileAt = fromTile
+    ? { x: 0, y: 0 }
+    : { x: grab.x - tileCharacter.x - half, y: grab.y - tileCharacter.y - half };
+  const at = tile ? tileAt : rowAt;
+  const character = tile ? tileCharacter : ROW_CHARACTER;
+
+  return (
+    <div
+      style={{
+        width: tile ? tileSize : rowWidth,
+        height: tile ? tileSize : ROW_HEIGHT,
+        transform: `translate(${at.x}px, ${at.y}px)`,
+      }}
+      className="relative overflow-hidden rounded-xl bg-sidebar-accent shadow-lg ring-1 ring-foreground/10 transition-[width,height,transform] duration-250 ease-out motion-reduce:transition-none"
+    >
+      {/* The row keeps its width while the copy narrows, so its text fades out instead of wrapping. Its own character stays hidden. */}
+      <div
+        style={{ width: rowWidth }}
+        className={`absolute top-0 left-0 transition-opacity duration-150 ease-out motion-reduce:transition-none **:transition-none [&_a>:first-child]:invisible ${tile ? "opacity-0" : ""}`}
+      >
+        <BotRow bot={bot} />
+      </div>
+      <span
+        style={{ transform: `translate(${character.x}px, ${character.y}px)` }}
+        className="absolute top-0 left-0 flex transition-transform duration-250 ease-out motion-reduce:transition-none"
+      >
+        <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={CHARACTER_SIZE} />
+      </span>
+      <span
+        style={{ top: tileCharacter.y + CHARACTER_SIZE + 4, width: tileSize }}
+        className={`absolute left-0 truncate px-1 text-center text-xs transition-opacity duration-250 ease-out motion-reduce:transition-none ${tile ? "" : "opacity-0"}`}
+      >
+        {bot.name}
+      </span>
+    </div>
   );
 }
 
@@ -563,9 +787,14 @@ function useBotDrag(storeGroups: Groups) {
 
     const botId = dragged.botId;
     void (async () => {
-      // A bot from another group joins this one first, then takes its place.
-      if (joins) {
+      // A bot from another group joins this one first, then takes its place. A pinned bot keeps its project.
+      if (joins && group === PINNED) {
+        await client.setBotPinned(botId, true);
+      } else if (joins) {
         await client.setBotProject(botId, group === PERSONAL ? null : group);
+        if (dragged.from === PINNED) {
+          await client.setBotPinned(botId, false);
+        }
       }
 
       await client.reorderBots(order);
@@ -823,7 +1052,7 @@ export function BotList() {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const wide = useMediaQuery(WIDE_WINDOW);
   const botsById = new Map(bots.map((bot) => [bot.id, bot]));
-  const groupOfBot = (bot: BotSummary) => bot.projectId ?? PERSONAL;
+  const groupOfBot = (bot: BotSummary) => (bot.pinned ? PINNED : (bot.projectId ?? PERSONAL));
   const botIds = bots.map((bot) => bot.id).join();
 
   /** Checks whether a bot shows under its orchestrator, which is the case when both are in the same group. */
@@ -834,13 +1063,14 @@ export function BotList() {
   };
 
   const storeGroups: Groups = Object.fromEntries(
-    [...projects.map((project) => project.id), PERSONAL].map((group) => [
+    [...projects.map((project) => project.id), PERSONAL, PINNED].map((group) => [
       group,
       bots.filter((bot) => groupOfBot(bot) === group && !isGroupedClone(bot)).map((bot) => bot.id),
     ]),
   );
   const drag = useBotDrag(storeGroups);
   const draggedBot = drag.draggedBotId === undefined ? undefined : botsById.get(drag.draggedBotId);
+  const [dragShapeOfBot, setDragShapeOfBot] = useState<DragShape | null>(null);
 
   const storeOrder = projects.map((project) => project.id);
   storeOrder.splice(personalIndex, 0, PERSONAL);
@@ -854,10 +1084,16 @@ export function BotList() {
       isGroupSortId(args.active.id)
         ? groupDrag.collisionDetection(args)
         : drag.context.collisionDetection(args)) satisfies CollisionDetection,
-    onDragStart: (event: DragStartEvent) =>
-      isGroupSortId(event.active.id)
-        ? groupDrag.onDragStart(event)
-        : drag.context.onDragStart(event),
+    onDragStart: (event: DragStartEvent) => {
+      if (isGroupSortId(event.active.id)) {
+        return groupDrag.onDragStart(event);
+      }
+
+      setDragShapeOfBot(
+        dragShape(event, storeGroups[PINNED]?.includes(event.active.id as BotId) ?? false),
+      );
+      drag.context.onDragStart(event);
+    },
     // Only a bot moves between groups while it is dragged. A group moves on the drop.
     onDragOver: (event: DragOverEvent) => {
       if (!isGroupSortId(event.active.id)) {
@@ -889,6 +1125,10 @@ export function BotList() {
     });
 
   const personal = rowsOf(PERSONAL);
+  const pinned = rowsOf(PINNED).map((row) => row.bot);
+  // Without pinned bots, a dragged bot shows where it can pin.
+  const firstPin = draggedBot !== undefined && storeGroups[PINNED]?.length === 0;
+  const mirrorIsTile = draggedBot !== undefined && pinned.includes(draggedBot);
 
   const searchCommands: SearchCommands = {
     newBot: (name = "") => {
@@ -952,6 +1192,15 @@ export function BotList() {
       <DndContext {...dragContext}>
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-3 px-3 pb-3">
+            {/* The grid brings its own gap, so the list has no empty gap at the top while it is closed. */}
+            <div className="-mb-3">
+              <Collapse open={pinned.length > 0 || firstPin}>
+                <div className="pb-3">
+                  <PinnedBots bots={pinned} firstPin={firstPin} />
+                </div>
+              </Collapse>
+            </div>
+
             <SortableContext
               items={groupDrag.order.map(groupSortId)}
               strategy={verticalListSortingStrategy}
@@ -1015,10 +1264,8 @@ export function BotList() {
 
         {/* The copy under the pointer. Its rows do not animate, so it shows at once and stays still. */}
         <DragOverlay dropAnimation={reduceMotion ? null : { ...defaultDropAnimation, ...SLIDE }}>
-          {draggedBot !== undefined && (
-            <div className="rounded-xl bg-sidebar-accent shadow-lg ring-1 ring-foreground/10 **:transition-none">
-              <BotRow bot={draggedBot} />
-            </div>
+          {draggedBot !== undefined && dragShapeOfBot !== null && (
+            <DragMirror bot={draggedBot} tile={mirrorIsTile} shape={dragShapeOfBot} />
           )}
           {/* A dragged group shows only its header, also when its bots are open. */}
           {groupDrag.draggedGroup !== null && (
