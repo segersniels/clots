@@ -20,7 +20,7 @@ import Animated, {
 
 import { Button } from "@/components/ui/button";
 
-import { DOCK_SURFACE, useDockStyle } from "./composer";
+import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
 import { Text } from "@/components/ui/text";
 
 /** Gives the thread the time to make room, so the card does not show over the newest message. */

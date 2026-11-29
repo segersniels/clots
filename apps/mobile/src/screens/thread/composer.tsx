@@ -11,9 +11,9 @@ import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimate
 import { ReferencePicker } from "@/components/reference-picker";
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { drafts, saveDraft } from "@/utils/drafts";
-import { translucent } from "@/utils/translucent";
 import { Text, TextInput } from "@/components/ui/text";
 
 import { DraftFiles, type DraftFile } from "./draft-files";
@@ -38,23 +38,6 @@ const BUTTON_ROOM = 36;
 
 /** The files of each draft. They wait here while the app runs, because a file cannot go in the storage. */
 const draftFiles = new Map<string, ReadonlyArray<DraftFile>>();
-
-/** Styles a surface that floats over the thread: the message field, and what the bot asks above it. */
-export const DOCK_SURFACE = "rounded-[20px] bg-popover";
-
-/**
- * Gives a floating surface its hairline and its shadow. The line is the text color at 10%: the
- * token is a hex color, so two more digits make it that light.
- */
-export function useDockStyle() {
-  const foreground = useCssVariable("--foreground");
-
-  return {
-    borderWidth: 1,
-    borderColor: translucent(foreground, 0.1),
-    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)",
-  };
-}
 
 /**
  * The message field of a thread. Closed, it is one row that shows one line of the draft. With the

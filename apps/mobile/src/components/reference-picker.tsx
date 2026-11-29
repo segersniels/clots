@@ -8,7 +8,7 @@ import { Character } from "@/components/character";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import type { ReferencePickerState } from "@/hooks/use-reference-picker";
-import { DOCK_SURFACE, useDockStyle } from "@/screens/thread/composer";
+import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
 
 /** The most height of the list: four rows and a half, so the cut row shows that the list scrolls. */
 const MAX_LIST_HEIGHT = 210;
