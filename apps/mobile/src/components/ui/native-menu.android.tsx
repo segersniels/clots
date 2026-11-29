@@ -14,7 +14,9 @@ import {
   FileText,
   FolderInput,
   FolderPlus,
+  FolderX,
   Image,
+  Pencil,
   Pin,
   PinOff,
   UserRoundPlus,
@@ -41,6 +43,8 @@ const MENU_ICONS: Record<string, LucideIcon> = {
   "pin.slash": PinOff,
   folder: FolderInput,
   "person.fill.xmark": UserRoundX,
+  pencil: Pencil,
+  "folder.badge.minus": FolderX,
   photo: Image,
   doc: FileText,
 };

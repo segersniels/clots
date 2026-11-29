@@ -38,6 +38,8 @@ type BotMenuProps = {
   bot: BotSummary;
   children: ReactElement<{ onLongPress?: () => void }>;
   style?: ViewStyle;
+  /** Tells the row or the tile that the menu opens or closes, so it stays marked while the menu shows. */
+  onOpenChange?: (open: boolean) => void;
 };
 
 /** Opens the actions of a bot from a long press on its row or tile, as the right click does in the web client. */
@@ -52,7 +54,13 @@ export function BotMenu(props: BotMenuProps) {
   return <ServerBotMenu client={current.client} {...props} />;
 }
 
-function ServerBotMenu({ client, bot, children, style }: BotMenuProps & { client: ClotsClient }) {
+function ServerBotMenu({
+  client,
+  bot,
+  children,
+  style,
+  onOpenChange,
+}: BotMenuProps & { client: ClotsClient }) {
   const projects = useStore(client.projects);
   const confirmDelete = useDeleteBot(client, bot);
   const place = bot.projectId ?? PERSONAL;
@@ -90,6 +98,8 @@ function ServerBotMenu({ client, bot, children, style }: BotMenuProps & { client
     <NativeMenu
       shouldOpenOnLongPress
       style={style}
+      onOpenMenu={() => onOpenChange?.(true)}
+      onCloseMenu={() => onOpenChange?.(false)}
       actions={[
         {
           id: "state",

@@ -1,15 +1,25 @@
-import { formatRecent, moodOf, needsOperator } from "@clots/client-runtime";
+import {
+  describeDraft,
+  formatRecent,
+  hasContent,
+  moodOf,
+  needsOperator,
+} from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { PencilLine } from "lucide-react-native";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
 
 import { Character } from "@/components/character";
 import { Chevron } from "@/components/chevron";
 import { Spinner } from "@/components/ui/spinner";
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
+import { drafts } from "@/utils/drafts";
 import { server } from "@/utils/server";
+import { translucent } from "@/utils/translucent";
 
 import { BotMenu } from "./bot-menu";
 import { SwipeDismissLayer, SwipeRow, useSwipeCount } from "./swipe-row";
@@ -53,7 +63,13 @@ export function BotRow({ bot }: { bot: BotSummary }) {
   const swipeCount = useSwipeCount();
   // A swipe does not end the press of the row, so the highlight holds only until a swipe starts.
   const [pressedInSwipe, setPressedInSwipe] = useState<number>();
-  const highlighted = pressedInSwipe === swipeCount;
+  const pressed = pressedInSwipe === swipeCount;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const accent = useCssVariable("--accent");
+  const draftColor = useCssVariable("--draft");
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get().get(bot.id));
+  // A bot that needs the operator keeps its status line.
+  const draftShown = hasContent(draft) && bot.status !== "waiting";
   const dotShown = needsOperator(bot);
   // A bot that waits or is unread needs the operator more than a working bot, so the dot wins.
   const spinnerShown = bot.status === "working" && !dotShown;
@@ -63,7 +79,7 @@ export function BotRow({ bot }: { bot: BotSummary }) {
 
   return (
     <SwipeRow bot={bot}>
-      <BotMenu bot={bot}>
+      <BotMenu bot={bot} onOpenChange={setMenuOpen}>
         <Link href={{ pathname: "/bots/[botId]", params: { botId: bot.id } }} asChild>
           <Pressable
             // A screen reader cannot swipe, so the swipe actions are also actions of the row.
@@ -82,7 +98,9 @@ export function BotRow({ bot }: { bot: BotSummary }) {
             }}
             onPressIn={() => setPressedInSwipe(swipeCount)}
             onPressOut={() => setPressedInSwipe(undefined)}
-            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${highlighted ? "bg-accent" : ""}`}
+            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""}`}
+            // The row of an open menu stays marked, lighter than a pressed row, as in the web client.
+            style={menuOpen && !pressed ? { backgroundColor: translucent(accent, 0.6) } : undefined}
           >
             <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} />
             <View className="min-w-0 flex-1">
@@ -100,17 +118,29 @@ export function BotRow({ bot }: { bot: BotSummary }) {
                 )}
               </View>
               <View className="flex-row items-center gap-2">
-                <Animated.View
-                  className="min-w-0 flex-1"
-                  style={working && !reduceMotion ? PULSE_STYLE : undefined}
-                >
-                  <Text
-                    numberOfLines={1}
-                    className={`text-sm ${working || unreadReply ? "text-foreground" : "text-muted-foreground"}`}
+                {draftShown ? (
+                  <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                    <View className="flex-row items-center gap-0.5">
+                      <PencilLine size={12} color={draftColor} />
+                      <Text className="text-sm font-medium text-draft">Draft</Text>
+                    </View>
+                    <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
+                      {describeDraft(draft)}
+                    </Text>
+                  </View>
+                ) : (
+                  <Animated.View
+                    className="min-w-0 flex-1"
+                    style={working && !reduceMotion ? PULSE_STYLE : undefined}
                   >
-                    {bot.statusLine}
-                  </Text>
-                </Animated.View>
+                    <Text
+                      numberOfLines={1}
+                      className={`text-sm ${working || unreadReply ? "text-foreground" : "text-muted-foreground"}`}
+                    >
+                      {bot.statusLine}
+                    </Text>
+                  </Animated.View>
+                )}
                 {/* The dot and the spinner share one place. The place opens and closes at once: a row in a list does not animate its layout. */}
                 <View
                   className={`h-4 items-end justify-center overflow-hidden ${dotShown || spinnerShown ? "w-4" : "w-0"}`}

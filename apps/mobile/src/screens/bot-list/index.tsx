@@ -41,8 +41,11 @@ export function BotList({ server: { client } }: { server: Server }) {
         {groupOrder(projects, personalIndex).map((group) => (
           <BotGroup
             key={group}
+            client={client}
             group={group}
+            project={projects.find((project) => project.id === group)}
             name={projects.find((project) => project.id === group)?.name ?? "Personal"}
+            botCount={bots.filter((bot) => bot.projectId === group).length}
             rows={rowsOf(group)}
             empty={group === PERSONAL ? "No bots yet" : "No bots in this project"}
           />

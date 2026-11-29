@@ -1,14 +1,18 @@
 import "expo-sqlite/localStorage/install";
 
-import { needsOperator, type BotRow as Row } from "@clots/client-runtime";
-import { useState, type ReactNode } from "react";
+import { needsOperator, type BotRow as Row, type ClotsClient } from "@clots/client-runtime";
+import type { Project } from "@clots/contracts";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { Chevron } from "@/components/chevron";
 
+import { useCssVariable } from "@/hooks/use-css-variable";
+
 import { BOT_ROWS, BotRow, CloneGroup } from "./bot-row";
+import { ProjectMenu } from "./project-menu";
 import { SwipeDismissLayer } from "./swipe-row";
-import { Text } from "@/components/ui/text";
+import { Text, TextInput } from "@/components/ui/text";
 
 const groupClosedKey = (group: string) => `clots.groupClosed.${group}`;
 
@@ -28,17 +32,73 @@ function useGroupOpen(group: string) {
   return [open, toggle] as const;
 }
 
-/** The header of a bot group. It opens and closes the group's list. */
+/**
+ * Takes the new name of a project in a field in the place of its header. The text of the field
+ * stands where the name stood: the field starts where the chevron was. It saves when the operator
+ * is done, and an empty name changes nothing.
+ */
+function RenameField({
+  name,
+  onSave,
+  onDone,
+}: {
+  name: string;
+  onSave: (name: string) => void;
+  onDone: () => void;
+}) {
+  const [text, setText] = useState(name);
+  const attention = useCssVariable("--attention");
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
+
+  // The menu of Android still closes when the field shows, and a focus at once brings no keyboard.
+  useEffect(() => {
+    const timer = setTimeout(() => field.current?.focus(), 150);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    // The field is higher than the header, and it lies over the edges of the row so no row moves.
+    <View className="h-7 justify-center">
+      <TextInput
+        ref={field}
+        value={text}
+        onChangeText={setText}
+        // The field leaves on a blur, which also follows the submit.
+        onBlur={() => {
+          const trimmed = text.trim();
+          if (trimmed !== "" && trimmed !== name) {
+            onSave(trimmed);
+          }
+
+          onDone();
+        }}
+        accessibilityLabel="Project name"
+        selectTextOnFocus
+        returnKeyType="done"
+        selectionColor={attention}
+        cursorColor={attention}
+        className="h-8 rounded-lg bg-muted text-sm text-foreground"
+        // Android ignores the padding classes on a text field, so the padding is a style.
+        style={{ paddingVertical: 0, paddingHorizontal: 10, marginLeft: 20, marginRight: 10 }}
+      />
+    </View>
+  );
+}
+
+/** The header of a bot group. It opens and closes the group's list. A long press reaches the menu around it. */
 function GroupToggle({
   name,
   open,
   onToggle,
   rows,
+  onLongPress,
 }: {
   name: string;
   open: boolean;
   onToggle: () => void;
   rows: ReadonlyArray<Row>;
+  onLongPress?: () => void;
 }) {
   // A closed group hides the dots of its bots, so the header shows one for them.
   const dotShown =
@@ -49,6 +109,7 @@ function GroupToggle({
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       onPress={onToggle}
+      {...(onLongPress === undefined ? {} : { onLongPress })}
       hitSlop={8}
       className="h-7 flex-row items-center gap-1.5 px-2.5"
     >
@@ -64,21 +125,48 @@ function GroupToggle({
 
 /** Shows one group, a project or Personal, as a header that opens and closes the list of its bots. */
 export function BotGroup({
+  client,
   group,
+  project,
   name,
+  botCount,
   rows,
   empty,
 }: {
+  client: ClotsClient;
   group: string;
+  /** The project of the group. Personal has none, and so it has no menu. */
+  project: Project | undefined;
   name: string;
+  /** The bots of the project, with its pinned bots and its clones, which the group does not list as rows. */
+  botCount: number;
   rows: ReadonlyArray<Row>;
   empty: ReactNode;
 }) {
   const [open, toggleOpen] = useGroupOpen(group);
+  const [renaming, setRenaming] = useState(false);
+  const toggle = <GroupToggle name={name} open={open} onToggle={toggleOpen} rows={rows} />;
 
   return (
     <View>
-      <GroupToggle name={name} open={open} onToggle={toggleOpen} rows={rows} />
+      {project !== undefined && renaming && (
+        <RenameField
+          name={project.name}
+          onSave={(newName) => void client.renameProject(project.id, newName)}
+          onDone={() => setRenaming(false)}
+        />
+      )}
+      {project !== undefined && !renaming && (
+        <ProjectMenu
+          client={client}
+          project={project}
+          botCount={botCount}
+          onRename={() => setRenaming(true)}
+        >
+          {toggle}
+        </ProjectMenu>
+      )}
+      {project === undefined && toggle}
       {open && (
         <View className={BOT_ROWS}>
           {rows.map(({ bot, clones }) => (
