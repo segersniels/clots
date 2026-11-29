@@ -1,7 +1,15 @@
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { usePreventRemove, useNavigation } from "expo-router";
 import { Box, Plus, type LucideIcon } from "lucide-react-native";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Pressable, View, type AccessibilityState } from "react-native";
+import {
+  ActionSheetIOS,
+  Alert,
+  Pressable,
+  StyleSheet,
+  View,
+  type AccessibilityState,
+} from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface } from "@/components/ui/glass-surface";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useReduceTransparency } from "@/hooks/use-reduce-transparency";
 import { translucent } from "@/utils/translucent";
 
 /**
@@ -194,6 +203,12 @@ function SheetAction({
   disabled?: boolean;
   onPress: () => void;
 }) {
+  const primary = useCssVariable("--primary");
+  const reduceTransparency = useReduceTransparency();
+  // On iOS 26, an action that the operator can press is glass with the primary color as its tint.
+  const glass = isLiquidGlassAvailable() && !reduceTransparency && !disabled;
+  const fill = disabled ? "bg-muted" : "bg-primary";
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -204,7 +219,7 @@ function SheetAction({
     >
       {({ pressed }) => (
         <Animated.View
-          className={`min-h-11 justify-center rounded-full px-4 ${disabled ? "bg-muted" : "bg-primary"}`}
+          className={`min-h-11 justify-center overflow-hidden rounded-full px-4 ${glass ? "" : fill}`}
           style={{
             transform: [{ scale: pressed ? 0.97 : 1 }],
             transitionProperty: "transform",
@@ -212,6 +227,13 @@ function SheetAction({
             transitionTimingFunction: "ease-out",
           }}
         >
+          {glass && (
+            <GlassView
+              glassEffectStyle="regular"
+              tintColor={primary}
+              style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
+            />
+          )}
           <Text
             numberOfLines={1}
             className={`text-[15px] font-medium ${disabled ? "text-muted-foreground" : "text-primary-foreground"}`}
