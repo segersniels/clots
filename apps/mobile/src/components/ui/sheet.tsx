@@ -6,6 +6,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { GlassSurface } from "@/components/ui/glass-surface";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { translucent } from "@/utils/translucent";
@@ -140,6 +141,46 @@ function SheetTitle({ children }: { children: string }) {
     <Text numberOfLines={1} className="shrink text-[17px] font-semibold text-foreground">
       {children}
     </Text>
+  );
+}
+
+/**
+ * A control of a sheet header that is not its action, such as "Back". It has the glass of the
+ * header buttons of iOS 26, so the controls of a sheet look like the ones of a screen.
+ */
+function SheetControl({
+  accessibilityLabel,
+  className,
+  onPress,
+  children,
+}: {
+  accessibilityLabel?: string;
+  /** Gives the control its shape and its layout, such as a circle or a pill with a label. */
+  className: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+      pressRetentionOffset={12}
+    >
+      {({ pressed }) => (
+        <Animated.View
+          style={{
+            transform: [{ scale: pressed ? 0.97 : 1 }],
+            transitionProperty: "transform",
+            transitionDuration: 100,
+            transitionTimingFunction: "ease-out",
+          }}
+        >
+          <GlassSurface className={className}>{children}</GlassSurface>
+        </Animated.View>
+      )}
+    </Pressable>
   );
 }
 
@@ -413,6 +454,7 @@ export {
   SheetAction,
   SheetAddAction,
   SheetBody,
+  SheetControl,
   SheetDestructive,
   SheetField,
   SheetHeader,

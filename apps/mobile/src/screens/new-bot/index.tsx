@@ -6,10 +6,16 @@ import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
 import { CharacterPicker } from "@/components/character-picker";
-import { Sheet, SheetAction, SheetBody, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetAction,
+  SheetBody,
+  SheetControl,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import type { Server } from "@/utils/server";
-import { translucent } from "@/utils/translucent";
 
 import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
 import { ProjectSelect } from "./project-select";
@@ -27,15 +33,13 @@ function BackButton({ onPress }: { onPress: () => void }) {
   const foreground = useCssVariable("--foreground");
 
   return (
-    <Pressable
-      accessibilityRole="button"
+    <SheetControl
       accessibilityLabel="Back"
       onPress={onPress}
-      hitSlop={8}
-      className="size-11 justify-center active:opacity-70"
+      className="size-11 items-center justify-center"
     >
       <ChevronLeft size={24} color={foreground} />
-    </Pressable>
+    </SheetControl>
   );
 }
 
@@ -60,7 +64,6 @@ export function NewBot({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const mutedForeground = useCssVariable("--muted-foreground");
-  const muted = useCssVariable("--muted");
   const [view, setView] = useState<NewBotView>(startOnTemplates ? "list" : "form");
   const [viewing, setViewing] = useState<BotTemplate>();
   const [template, setTemplate] = useState<BotTemplate | null>(null);
@@ -146,19 +149,16 @@ export function NewBot({
     <Sheet form>
       <SheetHeader
         left={
-          <Pressable
-            accessibilityRole="button"
+          <SheetControl
             onPress={() => setView("list")}
-            hitSlop={8}
             // The pill is as high as the action at the other side of the header.
-            className="h-11 flex-row items-center gap-1.5 rounded-full pr-3 pl-2.5 active:opacity-70"
-            style={{ backgroundColor: translucent(muted, 0.6) }}
+            className="h-11 flex-row items-center gap-1.5 pr-3 pl-2.5"
           >
             <Character shape="trio" color="purple" size={18} />
             <Text className="text-[15px] font-medium text-foreground">Templates</Text>
             {/* A narrow phone has no room for the chevron between the pill and the title. */}
             {width >= NARROW_WIDTH && <ChevronRight size={13} color={mutedForeground} />}
-          </Pressable>
+          </SheetControl>
         }
         right={
           <SheetAction disabled={disabled} onPress={() => void create()}>
