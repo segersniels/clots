@@ -25,9 +25,11 @@ import { BotSkills } from "../components/BotSkills.tsx";
 
 export const Route = createFileRoute("/bots/$botId")({
   component: BotPage,
-  // A search result names the message to open the thread at.
-  validateSearch: (search: Record<string, unknown>): { message?: string } =>
-    typeof search.message === "string" ? { message: search.message } : {},
+  // A search result names the message to open the thread at, and its place in the thread.
+  validateSearch: (search: Record<string, unknown>): { message?: string; at?: number } =>
+    typeof search.message === "string" && typeof search.at === "number"
+      ? { message: search.message, at: search.at }
+      : {},
 });
 
 /** The width of the details pane in pixels until the operator drags its divider. */
@@ -96,7 +98,7 @@ function BotPage() {
 }
 
 function BotView({ botId }: { botId: BotId }) {
-  const { message: jumpTo } = Route.useSearch();
+  const { message: jumpTo, at: jumpSequence } = Route.useSearch();
   const navigate = useNavigate();
   const bots = useStore(client.bots);
   const bot = bots.find((candidate) => candidate.id === botId);
@@ -252,6 +254,7 @@ function BotView({ botId }: { botId: BotId }) {
         botName={bot.name}
         justCreated={createdBotId === botId}
         jumpTo={jumpTo}
+        jumpSequence={jumpSequence}
         onJumped={() =>
           void navigate({ to: "/bots/$botId", params: { botId }, search: {}, replace: true })
         }

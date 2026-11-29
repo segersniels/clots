@@ -263,9 +263,13 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           }),
         ),
 
-      GetOlderMessages: ({ botId, beforeSequence, fromMessageId }) =>
+      GetMessages: ({ botId, beforeSequence, afterSequence, limit }) =>
         requireBot(botId).pipe(
-          Effect.andThen(bots.messagesBefore(botId, beforeSequence, fromMessageId)),
+          Effect.andThen(
+            beforeSequence === undefined
+              ? bots.messagesAfter(botId, afterSequence ?? 0, limit)
+              : bots.messagesBefore(botId, beforeSequence, limit),
+          ),
         ),
 
       // The stream sends nothing. It lives as long as the conversation is on screen, so the operator views the bot until it ends.

@@ -9,6 +9,7 @@ import {
   type BrowserAction,
   type LoginDecision,
   type LoginSource,
+  type Message,
   type Project,
   type ProjectList,
   type Upload,
@@ -38,6 +39,9 @@ import { Socket } from "effect/socket";
 import { makeStore, type Store } from "./store.ts";
 import { applyThreadEvent, emptyThread, type ThreadState } from "./thread.ts";
 
+/** How many messages one page back through a thread holds, as many as the server sends when a thread opens. */
+const OLDER_PAGE_SIZE = 50;
+
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
 export interface ClotsClient {
@@ -47,11 +51,17 @@ export interface ClotsClient {
   /** Holds the number of projects above Personal in the sidebar. */
   readonly personalIndex: Store<number>;
   thread(botId: BotId): Store<ThreadState>;
+  /** Loads the page of messages before the oldest one that the thread holds. It resolves when the thread has them. */
+  loadOlderMessages(botId: BotId): Promise<void>;
   /**
-   * Loads the page of messages before the oldest one that the thread holds. With `fromMessageId`, it
-   * loads every message from that one on. It resolves when the thread has them.
+   * Reads up to `limit` messages right before `beforeSequence` or right after `afterSequence`, oldest
+   * first, without adding them to the thread. A thread opens around an old search result with them.
    */
-  loadOlderMessages(botId: BotId, fromMessageId?: string): Promise<void>;
+  readMessages(
+    botId: BotId,
+    place: { beforeSequence: number } | { afterSequence: number },
+    limit: number,
+  ): Promise<ReadonlyArray<Message>>;
   /** Counts the operator as a viewer of the bot's conversation until the returned function runs. A viewed bot does not turn unread. */
   viewBot(botId: BotId): () => void;
   schedules(botId: BotId): Store<ReadonlyArray<Schedule>>;
@@ -289,7 +299,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
   const skills = new Map<BotId, Store<ReadonlyArray<Skill>>>();
   const botSkills = new Map<BotId, Store<ReadonlyArray<BotSkill> | null>>();
 
-  const loadOlderMessages = async (botId: BotId, fromMessageId?: string): Promise<void> => {
+  const loadOlderMessages = async (botId: BotId): Promise<void> => {
     const store = threadStore(botId);
     const oldest = store.get().messages[0];
 
@@ -298,20 +308,13 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     }
 
     const older = await call((rpc) =>
-      rpc.GetOlderMessages({ botId, beforeSequence: oldest.sequence, fromMessageId }),
+      rpc.GetMessages({ botId, beforeSequence: oldest.sequence, limit: OLDER_PAGE_SIZE }),
     );
     // Two loads can ask for the same messages, and only the first one adds them.
     const stillOldest = store.get().messages[0] === oldest;
 
     if (stillOldest) {
       store.set((current) => ({ ...current, messages: [...older, ...current.messages] }));
-
-      return;
-    }
-
-    // Another page came first, so the messages up to the search result are still missing.
-    if (fromMessageId !== undefined) {
-      await loadOlderMessages(botId, fromMessageId);
     }
   };
 
@@ -324,6 +327,9 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     thread: threadStore,
 
     loadOlderMessages,
+
+    readMessages: (botId, place, limit) =>
+      call((rpc) => rpc.GetMessages({ botId, ...place, limit })),
 
     viewBot: (botId) => {
       // A dropped connection ends the view, so the client views the bot again.

@@ -77,6 +77,7 @@ export function Composer({
   botName,
   status,
   autoFocus = true,
+  onSend,
   ref,
 }: {
   botId: BotId;
@@ -84,6 +85,8 @@ export function Composer({
   status: BotStatus;
   /** Gives the field the focus when the bot opens. A new bot leaves it to its instructions. */
   autoFocus?: boolean;
+  /** Tells the thread that the operator sent a message, so it can leave an old part of its history. */
+  onSend?: () => void;
   /** Lets the thread put the caret in the field, such as after the operator saves the instructions of a new bot. */
   ref?: Ref<{ focus(): void }>;
 }) {
@@ -147,6 +150,7 @@ export function Composer({
 
     // A sent message wants its answer in view, so the thread follows its end again, as the arrow button does.
     scrollToEnd({ behavior: "smooth" });
+    onSend?.();
 
     const text = draft.trim();
     const sending = files;

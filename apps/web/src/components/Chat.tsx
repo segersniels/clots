@@ -303,6 +303,9 @@ function LoginRequestCard({
  */
 const MESSAGES_PER_PAGE = 50;
 
+/** How many messages a search result brings along on each side when its thread opens around it. */
+const MESSAGES_AROUND_JUMP = 5;
+
 /** Shows older messages when the operator scrolls to the top of the thread. */
 function OlderMessagesLoader({ hasOlder, onLoad }: { hasOlder: boolean; onLoad: () => void }) {
   const { start: canScrollUp } = useMessageScrollerScrollable();
@@ -317,12 +320,58 @@ function OlderMessagesLoader({ hasOlder, onLoad }: { hasOlder: boolean; onLoad: 
     return null;
   }
 
-  return <LoadOlderMessages onLoad={onLoad} />;
+  return <LoadMessages onLoad={onLoad} />;
 }
 
-/** Loads older messages when it mounts: one page, or the messages up to a search result. */
-function LoadOlderMessages({ onLoad }: { onLoad: () => void }) {
+/** Shows more of a search result's part of the thread when the operator reaches its top or its end. */
+function SearchWindowLoader({
+  edge,
+  hasMore,
+  onLoad,
+}: {
+  edge: "start" | "end";
+  hasMore: boolean;
+  onLoad: () => void;
+}) {
+  const scrollable = useMessageScrollerScrollable();
+
+  // Each arrival at the edge mounts the loader again, so one visit loads one page.
+  if (scrollable[edge] || !hasMore) {
+    return null;
+  }
+
+  return <LoadMessages onLoad={onLoad} />;
+}
+
+/** Loads messages when it mounts, so each mount loads one page. */
+function LoadMessages({ onLoad }: { onLoad: () => void }) {
   useMountEffect(onLoad);
+
+  return null;
+}
+
+/** Ends the fade of a swapped message list once the browser painted the list hidden, so the fade has a start. */
+function EndListFade({ onEnded }: { onEnded: () => void }) {
+  useMountEffect(() => {
+    // A frame callback runs before that frame paints, so the second one comes after the hidden list is on screen.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(onEnded);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return null;
+}
+
+/** Scrolls the thread to its end when it mounts, such as when the operator leaves a search result's part of the thread. */
+function ScrollToEnd({ onScrolled }: { onScrolled: () => void }) {
+  const { scrollToEnd } = useMessageScroller();
+
+  useMountEffect(() => {
+    scrollToEnd();
+    onScrolled();
+  });
 
   return null;
 }
@@ -361,6 +410,7 @@ export function Chat({
   botName,
   justCreated = false,
   jumpTo,
+  jumpSequence,
   onJumped,
 }: {
   botId: BotId;
@@ -369,6 +419,8 @@ export function Chat({
   justCreated?: boolean;
   /** A message to scroll to, such as one that the search found. */
   jumpTo?: string | undefined;
+  /** The place of `jumpTo` in the thread, so an old message can open with only the messages around it. */
+  jumpSequence?: number | undefined;
   /** Reports that the thread scrolled to `jumpTo`, so the page can forget it. */
   onJumped?: () => void;
 }) {
@@ -453,6 +505,90 @@ export function Chat({
     }
   }
 
+  /**
+   * The part of the thread around an old search result, while the operator reads it. The thread holds
+   * only its latest messages, so the chat shows this part in their place, and it grows as the
+   * operator scrolls. Once it reaches the thread's messages, the newer ones follow it up to the live end.
+   */
+  const [searchWindow, setSearchWindow] = useState<ReadonlyArray<ThreadMessage> | null>(null);
+  const jumpInWindow = searchWindow?.some((message) => message.id === jumpTo) ?? false;
+  const opensWindow =
+    thread.synced &&
+    jumpTo !== undefined &&
+    jumpSequence !== undefined &&
+    jumpIndex < 0 &&
+    !jumpInWindow;
+  const windowStart = searchWindow?.[0];
+  const windowEnd = searchWindow?.at(-1);
+  const windowJoined =
+    windowEnd !== undefined &&
+    (messages[0] === undefined || windowEnd.sequence + 1 >= messages[0].sequence);
+  // The operator leaves the window with the arrow button or by sending, and the thread then returns to its end.
+  const [returnsToEnd, setReturnsToEnd] = useState(false);
+
+  // A search result that the thread already holds opens there, as before.
+  if (searchWindow !== null && jumpIndex >= 0) {
+    setSearchWindow(null);
+  }
+
+  // The list swaps all its messages when the window opens or closes, so it fades in instead of changing in one frame.
+  const showsWindow = searchWindow !== null;
+  const [showedWindow, setShowedWindow] = useState(showsWindow);
+  const [listFading, setListFading] = useState(false);
+  if (showsWindow !== showedWindow) {
+    setShowedWindow(showsWindow);
+    setListFading(true);
+  }
+
+  let listed: ReadonlyArray<ThreadMessage> = shownMessages;
+  let firstListed = firstShown;
+
+  if (searchWindow !== null) {
+    firstListed = 0;
+    listed = windowJoined
+      ? [
+          ...searchWindow,
+          ...shownMessages.filter((message) => message.sequence > windowEnd.sequence),
+        ]
+      : searchWindow;
+  }
+
+  const openWindow = async (sequence: number) => {
+    const [before, fromHit] = await Promise.all([
+      client.readMessages(botId, { beforeSequence: sequence }, MESSAGES_AROUND_JUMP),
+      client.readMessages(botId, { afterSequence: sequence - 1 }, MESSAGES_AROUND_JUMP + 1),
+    ]);
+
+    setSearchWindow([...before, ...fromHit]);
+  };
+
+  /** Adds the page before the window. A page that comes after the window closed or grew there is dropped, so no message shows twice. */
+  const showEarlierInWindow = async (first: ThreadMessage) => {
+    const earlier = await client.readMessages(
+      botId,
+      { beforeSequence: first.sequence },
+      MESSAGES_PER_PAGE,
+    );
+
+    setSearchWindow((current) => (current?.[0] === first ? [...earlier, ...current] : current));
+  };
+
+  /** Adds the page after the window, with the same guard as the page before it. */
+  const showLaterInWindow = async (last: ThreadMessage) => {
+    const later = await client.readMessages(
+      botId,
+      { afterSequence: last.sequence },
+      MESSAGES_PER_PAGE,
+    );
+
+    setSearchWindow((current) => (current?.at(-1) === last ? [...current, ...later] : current));
+  };
+
+  const leaveWindow = () => {
+    setSearchWindow(null);
+    setReturnsToEnd(true);
+  };
+
   const skills = useStore(client.skills(botId));
   const bots = useStore(client.bots);
   const bot = bots.find((candidate) => candidate.id === botId);
@@ -469,6 +605,8 @@ export function Chat({
   }
 
   const loginLeaving = live.loginRequest === null;
+  // The running turn belongs at the live end, so an old part of the thread does not show it.
+  const showsLive = searchWindow === null || windowJoined;
 
   /**
    * Eases in a message that arrived live while the thread was on screen. The messages that a new
@@ -484,8 +622,11 @@ export function Chat({
 
   return (
     <>
-      {/* No item is a scroll anchor: the thread follows its end, so a request from the bot is always in view. */}
-      <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      {/* No item is a scroll anchor: the thread follows its end, so a request from the bot is always in view. A search result away from the live end stays still. */}
+      <MessageScrollerProvider
+        autoScroll={searchWindow === null || windowJoined}
+        defaultScrollPosition="end"
+      >
         {/**
          * A thread that loads stays hidden until its history is in, then fades in once, complete and at its end.
          * The thread runs under the floating header and fades out there. The fade sits here, because the
@@ -494,17 +635,35 @@ export function Chat({
         <MessageScroller
           className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null ? "" : "opacity-0"}`}
         >
-          <OlderMessagesLoader
-            hasOlder={firstShown > 0 || hasOlderOnServer}
-            onLoad={() => void showOlder()}
-          />
-          {jumpTo !== undefined && jumpIndex < 0 && hasOlderOnServer && (
-            <LoadOlderMessages
-              key={jumpTo}
-              onLoad={() => void client.loadOlderMessages(botId, jumpTo)}
+          {searchWindow === null && (
+            <OlderMessagesLoader
+              hasOlder={firstShown > 0 || hasOlderOnServer}
+              onLoad={() => void showOlder()}
             />
           )}
-          {jumpTo !== undefined && jumpIndex >= firstShown && (
+          {opensWindow && (
+            <LoadMessages key={jumpTo} onLoad={() => void openWindow(jumpSequence)} />
+          )}
+          {/* The window grows only after it scrolled to the search result, so the first view stays around it. */}
+          {windowStart !== undefined && jumpTo === undefined && (
+            <>
+              <SearchWindowLoader
+                edge="start"
+                hasMore={windowStart.sequence > 1}
+                onLoad={() => void showEarlierInWindow(windowStart)}
+              />
+              {windowEnd !== undefined && !windowJoined && (
+                <SearchWindowLoader
+                  edge="end"
+                  hasMore
+                  onLoad={() => void showLaterInWindow(windowEnd)}
+                />
+              )}
+            </>
+          )}
+          {returnsToEnd && <ScrollToEnd onScrolled={() => setReturnsToEnd(false)} />}
+          {listFading && <EndListFade onEnded={() => setListFading(false)} />}
+          {jumpTo !== undefined && (jumpIndex >= firstShown || jumpInWindow) && (
             <ScrollToMessage
               key={jumpTo}
               messageId={jumpTo}
@@ -519,12 +678,15 @@ export function Chat({
             />
           )}
           {/* The top padding clears the floating header. A short fade at the bottom only hints that the thread goes on. */}
-          <MessageScrollerViewport preserveScrollOnPrepend className="scroll-fade-b-6">
+          <MessageScrollerViewport
+            preserveScrollOnPrepend
+            className={`scroll-fade-b-6 ${listFading ? "opacity-0 motion-reduce:opacity-100" : "transition-opacity duration-150 ease-out motion-reduce:transition-none"}`}
+          >
             <MessageScrollerContent className="gap-1.5 px-4 pt-16 pb-3">
-              {shownMessages.slice(firstShown).map((message, offset) => {
+              {listed.slice(firstListed).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
-                const index = firstShown + offset;
-                const previous = shownMessages[index - 1];
+                const index = firstListed + offset;
+                const previous = listed[index - 1];
                 const showsTime =
                   previous === undefined ||
                   message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
@@ -634,7 +796,7 @@ export function Chat({
               })}
 
               {/* The tool calls of the running turn. The finished ones move into the thread as a trace. Between them the bot thinks. */}
-              {(live.steps.length > 0 || thinking) && (
+              {showsLive && (live.steps.length > 0 || thinking) && (
                 <MessageScrollerItem messageId="steps" className={`px-1 pt-2 ${ENTER}`}>
                   <Steps
                     steps={live.steps}
@@ -645,17 +807,18 @@ export function Chat({
                 </MessageScrollerItem>
               )}
 
-              {live.approvals.map((approval) => (
-                <MessageScrollerItem
-                  key={approval.id}
-                  messageId={approval.id}
-                  className={`pt-3 ${ENTER}`}
-                >
-                  <Approval botId={botId} approval={approval} />
-                </MessageScrollerItem>
-              ))}
+              {showsLive &&
+                live.approvals.map((approval) => (
+                  <MessageScrollerItem
+                    key={approval.id}
+                    messageId={approval.id}
+                    className={`pt-3 ${ENTER}`}
+                  >
+                    <Approval botId={botId} approval={approval} />
+                  </MessageScrollerItem>
+                ))}
 
-              {live.handoff !== null && (
+              {showsLive && live.handoff !== null && (
                 <MessageScrollerItem messageId={live.handoff.id} className={`pt-3 ${ENTER}`}>
                   <FromBot>
                     <p className="font-medium">Take over {botName}'s screen</p>
@@ -670,7 +833,7 @@ export function Chat({
                 </MessageScrollerItem>
               )}
 
-              {shownLogin !== null && bot !== undefined && (
+              {showsLive && shownLogin !== null && bot !== undefined && (
                 <MessageScrollerItem messageId={shownLogin.id} className={`pt-3 ${ENTER}`}>
                   <div
                     inert={loginLeaving}
@@ -685,7 +848,15 @@ export function Chat({
               )}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <MessageScrollerButton />
+          <MessageScrollerButton
+            onClick={(event) => {
+              // The latest messages are not on screen, so the thread first shows them, then scrolls to its end.
+              if (searchWindow !== null) {
+                event.preventDefault();
+                leaveWindow();
+              }
+            }}
+          />
           {emptyShown && bot !== undefined && (
             <div
               inert={!empty}
@@ -710,6 +881,11 @@ export function Chat({
           botName={botName}
           status={live.status}
           autoFocus={!justCreated}
+          onSend={() => {
+            if (searchWindow !== null) {
+              leaveWindow();
+            }
+          }}
         />
       </MessageScrollerProvider>
     </>

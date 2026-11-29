@@ -559,7 +559,8 @@ export function SearchDialog({
       void navigate({
         to: "/bots/$botId",
         params: { botId: item.bot.id },
-        search: item.kind === "message" ? { message: item.hit.messageId } : {},
+        search:
+          item.kind === "message" ? { message: item.hit.messageId, at: item.hit.sequence } : {},
       });
     }
 

@@ -120,6 +120,8 @@ export type Account = typeof Account.Type;
 export const MessageHit = Schema.Struct({
   botId: BotId,
   messageId: Schema.String,
+  /** The message's place in its thread, so a thread can open around it. */
+  sequence: Schema.Number,
   text: Schema.String,
   createdAt: Schema.Number,
 });
@@ -276,14 +278,15 @@ export class ClotsRpcs extends RpcGroup.make(
     stream: true,
   }),
   /**
-   * Reads the page of messages before `beforeSequence`, oldest first. With `fromMessageId`, it reads
-   * every message from that one on, so the thread can open at an old message that the search found.
+   * Reads up to `limit` messages right before `beforeSequence` or right after `afterSequence`, oldest
+   * first. A thread pages back through its history with it, and opens around an old search result.
    */
-  Rpc.make("GetOlderMessages", {
+  Rpc.make("GetMessages", {
     payload: {
       botId: BotId,
-      beforeSequence: Schema.Number,
-      fromMessageId: Schema.optional(Schema.String),
+      beforeSequence: Schema.optional(Schema.Number),
+      afterSequence: Schema.optional(Schema.Number),
+      limit: Schema.Number,
     },
     success: Schema.Array(Message),
     error: BotNotFound,
