@@ -31,8 +31,9 @@ export function ModelSelect({ bot }: { bot: BotSummary }) {
       onValueChange={(model) => client.setBotModel(bot.id, model as BotModel)}
     >
       <SelectTrigger
+        variant="ghost"
         aria-label="Model"
-        className="justify-center gap-[5px] rounded-[10px] border-transparent bg-transparent px-2.5 font-medium hover:bg-muted aria-expanded:bg-muted data-popup-open:bg-muted data-[size=default]:h-[30px] dark:bg-transparent dark:hover:bg-muted/50 dark:aria-expanded:bg-muted/50 dark:data-popup-open:bg-muted/50 [&_svg]:size-3.5"
+        className="justify-center gap-[5px] rounded-[10px] px-2.5 font-medium data-[size=default]:h-[30px] [&_svg]:size-3.5"
       >
         <SelectValue className="capitalize" />
       </SelectTrigger>
