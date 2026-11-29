@@ -7,6 +7,8 @@ import Animated from "react-native-reanimated";
 import { Character } from "@/components/character";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useReduceTransparency } from "@/hooks/use-reduce-transparency";
+import { useStore } from "@/hooks/use-store";
+import { server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 import { Text } from "@/components/ui/text";
 
@@ -17,7 +19,21 @@ const HEADER_SIDE_ROOM = 2 * (16 + 44 + 8);
  * Shows who the thread is with: the character and the name, in a pill on the glass of the header
  * buttons. The character shows what the bot does. A press opens the details of the bot.
  */
-export function ThreadTitle({ bot }: { bot: BotSummary }) {
+export function ThreadTitle({ botId }: { botId: string }) {
+  const current = useStore(server);
+  const bots = useStore(current!.client.bots);
+  const bot = bots.find((other) => other.id === botId);
+
+  // The bot list is still on its way after a cold start on this route, or the bot was deleted.
+  if (bot === undefined) {
+    return null;
+  }
+
+  return <BotPill bot={bot} />;
+}
+
+/** Shows the character and the name of the bot in a pill. */
+function BotPill({ bot }: { bot: BotSummary }) {
   const { width } = useWindowDimensions();
   const reduceTransparency = useReduceTransparency();
   const glass = isLiquidGlassAvailable() && !reduceTransparency;

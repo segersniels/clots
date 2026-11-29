@@ -1,8 +1,7 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 
 import { useStore } from "@/hooks/use-store";
 import { Thread } from "@/screens/thread";
-import { ThreadTitle } from "@/screens/thread/thread-header";
 import { server } from "@/utils/server";
 
 export default function ThreadRoute() {
@@ -13,19 +12,8 @@ export default function ThreadRoute() {
 
   // The bot list is still on its way after a cold start on this route, or the bot was deleted.
   if (bot === undefined) {
-    return <Stack.Screen options={{ title: "" }} />;
+    return null;
   }
 
-  return (
-    <>
-      <Stack.Screen
-        options={{
-          title: bot.name,
-          headerTitleAlign: "center",
-          headerTitle: () => <ThreadTitle bot={bot} />,
-        }}
-      />
-      <Thread server={current!} bot={bot} />
-    </>
-  );
+  return <Thread server={current!} bot={bot} />;
 }

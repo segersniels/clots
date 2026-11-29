@@ -10,6 +10,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { FORM_SHEET_OPTIONS, SHEET_OPTIONS } from "@/components/ui/sheet";
 import { FONT_FAMILY } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { ThreadTitle } from "@/screens/thread/thread-header";
 
 export default function RootLayout() {
   // Expo Go has no fonts of the app, so it loads the font file when the app starts.
@@ -64,6 +65,17 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen name="connect" options={{ title: "" }} />
+            <Stack.Screen
+              name="bots/[botId]"
+              // The header has its title before the thread opens. A title that the thread sets later can stay away on iOS.
+              options={({ route }) => ({
+                title: "",
+                headerTitleAlign: "center",
+                headerTitle: () => (
+                  <ThreadTitle botId={(route.params as { botId: string }).botId} />
+                ),
+              })}
+            />
             {/* Search is a task of its own, so it comes up over the list and a swipe down closes it. */}
             <Stack.Screen name="search" options={{ presentation: "modal" }} />
             <Stack.Screen
