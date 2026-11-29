@@ -5,7 +5,6 @@ import { Pressable, ScrollView, View } from "react-native";
 import { Character } from "@/components/character";
 import { Chevron } from "@/components/chevron";
 import { Markdown } from "@/components/markdown";
-import { Button } from "@/components/ui/button";
 
 import type { BotTemplate } from "@clots/client-runtime";
 import { Text } from "@/components/ui/text";
@@ -73,15 +72,7 @@ function SkillRow({ skill }: { skill: BotSkill }) {
 }
 
 /** Shows what a template makes: its character, its description, its instructions and its skills. */
-export function TemplatePage({
-  template,
-  onBack,
-  onUse,
-}: {
-  template: BotTemplate;
-  onBack: () => void;
-  onUse: () => void;
-}) {
+export function TemplatePage({ template }: { template: BotTemplate }) {
   return (
     <ScrollView contentContainerClassName="px-4 pb-6">
       <View className="items-center">
@@ -117,13 +108,6 @@ export function TemplatePage({
           </Text>
         </>
       )}
-
-      <View className="mt-6 flex-row justify-end gap-2">
-        <Button variant="outline" onPress={onBack}>
-          Back
-        </Button>
-        <Button onPress={onUse}>Use template</Button>
-      </View>
     </ScrollView>
   );
 }

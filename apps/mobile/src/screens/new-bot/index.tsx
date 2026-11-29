@@ -133,12 +133,11 @@ export function NewBot({
   if (view === "page" && viewing !== undefined) {
     return (
       <Sheet form>
-        <SheetHeader left={<BackButton onPress={() => setView("list")} />} />
-        <TemplatePage
-          template={viewing}
-          onBack={() => setView("list")}
-          onUse={() => pickTemplate(viewing)}
+        <SheetHeader
+          left={<BackButton onPress={() => setView("list")} />}
+          right={<SheetAction onPress={() => pickTemplate(viewing)}>Use template</SheetAction>}
         />
+        <TemplatePage template={viewing} />
       </Sheet>
     );
   }
