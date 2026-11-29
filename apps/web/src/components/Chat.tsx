@@ -62,7 +62,7 @@ import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
 import { LOGIN_RISK } from "./LoginBar.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
-import { knownNames } from "../references.ts";
+import { knownNames, type KnownNames } from "../references.ts";
 
 /** A new time label shows when this much time passed since the previous message. */
 const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
@@ -405,6 +405,155 @@ function ScrollToMessage({ messageId, onScrolled }: { messageId: string; onScrol
   return null;
 }
 
+/** Draws a bot's reply. It renders again only when its text changes. */
+function BotReply({ message }: { message: ThreadMessage }) {
+  return (
+    <FromBot>
+      <Markdown botId={message.botId}>{message.text}</Markdown>
+    </FromBot>
+  );
+}
+
+/**
+ * Draws a message from the operator, or from another sender that writes on the operator's side.
+ * Its chips name bots, so it renders again when the bots change.
+ */
+function OperatorMessage({
+  message,
+  sending,
+  sent,
+  known,
+  bots,
+}: {
+  message: ThreadMessage;
+  sending: boolean;
+  sent: SentMessage | undefined;
+  known: KnownNames;
+  bots: ReadonlyArray<BotSummary>;
+}) {
+  return (
+    // A message that the server has not stored yet shows quieter.
+    <Message
+      align="end"
+      className={`transition-opacity duration-200 ease-out ${sending ? "opacity-60" : ""}`}
+    >
+      <MessageContent>
+        {SENDER_LABELS[message.role] !== undefined && (
+          <MessageHeader className="justify-end">{SENDER_LABELS[message.role]}</MessageHeader>
+        )}
+        <MessageAttachments
+          message={message}
+          previews={sent?.files.map((file) => file.previewUrl) ?? []}
+          sending={sending}
+          onPreviewLoaded={(fileIndex) => releasePreview(message.id, fileIndex)}
+        />
+        {/* A message can be files only. */}
+        {message.text !== "" && (
+          <Bubble
+            align="end"
+            variant={SENDER_LABELS[message.role] === undefined ? "default" : "outline"}
+          >
+            {/* Streamdown colors links with the primary color, which is the color of this bubble. */}
+            <BubbleContent className={`${BUBBLE} [&_[data-streamdown=link]]:text-current`}>
+              <Markdown botId={message.botId} references={{ known, bots }}>
+                {message.text}
+              </Markdown>
+            </BubbleContent>
+          </Bubble>
+        )}
+      </MessageContent>
+    </Message>
+  );
+}
+
+/**
+ * Draws one message of the thread. It is a component of its own, so that a live event that leaves
+ * the message as it was does not render its Markdown again, however long the thread is.
+ */
+function ThreadItem({
+  message,
+  previous,
+  enter,
+  sending,
+  sent,
+  highlighted,
+  known,
+  bots,
+}: {
+  message: ThreadMessage;
+  /** The message above it, which decides the time label, the spacing and a trace's duration. */
+  previous: ThreadMessage | undefined;
+  /** The class that eases a message in that arrived live, or nothing. */
+  enter: string;
+  /** The server has not stored the message yet. */
+  sending: boolean;
+  /** The operator's copy of a message sent from this window, with the previews of its files. */
+  sent: SentMessage | undefined;
+  /** The search opened the thread at this message. */
+  highlighted: boolean;
+  known: KnownNames;
+  bots: ReadonlyArray<BotSummary>;
+}) {
+  const showsTime =
+    previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
+  const fromBot = message.role === "assistant" || message.role === "trace";
+  // Messages from the same side sit close together. A change of side gets more room.
+  const changesSide =
+    previous !== undefined &&
+    (previous.role === "assistant" || previous.role === "trace") !== fromBot;
+
+  // A compaction or a settings change is no message but a divider: the bot works differently after it.
+  if (message.role === "compact" || message.role === "settings") {
+    return (
+      <MessageScrollerItem messageId={message.id} className={`py-3 ${enter}`}>
+        <p className="flex items-center gap-3 text-[0.6875rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+          {message.text}
+        </p>
+      </MessageScrollerItem>
+    );
+  }
+
+  if (message.role === "trace") {
+    return (
+      <MessageScrollerItem messageId={message.id} className={`px-1 pt-2 ${enter}`}>
+        <Steps
+          steps={message.steps}
+          title={`Worked for ${formatDuration(message.createdAt - (previous?.createdAt ?? message.createdAt))}`}
+          running={false}
+        />
+        {/* What the bot looked at, such as a design, shows without opening the steps. */}
+        <MessageAttachments message={message} />
+      </MessageScrollerItem>
+    );
+  }
+
+  return (
+    <MessageScrollerItem
+      messageId={message.id}
+      data-jumped={highlighted || undefined}
+      className={`${changesSide && !showsTime ? "pt-3" : ""} ${enter}`}
+    >
+      {showsTime && (
+        <p className="py-3 text-center text-[0.6875rem] text-muted-foreground">
+          {formatClock(message.createdAt)}
+        </p>
+      )}
+
+      {fromBot ? (
+        <BotReply message={message} />
+      ) : (
+        <OperatorMessage
+          message={message}
+          sending={sending}
+          sent={sent}
+          known={known}
+          bots={bots}
+        />
+      )}
+    </MessageScrollerItem>
+  );
+}
+
 export function Chat({
   botId,
   botName,
@@ -592,10 +741,28 @@ export function Chat({
   const skills = useStore(client.skills(botId));
   const bots = useStore(client.bots);
   const bot = bots.find((candidate) => candidate.id === botId);
-  const known = knownNames(
+  /**
+   * The names and characters that the chips in the operator's messages show. The bot summaries
+   * change with every message and status, so the references change only when a name or a character
+   * does. The operator's messages then stay as they are while a bot works.
+   */
+  const referencesKey = JSON.stringify([
     skills.map((skill) => skill.name),
-    bots.map((bot) => bot.name),
-  );
+    bots.map((bot) => [bot.name, bot.shape, bot.color]),
+  ]);
+  const currentReferences = () => ({
+    key: referencesKey,
+    known: knownNames(
+      skills.map((skill) => skill.name),
+      bots.map((bot) => bot.name),
+    ),
+    bots,
+  });
+  const [references, setReferences] = useState(currentReferences);
+  if (references.key !== referencesKey) {
+    setReferences(currentReferences());
+  }
+
   const runningStep = live.steps.findLast((step) => step.status === "running");
   const thinking = live.status === "working" && runningStep === undefined;
   // The login card keeps the last request while it leaves, so it does not vanish at once.
@@ -685,113 +852,22 @@ export function Chat({
             <MessageScrollerContent className="gap-1.5 px-4 pt-16 pb-3">
               {listed.slice(firstListed).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
-                const index = firstListed + offset;
-                const previous = listed[index - 1];
-                const showsTime =
-                  previous === undefined ||
-                  message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
-                const fromBot = message.role === "assistant" || message.role === "trace";
-                // Messages from the same side sit close together. A change of side gets more room.
-                const changesSide =
-                  previous !== undefined &&
-                  (previous.role === "assistant" || previous.role === "trace") !== fromBot;
+                const previous = listed[firstListed + offset - 1];
                 const enter = entrance(message.sequence);
-                const sending = sendingIds.has(message.id);
-                const sent = sentHere.find((candidate) => candidate.id === message.id);
-
-                // A compaction or a settings change is no message but a divider: the bot works differently after it.
-                if (message.role === "compact" || message.role === "settings") {
-                  return (
-                    <MessageScrollerItem
-                      key={message.id}
-                      messageId={message.id}
-                      className={`py-3 ${enter}`}
-                    >
-                      <p className="flex items-center gap-3 text-[0.6875rem] text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-                        {message.text}
-                      </p>
-                    </MessageScrollerItem>
-                  );
-                }
-
-                // A trace that takes the place of the live steps sits where they sat, so only a trace without them eases in.
-                if (message.role === "trace") {
-                  const traceEnter = live.steps.length === 0 ? enter : "";
-
-                  return (
-                    <MessageScrollerItem
-                      key={message.id}
-                      messageId={message.id}
-                      className={`px-1 pt-2 ${traceEnter}`}
-                    >
-                      <Steps
-                        steps={message.steps}
-                        title={`Worked for ${formatDuration(message.createdAt - (previous?.createdAt ?? message.createdAt))}`}
-                        running={false}
-                      />
-                      {/* What the bot looked at, such as a design, shows without opening the steps. */}
-                      <MessageAttachments message={message} />
-                    </MessageScrollerItem>
-                  );
-                }
 
                 return (
-                  <MessageScrollerItem
+                  <ThreadItem
                     key={message.id}
-                    messageId={message.id}
-                    data-jumped={highlightedId === message.id || undefined}
-                    className={`${changesSide && !showsTime ? "pt-3" : ""} ${enter}`}
-                  >
-                    {showsTime && (
-                      <p className="py-3 text-center text-[0.6875rem] text-muted-foreground">
-                        {formatClock(message.createdAt)}
-                      </p>
-                    )}
-
-                    {fromBot ? (
-                      <FromBot>
-                        <Markdown botId={message.botId}>{message.text}</Markdown>
-                      </FromBot>
-                    ) : (
-                      // A message that the server has not stored yet shows quieter.
-                      <Message
-                        align="end"
-                        className={`transition-opacity duration-200 ease-out ${sending ? "opacity-60" : ""}`}
-                      >
-                        <MessageContent>
-                          {SENDER_LABELS[message.role] !== undefined && (
-                            <MessageHeader className="justify-end">
-                              {SENDER_LABELS[message.role]}
-                            </MessageHeader>
-                          )}
-                          <MessageAttachments
-                            message={message}
-                            previews={sent?.files.map((file) => file.previewUrl) ?? []}
-                            sending={sending}
-                            onPreviewLoaded={(fileIndex) => releasePreview(message.id, fileIndex)}
-                          />
-                          {/* A message can be files only. */}
-                          {message.text !== "" && (
-                            <Bubble
-                              align="end"
-                              variant={
-                                SENDER_LABELS[message.role] === undefined ? "default" : "outline"
-                              }
-                            >
-                              {/* Streamdown colors links with the primary color, which is the color of this bubble. */}
-                              <BubbleContent
-                                className={`${BUBBLE} [&_[data-streamdown=link]]:text-current`}
-                              >
-                                <Markdown botId={message.botId} references={{ known, bots }}>
-                                  {message.text}
-                                </Markdown>
-                              </BubbleContent>
-                            </Bubble>
-                          )}
-                        </MessageContent>
-                      </Message>
-                    )}
-                  </MessageScrollerItem>
+                    message={message}
+                    previous={previous}
+                    // A trace that takes the place of the live steps sits where they sat, so only a trace without them eases in.
+                    enter={message.role === "trace" && live.steps.length > 0 ? "" : enter}
+                    sending={sendingIds.has(message.id)}
+                    sent={sentHere.find((candidate) => candidate.id === message.id)}
+                    highlighted={highlightedId === message.id}
+                    known={references.known}
+                    bots={references.bots}
+                  />
                 );
               })}
 
