@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import * as Haptics from "expo-haptics";
-import { Lock, Square } from "lucide-react-native";
+import { Square } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Spinner } from "@/components/ui/spinner";
@@ -35,18 +35,6 @@ function toBase64(bytes: ArrayBuffer) {
   return btoa(binary);
 }
 
-/** Splits an address into its host and the rest, so the host can stand out. An address that is no URL stays whole. */
-function addressParts(address: string) {
-  try {
-    const url = new URL(address);
-    const rest = `${url.pathname}${url.search}${url.hash}`;
-
-    return { secure: url.protocol === "https:", host: url.host, rest: rest === "/" ? "" : rest };
-  } catch {
-    return { secure: false, host: address, rest: "" };
-  }
-}
-
 /**
  * Shows the bot's computer: the screen of its browser, live. The phone only watches. An `inline`
  * card is a part of the details of the bot: it shows only while the screen is live, and a press
@@ -67,10 +55,7 @@ export function ComputerCard({
   const [live, setLive] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [frameRatio, setFrameRatio] = useState(NORMAL_SCREEN_RATIO);
-  const [address, setAddress] = useState("");
   const socket = useRef<WebSocket | null>(null);
-  const { secure, host, rest } = addressParts(address);
-  const mutedForeground = useCssVariable("--muted-foreground");
   const foreground = useCssVariable("--foreground");
   const muted = useCssVariable("--muted");
 
@@ -113,15 +98,6 @@ export function ComputerCard({
         }
 
         const message = JSON.parse(String(event.data));
-
-        if (message.type === "tabs") {
-          const tabs: ReadonlyArray<{ active: boolean; url: string }> = message.tabs;
-          setAddress(tabs.find((tab) => tab.active)?.url ?? "");
-        }
-
-        if (message.type === "url") {
-          setAddress(message.url);
-        }
 
         if (message.type === "frame") {
           details = message;
@@ -183,17 +159,6 @@ export function ComputerCard({
           </Pressable>
         )}
       </View>
-
-      {frame !== null && (
-        <View className="mt-1.5 h-9 flex-row items-center gap-2 rounded-full bg-popover px-3">
-          {/* The lock keeps its room on a page without https, so the address does not move. */}
-          <Lock size={14} color={secure ? mutedForeground : "transparent"} />
-          <Text numberOfLines={1} className="shrink text-sm text-foreground">
-            {host}
-            <Text className="text-sm text-muted-foreground">{rest}</Text>
-          </Text>
-        </View>
-      )}
 
       <Pressable
         accessibilityRole={inline ? "button" : "none"}
