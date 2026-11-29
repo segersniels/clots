@@ -1,9 +1,9 @@
-import { Stack } from "expo-router";
-import { useState } from "react";
+import { Link, Stack } from "expo-router";
 import { Pressable } from "react-native";
 
-import { AccountSheet, useAccount } from "@/screens/account";
+import { useAccount } from "@/screens/account";
 import { UsageGauge } from "@/screens/account/usage-gauge";
+import { TopFade } from "@/components/ui/scroll-fade";
 import type { Server } from "@/utils/server";
 
 import { HeaderActions } from "./header-actions";
@@ -11,7 +11,6 @@ import { BotList } from "./index";
 
 /** Shows the home of the app: the bot list under a header with the account, search and "new". */
 export function BotListScreen({ server }: { server: Server }) {
-  const [accountOpen, setAccountOpen] = useState(false);
   const account = useAccount(server.client);
 
   return (
@@ -19,25 +18,17 @@ export function BotListScreen({ server }: { server: Server }) {
       <Stack.Screen
         options={{
           headerLeft: () => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Account"
-              hitSlop={6}
-              onPress={() => setAccountOpen(true)}
-            >
-              <UsageGauge account={account} />
-            </Pressable>
+            <Link href="/account" asChild>
+              <Pressable accessibilityRole="button" accessibilityLabel="Account" hitSlop={6}>
+                <UsageGauge account={account} />
+              </Pressable>
+            </Link>
           ),
-          headerRight: () => <HeaderActions />,
         }}
       />
+      <HeaderActions />
       <BotList server={server} />
-      <AccountSheet
-        server={server}
-        account={account}
-        isPresented={accountOpen}
-        onDismiss={() => setAccountOpen(false)}
-      />
+      <TopFade />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import "@/global.css";
+import "@/utils/theme";
 
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
@@ -6,6 +7,7 @@ import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
+import { FORM_SHEET_OPTIONS, SHEET_OPTIONS } from "@/components/ui/sheet";
 import { FONT_FAMILY } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 
@@ -56,9 +58,17 @@ export default function RootLayout() {
                 headerTitleAlign: "center",
               }}
             />
-            <Stack.Screen name="connect" options={{ title: "Connect" }} />
-            {/* The settings are a task that returns the operator to the thread, so they open over it. */}
-            <Stack.Screen name="bots/[botId]/settings" options={{ presentation: "modal" }} />
+            <Stack.Screen name="connect" options={{ title: "" }} />
+            {/* Search is a task of its own, so it comes up over the list and a swipe down closes it. */}
+            <Stack.Screen name="search" options={{ presentation: "modal" }} />
+            <Stack.Screen
+              name="account"
+              // The sheet is as high as its rows, and it takes a new height when the plan unfolds.
+              options={{ ...SHEET_OPTIONS, sheetAllowedDetents: "fitToContents" }}
+            />
+            <Stack.Screen name="bots/[botId]/details" options={SHEET_OPTIONS} />
+            <Stack.Screen name="bots/[botId]/skill" options={FORM_SHEET_OPTIONS} />
+            <Stack.Screen name="bots/[botId]/routine" options={FORM_SHEET_OPTIONS} />
           </Stack>
         </ThemeProvider>
       </KeyboardProvider>

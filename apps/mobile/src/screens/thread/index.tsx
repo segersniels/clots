@@ -1,20 +1,26 @@
-import { unconfirmedMessages } from "@clots/client-runtime";
+import { knownNames, unconfirmedMessages } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
 import { useEffect, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { FlatList, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { View } from "react-native";
 import { KeyboardAvoidingView, KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, {
   ReduceMotion,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TopFade } from "@/components/ui/scroll-fade";
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
+import { translucent } from "@/utils/translucent";
 
 import { CardSlot } from "./card-slot";
 import { Composer } from "./composer";
@@ -31,10 +37,25 @@ interface SentMessage {
 /** The space between the dock and the keyboard or the edge of the screen, and between the dock and the newest message. */
 const DOCK_GAP = 8;
 
+/** The height of the fade above the dock, as in the web client. */
+const DOCK_FADE = 24;
+
+const IOS = process.env.EXPO_OS === "ios";
+
 /** Shows the conversation with one bot: its messages, what it does now, and the field to answer it. */
 export function Thread({ server: { origin, client }, bot }: { server: Server; bot: BotSummary }) {
   const thread = useStore(client.thread(bot.id));
+  const skills = useStore(client.skills(bot.id));
+  const bots = useStore(client.bots);
+  const references = {
+    known: knownNames(
+      skills.map((skill) => skill.name),
+      bots.map((other) => other.name),
+    ),
+    bots,
+  };
   const [sent, setSent] = useState<ReadonlyArray<SentMessage>>([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
   const [cardSlotHeight, setCardSlotHeight] = useState(0);
   // A card takes its height and the gap to the message field. Without a card, there is no gap to add.
@@ -64,6 +85,24 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   }, [animatedInset, listInset]);
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const background = useCssVariable("--background");
+  const awayFromNewest = useSharedValue(0);
+
+  // The list is inverted, so an offset above zero means that the newest message is out of its place.
+  const followScroll = useAnimatedScrollHandler((event) => {
+    const away = event.contentOffset.y > 1 ? 1 : 0;
+    if (away !== awayFromNewest.get()) {
+      awayFromNewest.set(away);
+    }
+  });
+
+  /** The fade above the dock shows only while older messages are in view: the newest message rests clear of the dock. */
+  const dockFadeStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(awayFromNewest.get(), {
+      duration: 150,
+      reduceMotion: ReduceMotion.System,
+    }),
+  }));
   const unconfirmed = unconfirmedMessages(sent, thread.messages);
   const sendingIds = new Set(unconfirmed.map((message) => message.id));
   const messages: ReadonlyArray<ThreadMessage> = [
@@ -108,12 +147,15 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     <View className="flex-1 bg-background">
       <KeyboardAvoidingView
         behavior="padding"
-        keyboardVerticalOffset={headerHeight}
+        // On iOS the screen starts under the header, so the header takes no room from it.
+        keyboardVerticalOffset={IOS ? 0 : headerHeight}
         // The class name layer does not reach this component, so its size is a style.
         style={{ flex: 1 }}
       >
-        <FlatList
+        <Animated.FlatList
           inverted
+          onScroll={followScroll}
+          scrollEventThrottle={16}
           data={newestFirst}
           keyExtractor={(message) => message.id}
           renderItem={({ item, index }) => (
@@ -122,6 +164,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
               previous={newestFirst[index + 1]}
               sending={sendingIds.has(item.id)}
               origin={origin}
+              references={references}
             />
           )}
           ListHeaderComponent={
@@ -130,18 +173,35 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
               <Live live={thread.live} />
             </Animated.View>
           }
+          // The oldest message scrolls clear of the header that lies over the list on iOS.
+          ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
           onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
           onEndReachedThreshold={0.5}
           keyboardDismissMode="interactive"
           contentContainerClassName="gap-1.5 px-3 py-3"
         />
       </KeyboardAvoidingView>
+      <TopFade />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView
         offset={{ closed: 0, opened: insets.bottom }}
         style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
       >
+        {/* The messages scroll under the dock. They fade out above it, and no text shows around the message field. */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockHeight + DOCK_FADE },
+            dockFadeStyle,
+          ]}
+        >
+          <LinearGradient
+            colors={[translucent(background, 0), background, background]}
+            locations={[0, DOCK_FADE / (dockHeight + DOCK_FADE), 1]}
+            style={{ flex: 1 }}
+          />
+        </Animated.View>
         <View
           onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
           className="px-3"
@@ -156,10 +216,14 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             className="absolute right-3 left-3"
             style={{ bottom: dockHeight + DOCK_GAP }}
           >
-            <CardSlot client={client} bot={bot} live={thread.live} />
+            {/* The picker of the message field takes the place of a card while it is open. */}
+            {!pickerOpen && <CardSlot client={client} bot={bot} live={thread.live} />}
           </View>
           <Composer
-            botName={bot.name}
+            bot={bot}
+            skills={skills}
+            bots={bots}
+            onPickerOpenChange={setPickerOpen}
             working={thread.live.status === "working"}
             onSend={(text) => void send(text)}
             onStop={() => void client.interruptBot(bot.id)}

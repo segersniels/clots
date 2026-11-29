@@ -17,7 +17,7 @@ export default function BrowserRoute() {
 
   return (
     <>
-      <Stack.Screen options={{ title: `${bot.name}'s screen` }} />
+      <Stack.Screen options={{ title: "Computer" }} />
       <Browser server={current!} bot={bot} />
     </>
   );

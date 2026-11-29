@@ -1,11 +1,13 @@
 import { formatRecent, moodOf, needsOperator } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
 
 import { Character } from "@/components/character";
 import { Chevron } from "@/components/chevron";
+import { Spinner } from "@/components/ui/spinner";
 import { useStore } from "@/hooks/use-store";
 import { server } from "@/utils/server";
 
@@ -15,6 +17,35 @@ import { Text } from "@/components/ui/text";
 
 /** Keeps the bot rows apart from each other and from the heading above them. */
 export const BOT_ROWS = "gap-1 pt-1";
+
+/** The status line of a working bot pulses, as in the web client. */
+const PULSE_STYLE = {
+  animationName: { "0%": { opacity: 1 }, "50%": { opacity: 0.5 }, "100%": { opacity: 1 } },
+  animationDuration: "2s",
+  animationTimingFunction: cubicBezier(0.4, 0, 0.6, 1),
+  animationIterationCount: "infinite",
+} as const;
+
+/** How a mark at the end of the status line grows in when it shows. */
+const MARK_EASING = cubicBezier(0.23, 1, 0.32, 1);
+
+/** Shows the dot or the spinner at the end of the status line. Both lie over each other, and each one grows in when it shows. */
+function Mark({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <Animated.View
+      style={{
+        position: "absolute",
+        opacity: shown ? 1 : 0,
+        transform: [{ scale: shown ? 1 : 0.5 }],
+        transitionProperty: ["opacity", "transform"],
+        transitionDuration: 200,
+        transitionTimingFunction: MARK_EASING,
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 /** Shows one bot: its character, its name, when it last spoke and what it does now. */
 export function BotRow({ bot }: { bot: BotSummary }) {
@@ -27,6 +58,8 @@ export function BotRow({ bot }: { bot: BotSummary }) {
   // A bot that waits or is unread needs the operator more than a working bot, so the dot wins.
   const spinnerShown = bot.status === "working" && !dotShown;
   const unreadReply = bot.unread && moodOf(bot) === "waiting";
+  const working = bot.status === "working";
+  const reduceMotion = useReducedMotion();
 
   return (
     <SwipeRow bot={bot}>
@@ -67,14 +100,28 @@ export function BotRow({ bot }: { bot: BotSummary }) {
                 )}
               </View>
               <View className="flex-row items-center gap-2">
-                <Text
-                  numberOfLines={1}
-                  className={`flex-1 text-sm ${unreadReply ? "text-foreground" : "text-muted-foreground"}`}
+                <Animated.View
+                  className="min-w-0 flex-1"
+                  style={working && !reduceMotion ? PULSE_STYLE : undefined}
                 >
-                  {bot.statusLine}
-                </Text>
-                {dotShown && <View className="size-2 rounded-full bg-attention" />}
-                {spinnerShown && <ActivityIndicator size="small" />}
+                  <Text
+                    numberOfLines={1}
+                    className={`text-sm ${working || unreadReply ? "text-foreground" : "text-muted-foreground"}`}
+                  >
+                    {bot.statusLine}
+                  </Text>
+                </Animated.View>
+                {/* The dot and the spinner share one place. The place opens and closes at once: a row in a list does not animate its layout. */}
+                <View
+                  className={`h-4 items-end justify-center overflow-hidden ${dotShown || spinnerShown ? "w-4" : "w-0"}`}
+                >
+                  <Mark shown={dotShown}>
+                    <View className="size-2 rounded-full bg-attention" />
+                  </Mark>
+                  <Mark shown={spinnerShown}>
+                    <Spinner turning={spinnerShown} />
+                  </Mark>
+                </View>
               </View>
             </View>
           </Pressable>

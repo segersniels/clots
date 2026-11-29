@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 
 import { useStore } from "@/hooks/use-store";
 import { Thread } from "@/screens/thread";
-import { ThreadMenu, ThreadTitle } from "@/screens/thread/thread-header";
+import { ThreadTitle } from "@/screens/thread/thread-header";
 import { server } from "@/utils/server";
 
 export default function ThreadRoute() {
@@ -21,8 +21,8 @@ export default function ThreadRoute() {
       <Stack.Screen
         options={{
           title: bot.name,
-          headerTitle: () => <ThreadTitle server={current!} bot={bot} />,
-          headerRight: () => <ThreadMenu bot={bot} />,
+          headerTitleAlign: "center",
+          headerTitle: () => <ThreadTitle bot={bot} />,
         }}
       />
       <Thread server={current!} bot={bot} />

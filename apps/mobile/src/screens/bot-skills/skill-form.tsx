@@ -1,22 +1,29 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import type { BotSkill, BotSummary } from "@clots/contracts";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { useRouter } from "expo-router";
+import { Box } from "lucide-react-native";
+import { useEffect, useState } from "react";
+import { Alert } from "react-native";
 
-import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetAction,
+  SheetBody,
+  SheetDestructive,
+  SheetField,
+  SheetHeader,
+  SheetInput,
+  SheetNotice,
+  SheetTextArea,
+  SheetTitle,
+  useDiscardGuard,
+} from "@/components/ui/sheet";
+import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
-
-import { BoxIcon } from "./box-icon";
-import { Text, TextInput } from "@/components/ui/text";
+import { useStore } from "@/hooks/use-store";
 
 /** Claude Code takes skill names of up to 64 characters. */
 const MAX_NAME = 64;
-
-/** The look of a field of the form. */
-const FIELD = "rounded-lg bg-muted text-sm text-foreground";
-
-/** The look of the label above a field. */
-const LABEL = "px-1 text-[13px] text-muted-foreground";
 
 /** Turns typed text into a skill name while the operator types: lowercase, and a hyphen for any other character. */
 const slugWhileTyping = (text: string) =>
@@ -32,7 +39,7 @@ const finishName = (name: string) => name.replace(/-+/g, "-").replace(/^-|-$/g, 
 const SAVE_FAILURES = {
   name: "Use lowercase letters, digits and hyphens for the name.",
   taken: "This bot already has a skill with this name.",
-  missing: "This skill was deleted. Cancel and add it again.",
+  missing: "This skill was deleted. Close this and add it again.",
 } as const;
 
 /** Reads the reason of a failed save and gives the text for the operator. */
@@ -52,39 +59,43 @@ const failureOf = (error: unknown) => {
 };
 
 /**
- * Adds a skill, or edits one with `skill`. A name that the operator's own Claude Code skills also
- * use gets a note, because this bot then uses its own skill instead.
+ * Adds a skill in a sheet, or edits one with `skill`. A name that the operator's own Claude Code
+ * skills also use gets a note, because this bot then uses its own skill instead.
  */
 export function SkillForm({
   client,
   bot,
   skill,
-  ownNames,
-  operatorNames,
-  onDone,
-  onDelete,
 }: {
   client: ClotsClient;
   bot: BotSummary;
   skill: BotSkill | undefined;
-  ownNames: ReadonlySet<string>;
-  operatorNames: ReadonlySet<string>;
-  onDone: () => void;
-  onDelete: () => void;
 }) {
+  const router = useRouter();
+  const own = useStore(client.botSkills(bot.id));
+  const listed = useStore(client.skills(bot.id));
   const [name, setName] = useState(skill?.name ?? "");
   const [description, setDescription] = useState(skill?.description ?? "");
   const [body, setBody] = useState(skill?.body ?? "");
   const [saving, setSaving] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const placeholder = useCssVariable("--muted-foreground");
+  const skillColor = useCssVariable("--skill");
+
+  const ownNames = new Set((own ?? []).map((other) => other.name));
+  // An operator skill of an own skill's name is not listed, but the own skill marks it.
+  const operatorNames = new Set(
+    listed
+      .filter((other) => !ownNames.has(other.name) || other.replaces === true)
+      .map((other) => other.name),
+  );
+
   const finished = { name: finishName(name), description: description.trim(), body: body.trim() };
   const taken = finished.name !== skill?.name && ownNames.has(finished.name);
   const changed =
-    skill === undefined ||
-    finished.name !== skill.name ||
-    finished.description !== skill.description ||
-    finished.body !== skill.body;
+    finished.name !== (skill?.name ?? "") ||
+    finished.description !== (skill?.description ?? "") ||
+    finished.body !== (skill?.body ?? "");
   const canSave =
     finished.name !== "" &&
     finished.description !== "" &&
@@ -93,6 +104,15 @@ export function SkillForm({
     !taken &&
     !saving;
 
+  useDiscardGuard(changed && !closing);
+
+  // The sheet closes after the guard knows that the changes are saved or deleted.
+  useEffect(() => {
+    if (closing) {
+      router.back();
+    }
+  }, [closing, router]);
+
   const save = async () => {
     setSaving(true);
     // The compiler cannot compile optional chaining inside a try block.
@@ -100,104 +120,99 @@ export function SkillForm({
 
     try {
       await client.saveBotSkill(bot.id, finished, editedName);
-      onDone();
+      setClosing(true);
     } catch (error) {
       setFailure(failureOf(error));
       setSaving(false);
     }
   };
 
-  return (
-    <View className="gap-4 px-4 pb-4">
-      {/* The actions sit above the fields, so the keyboard does not cover them. */}
-      <View className="flex-row items-center justify-between">
-        <Button variant="outline" onPress={onDone}>
-          Cancel
-        </Button>
-        <Text className="text-base font-semibold text-foreground">
-          {skill === undefined ? "New skill" : "Edit skill"}
-        </Text>
-        <Button disabled={!canSave} onPress={() => void save()}>
-          {skill === undefined ? "Add skill" : "Save"}
-        </Button>
-      </View>
+  const confirmDelete = (skillName: string) =>
+    Alert.alert(
+      `Delete ${skillName}?`,
+      `${bot.name} stops using this skill, and its folder is deleted. You cannot undo this.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            // The list follows the skill files, so a skill that the server did not delete stays in the list.
+            client.deleteBotSkill(bot.id, skillName).catch(() => {});
+            setClosing(true);
+          },
+        },
+      ],
+    );
 
-      <View className="gap-1.5">
-        <Text className={LABEL}>Name</Text>
-        <View className={`h-10 flex-row items-center gap-2 pl-3 ${FIELD}`}>
-          <BoxIcon size={16} />
-          <TextInput
+  return (
+    <Sheet form>
+      <SheetHeader
+        right={
+          <SheetAction disabled={!canSave} onPress={() => void save()}>
+            {skill === undefined ? "Add skill" : "Save"}
+          </SheetAction>
+        }
+      >
+        <SheetTitle>{skill === undefined ? "New skill" : "Edit skill"}</SheetTitle>
+      </SheetHeader>
+      <SheetBody>
+        <SheetField label="Name">
+          <SheetInput
+            icon={Box}
+            iconColor={skillColor}
             value={name}
             onChangeText={(text) => {
               setName(slugWhileTyping(text));
               setFailure(null);
             }}
-            autoFocus={skill === undefined}
+            accessibilityLabel="Name"
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="off"
             spellCheck={false}
             placeholder="pricing-page"
-            placeholderTextColor={placeholder}
-            className="h-10 flex-1 text-sm font-medium text-foreground"
-            // Android ignores the padding classes on a text field, so the padding is a style.
-            style={{ paddingLeft: 0, paddingRight: 12, paddingVertical: 0 }}
           />
-        </View>
-      </View>
+        </SheetField>
 
-      <View className="gap-1.5">
-        <Text className={LABEL}>Use it when</Text>
-        <TextInput
-          value={description}
-          onChangeText={setDescription}
-          placeholder="You change prices, plans or the pricing page."
-          placeholderTextColor={placeholder}
-          className={`h-10 ${FIELD}`}
-          // Android ignores the padding classes on a text field, so the padding is a style.
-          style={{ paddingHorizontal: 12, paddingVertical: 0 }}
-        />
-      </View>
+        <SheetField label="Use it when">
+          <SheetTextArea
+            value={description}
+            onChangeText={setDescription}
+            accessibilityLabel="Use it when"
+            placeholder="You change prices, plans or the pricing page."
+          />
+          {operatorNames.has(finished.name) && (
+            <SheetNotice>
+              Replaces your own {finished.name} skill for {bot.name}.
+            </SheetNotice>
+          )}
+        </SheetField>
 
-      {operatorNames.has(finished.name) && (
-        <View className="flex-row items-center gap-2 rounded-[10px] bg-muted px-3 py-2">
-          <BoxIcon size={15} />
-          <Text className="flex-1 text-[13px] text-skill">
-            Replaces your own {finished.name} skill for {bot.name}.
-          </Text>
-        </View>
-      )}
+        <SheetField label="Steps">
+          <SheetTextArea
+            mono
+            minHeight={148}
+            value={body}
+            onChangeText={setBody}
+            accessibilityLabel="Steps"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={
+              "1. Read the current pricing page.\n2. List what changes, and why.\n3. Show me the new copy before you publish."
+            }
+          />
+          {(taken || failure !== null) && (
+            <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
+              {taken ? SAVE_FAILURES.taken : failure}
+            </Text>
+          )}
+        </SheetField>
 
-      <View className="gap-1.5">
-        <Text className={LABEL}>Steps</Text>
-        <TextInput
-          value={body}
-          onChangeText={setBody}
-          multiline
-          autoCapitalize="none"
-          spellCheck={false}
-          textAlignVertical="top"
-          placeholder={
-            "1. Read the current pricing page.\n2. List what changes, and why.\n3. Show me the new copy before you publish."
-          }
-          placeholderTextColor={placeholder}
-          className={`h-40 leading-5 ${FIELD}`}
-          // Android ignores the padding classes on a text field, so the padding is a style.
-          style={{ paddingHorizontal: 12, paddingVertical: 10 }}
-        />
-      </View>
-
-      {(taken || failure !== null) && (
-        <Text accessibilityRole="alert" className="-mt-2 px-1 text-[13px] text-destructive">
-          {taken ? SAVE_FAILURES.taken : failure}
-        </Text>
-      )}
-
-      {skill !== undefined && (
-        <Pressable accessibilityRole="button" onPress={onDelete} hitSlop={8} className="self-start">
-          <Text className="px-1 text-sm font-medium text-destructive">Delete</Text>
-        </Pressable>
-      )}
-    </View>
+        {skill !== undefined && (
+          <SheetDestructive onPress={() => confirmDelete(skill.name)}>Delete</SheetDestructive>
+        )}
+      </SheetBody>
+    </Sheet>
   );
 }

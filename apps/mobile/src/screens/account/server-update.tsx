@@ -1,12 +1,16 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import { isNewerVersion, type BotSummary, type UpdateInfo } from "@clots/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ArrowUp, RotateCw, Server as ServerIcon, type LucideIcon } from "lucide-react-native";
+import { Pressable, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Character } from "@/components/character";
-import { Button } from "@/components/ui/button";
-import { useStore } from "@/hooks/use-store";
+import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
+import { useCssVariable } from "@/hooks/use-css-variable";
+import { useStore } from "@/hooks/use-store";
+import { translucent } from "@/utils/translucent";
 
 /** How often the client asks the server again for the latest release. */
 const CHECK_INTERVAL_MS = 15 * 60_000;
@@ -136,74 +140,125 @@ function BotsNote({
   );
 }
 
-/** Shows the step of a running update in the place of the button. */
+/** Shows the step of an update in the place of the button. */
 function Step({ label, running = false }: { label: string; running?: boolean }) {
   return (
-    <View className="h-9 flex-row items-center gap-1.5">
-      {running && <ActivityIndicator size="small" />}
-      <Text className="text-sm text-muted-foreground">{label}</Text>
+    <View className="h-8 flex-row items-center gap-1.5 px-2.5">
+      {running && <Spinner size={14} />}
+      <Text className="text-[13px] text-muted-foreground">{label}</Text>
     </View>
   );
 }
 
-/** Shows the version of the server and, when a newer release exists, the button that installs it. */
+/** Starts or repeats the update, as a ghost button at the end of the row. */
+function RowButton({
+  label,
+  icon: Icon,
+  onPress,
+}: {
+  label: string;
+  icon: LucideIcon;
+  onPress: () => void;
+}) {
+  const foreground = useCssVariable("--foreground");
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      // The button is lower than a touch target, so the touch area reaches past it.
+      hitSlop={6}
+      className="h-8 flex-row items-center gap-1.5 rounded-[10px] px-2.5 active:bg-muted"
+    >
+      <Text className="text-sm font-medium text-foreground">{label}</Text>
+      <Icon size={14} color={foreground} />
+    </Pressable>
+  );
+}
+
+/**
+ * Shows the update of the server, with the button that installs it. The row shows only while the
+ * server offers an update or installs one, as in the web client.
+ */
 export function ServerUpdate({ client }: { client: ClotsClient }) {
   const bots = useStore(client.bots);
   const { info, phase, updateServer } = useServerUpdate(client);
-  if (info === undefined) {
-    return <View className="h-5 w-24 rounded-full bg-muted" />;
+  const muted = useCssVariable("--muted");
+  const mutedForeground = useCssVariable("--muted-foreground");
+  const foreground = useCssVariable("--foreground");
+  const latest = info?.latest;
+  const available = latest !== undefined && isNewerVersion(latest.version, info!.current);
+  // Only a server that runs as an installed service can install the release itself.
+  const offered = phase.name === "idle" && available && info!.serverUpdate;
+  const running = phase.name === "downloading" || phase.name === "restarting";
+
+  if (info === undefined || (!offered && phase.name === "idle")) {
+    return null;
   }
 
-  const { latest } = info;
   const working = bots.filter((bot) => bot.status === "working");
   const waiting = bots.filter((bot) => bot.status === "waiting");
-  const available = latest !== undefined && isNewerVersion(latest.version, info.current);
-  const running = phase.name === "downloading" || phase.name === "restarting";
-  // Only a server that runs as an installed service can install the release itself.
-  const offered = phase.name === "idle" && available && info.serverUpdate;
-
-  let status = available ? `Update available · ${latest.version}` : "Up to date";
-  if (phase.name === "failed") {
-    status = "Update failed";
-  }
+  const target = phase.name === "idle" || phase.name === "failed" ? latest?.version : phase.target;
 
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between gap-3">
-        <View className="min-w-0 flex-1">
-          <Text className="text-base text-foreground">
-            Server <Text className="text-muted-foreground tabular-nums">{info.current}</Text>
+    <View
+      className="mt-1 rounded-xl py-2 pr-2 pl-2.5"
+      style={{ backgroundColor: translucent(muted, 0.6) }}
+    >
+      <View className="flex-row items-center gap-2.5">
+        <ServerIcon size={18} color={mutedForeground} />
+        <Text numberOfLines={1} className="min-w-0 flex-1 text-[15px] font-medium text-foreground">
+          Server
+          <Text className="text-sm font-normal text-muted-foreground tabular-nums">
+            {`  ${info.current} → ${target ?? ""}`}
           </Text>
-          <Text className="text-sm text-muted-foreground">{status}</Text>
-        </View>
-        {offered && <Button onPress={() => void updateServer()}>Update</Button>}
+        </Text>
+        {offered && <RowButton label="Update" icon={ArrowUp} onPress={() => void updateServer()} />}
         {phase.name === "failed" && (
-          <Button variant="outline" onPress={() => void updateServer()}>
-            Try again
-          </Button>
+          <RowButton label="Try again" icon={RotateCw} onPress={() => void updateServer()} />
         )}
         {running && (
           <Step running label={phase.name === "downloading" ? "Downloading" : "Restarting"} />
         )}
         {phase.name === "done" && <Step label="Updated" />}
       </View>
-      {phase.name === "failed" && (
-        <Text className="text-xs text-muted-foreground">{phase.message}</Text>
-      )}
-      {offered && working.length > 0 && (
-        <BotsNote
-          bots={working}
-          one="is working. It stops and picks up again after the restart, about 10 s."
-          many="bots are working. They stop and pick up again after the restart, about 10 s."
-        />
-      )}
-      {offered && waiting.length > 0 && (
-        <BotsNote
-          bots={waiting}
-          one="waits for you. The restart cancels its request."
-          many="bots wait for you. The restart cancels their requests."
-        />
-      )}
+
+      {/* What stands under the row starts at its label: the icon and the gap. */}
+      <View className="gap-1.5 pl-7">
+        {(running || phase.name === "done") && (
+          <View
+            className="mt-1.5 h-1 overflow-hidden rounded-full"
+            style={{ backgroundColor: translucent(foreground, 0.1) }}
+          >
+            <Animated.View
+              className="h-full rounded-full bg-attention"
+              style={{
+                width: running ? "60%" : "100%",
+                transitionProperty: "width",
+                transitionDuration: 300,
+                transitionTimingFunction: "ease-out",
+              }}
+            />
+          </View>
+        )}
+        {phase.name === "failed" && (
+          <Text className="mt-1.5 text-xs text-muted-foreground">{phase.message}</Text>
+        )}
+        {offered && working.length > 0 && (
+          <BotsNote
+            bots={working}
+            one="is working. It stops and picks up again after the restart, about 10 s."
+            many="bots are working. They stop and pick up again after the restart, about 10 s."
+          />
+        )}
+        {offered && waiting.length > 0 && (
+          <BotsNote
+            bots={waiting}
+            one="waits for you. The restart cancels its request."
+            many="bots wait for you. The restart cancels their requests."
+          />
+        )}
+      </View>
     </View>
   );
 }

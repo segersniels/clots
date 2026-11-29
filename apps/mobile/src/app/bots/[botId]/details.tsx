@@ -1,10 +1,10 @@
-import { Stack, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 
 import { useStore } from "@/hooks/use-store";
-import { BotSkills } from "@/screens/bot-skills";
+import { BotDetails } from "@/screens/bot-details";
 import { server } from "@/utils/server";
 
-export default function BotSkillsRoute() {
+export default function BotDetailsRoute() {
   const { botId } = useLocalSearchParams<{ botId: string }>();
   const current = useStore(server);
   const bots = useStore(current!.client.bots);
@@ -12,13 +12,8 @@ export default function BotSkillsRoute() {
 
   // The bot list is still on its way after a cold start on this route, or the bot was deleted.
   if (bot === undefined) {
-    return <Stack.Screen options={{ title: "Skills" }} />;
+    return null;
   }
 
-  return (
-    <>
-      <Stack.Screen options={{ title: "Skills" }} />
-      <BotSkills server={current!} bot={bot} />
-    </>
-  );
+  return <BotDetails key={bot.id} server={current!} bot={bot} />;
 }

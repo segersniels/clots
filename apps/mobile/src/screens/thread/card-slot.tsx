@@ -1,4 +1,4 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import { formatAgo, LOGIN_RISK, type ClotsClient } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
   BotId,
@@ -125,7 +125,8 @@ function LoginRequestCard({
         Use {from.name}'s login on {request.host}?
       </Text>
       <Text className="mt-2 text-[13px] text-muted-foreground">
-        Copies this site's cookies and saved data from {from.name}. {bot.name} never sees them.
+        Copies this site's cookies and saved data. {bot.name} never sees them. {from.name} logged in{" "}
+        {formatAgo(from.updatedAt)}. {LOGIN_RISK}
       </Text>
       {request.state === "failed" && (
         <Text className="mt-3 text-[13px] text-foreground">{request.error}</Text>

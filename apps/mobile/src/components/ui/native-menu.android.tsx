@@ -1,4 +1,4 @@
-import type { MenuAction, MenuComponentProps } from "@expo/ui/community/menu";
+import type { MenuAction } from "@expo/ui/community/menu";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -23,6 +23,8 @@ import { cloneElement, Fragment, isValidElement, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
+
+import type { NativeMenuProps } from "./native-menu";
 
 const MENU_CORNER_RADIUS = 16;
 const MENU_ICON_SIZE = 20;
@@ -52,13 +54,14 @@ const isInlineGroup = (action: MenuAction) =>
 export function NativeMenu({
   actions,
   children,
+  fillsWidth = false,
   onCloseMenu,
   onOpenMenu,
   onPressAction,
   shouldOpenOnLongPress = false,
   style,
   testID,
-}: MenuComponentProps) {
+}: NativeMenuProps) {
   const [expanded, setExpanded] = useState(false);
   // An item with a submenu shows its choices in place of the menu.
   const [submenu, setSubmenu] = useState<MenuAction | null>(null);
@@ -153,7 +156,7 @@ export function NativeMenu({
     );
 
   // A long-press trigger is a row or a tile, which fills the width that its parent gives it.
-  const matchContents = shouldOpenOnLongPress ? { vertical: true } : true;
+  const matchContents = shouldOpenOnLongPress || fillsWidth ? { vertical: true } : true;
 
   return (
     <View style={style} testID={testID}>

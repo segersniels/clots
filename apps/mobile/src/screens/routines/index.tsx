@@ -1,99 +1,60 @@
 import type { BotSummary, Schedule } from "@clots/contracts";
-import { useState } from "react";
-import { Alert, ScrollView } from "react-native";
+import { useRouter } from "expo-router";
+import { View } from "react-native";
 
-import { Button } from "@/components/ui/button";
+import { SheetAddAction, SheetField } from "@/components/ui/sheet";
+import { Text } from "@/components/ui/text";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 
-import { RoutineForm } from "./routine-form";
 import { RoutineRow } from "./routine-row";
-import { Text } from "@/components/ui/text";
-
-/** Marks the editor as open for a routine that does not exist yet. */
-const NEW_ROUTINE = "new";
 
 /**
- * Lists the routines of a bot. The editor opens in the list, in the place of the routine that it
- * edits. A clone only shows the routine that it runs.
+ * Lists the routines of a bot as a section of its details. The editor of a routine is a sheet of its own. A clone only shows
+ * the routine that it runs.
  */
 export function Routines({ server: { client }, bot }: { server: Server; bot: BotSummary }) {
+  const router = useRouter();
   const schedules = useStore(client.schedules(bot.id));
-  const bots = useStore(client.bots);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const isClone = bot.clonedFrom !== null;
 
-  const confirmDelete = (schedule: Schedule) => {
-    // The clone that runs the routine goes with it, so the confirmation names it.
-    const runnerName = bots.find((other) => other.id === schedule.runnerId)?.name;
+  const openEditor = (schedule: Schedule | undefined) =>
+    router.push({
+      pathname: "/bots/[botId]/routine",
+      params: { botId: bot.id, ...(schedule === undefined ? {} : { id: schedule.id }) },
+    });
 
-    Alert.alert(
-      "Delete this routine?",
-      runnerName === undefined
-        ? `${bot.name} stops running it. You cannot undo this.`
-        : `${bot.name} stops running it, and ${runnerName} is deleted with it. You cannot undo this.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            setEditingId(null);
-            void client.deleteSchedule(schedule.id);
-          },
-        },
-      ],
-    );
-  };
+  // A clone with no routine has nothing to show, and cannot add one.
+  if (isClone && schedules.length === 0) {
+    return null;
+  }
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      automaticallyAdjustKeyboardInsets
-      keyboardShouldPersistTaps="handled"
-      className="bg-background"
-      contentContainerClassName="gap-1 px-4 py-3"
+    <SheetField
+      label="Routines"
+      action={
+        !isClone && (
+          <SheetAddAction accessibilityLabel="New routine" onPress={() => openEditor(undefined)} />
+        )
+      }
     >
-      {schedules.length === 0 && editingId === null && (
-        <Text className="py-2 text-sm text-muted-foreground">No routines yet.</Text>
+      {schedules.length === 0 && (
+        <Text className="px-1 text-sm text-muted-foreground">No routines yet.</Text>
       )}
 
-      {schedules.map((schedule) =>
-        schedule.id === editingId ? (
-          <RoutineForm
-            key={schedule.id}
-            client={client}
-            bot={bot}
-            schedule={schedule}
-            onDone={() => setEditingId(null)}
-            onDelete={() => confirmDelete(schedule)}
-          />
-        ) : (
-          <RoutineRow
-            key={schedule.id}
-            schedule={schedule}
-            readOnly={isClone}
-            onEdit={() => setEditingId(schedule.id)}
-            onPausedChange={(paused) => void client.setSchedulePaused(schedule.id, paused)}
-          />
-        ),
+      {schedules.length > 0 && (
+        <View className="gap-1">
+          {schedules.map((schedule) => (
+            <RoutineRow
+              key={schedule.id}
+              schedule={schedule}
+              readOnly={isClone}
+              onEdit={() => openEditor(schedule)}
+              onPausedChange={(paused) => void client.setSchedulePaused(schedule.id, paused)}
+            />
+          ))}
+        </View>
       )}
-
-      {editingId === NEW_ROUTINE && (
-        <RoutineForm
-          client={client}
-          bot={bot}
-          schedule={undefined}
-          onDone={() => setEditingId(null)}
-          onDelete={() => setEditingId(null)}
-        />
-      )}
-
-      {!isClone && editingId === null && (
-        <Button variant="outline" onPress={() => setEditingId(NEW_ROUTINE)}>
-          New routine
-        </Button>
-      )}
-    </ScrollView>
+    </SheetField>
   );
 }

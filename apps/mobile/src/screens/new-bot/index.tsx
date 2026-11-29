@@ -1,12 +1,16 @@
 import type { BotColor, BotShape } from "@clots/contracts";
 import { Stack, usePreventRemove, useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import { Character } from "@/components/character";
 import { CharacterPicker } from "@/components/character-picker";
 import { Button } from "@/components/ui/button";
+import { PICKER_ROOM, ReferencePickerDock } from "@/components/reference-picker";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useReferencePicker } from "@/hooks/use-reference-picker";
+import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 
 import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
@@ -44,6 +48,16 @@ export function NewBot({
   const [projectId, setProjectId] = useState(proposedProject);
   const [creating, setCreating] = useState(false);
   const disabled = creating || name.trim() === "";
+  const bots = useStore(client.bots);
+  // The bot does not exist yet, so it has no skills to list. The picker lists the bots of its project.
+  const picker = useReferencePicker({
+    skills: null,
+    bots,
+    botId: null,
+    projectId,
+    text: instructions,
+    onChangeText: setInstructions,
+  });
 
   // In the templates, the back button and the back gesture go back one view and stay on the screen.
   usePreventRemove(view !== "form", () => setView(view === "page" ? "list" : "form"));
@@ -116,83 +130,89 @@ export function NewBot({
   }
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      className="bg-background"
-      contentContainerClassName="px-4 pb-6"
-    >
-      <Stack.Screen
-        options={{
-          title: "New bot",
-          headerRight: () => (
-            <Pressable accessibilityRole="button" onPress={() => setView("list")} hitSlop={8}>
-              <Text className="text-base text-attention">Templates</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <>
+      <KeyboardAwareScrollView
+        // The open picker stands over the keyboard, so the caret stays above the picker.
+        bottomOffset={picker.open ? PICKER_ROOM : 16}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        className="bg-background"
+        contentContainerClassName="px-4 pb-6"
+      >
+        <Stack.Screen
+          options={{
+            title: "New bot",
+            headerRight: () => (
+              <Pressable accessibilityRole="button" onPress={() => setView("list")} hitSlop={8}>
+                <Text className="text-base text-attention">Templates</Text>
+              </Pressable>
+            ),
+          }}
+        />
 
-      <View className="mt-5 mb-[22px] h-20 items-center justify-end">
-        <Character shape={shape} color={color} size={76} />
-      </View>
-
-      <TextInput
-        value={name}
-        onChangeText={setName}
-        placeholder="Name your bot"
-        placeholderTextColor={placeholder}
-        accessibilityLabel="Name"
-        autoFocus
-        selectTextOnFocus={template !== null}
-        returnKeyType="done"
-        className="h-11 rounded-xl bg-muted text-center text-[15px] text-foreground"
-        // Android ignores the padding classes on a text field, so the padding is a style.
-        style={{ paddingHorizontal: 12 }}
-      />
-
-      {template !== null && (
-        <View className="mt-[7px] flex-row items-center justify-center gap-1.5">
-          <Text className="text-[12.5px] text-muted-foreground">
-            From the {template.name} template
-          </Text>
-          <Text className="text-[12.5px] text-muted-foreground">·</Text>
-          <Pressable accessibilityRole="button" onPress={clearTemplate} hitSlop={10}>
-            <Text className="text-[12.5px] text-muted-foreground underline">Clear</Text>
-          </Pressable>
+        <View className="mt-5 mb-[22px] h-20 items-center justify-end">
+          <Character shape={shape} color={color} size={76} />
         </View>
-      )}
 
-      <View className="mt-[26px]">
-        <CharacterPicker
-          color={color}
-          shape={shape}
-          onColorChange={setColor}
-          onShapeChange={setShape}
-        />
-      </View>
-
-      <View className="mt-[26px] gap-[7px]">
-        <Text className="px-1 text-[13px] text-muted-foreground">Instructions</Text>
         <TextInput
-          value={instructions}
-          onChangeText={setInstructions}
-          placeholder="Tell the bot what it does and how it works"
+          value={name}
+          onChangeText={setName}
+          placeholder="Name your bot"
           placeholderTextColor={placeholder}
-          accessibilityLabel="Instructions"
-          multiline
-          textAlignVertical="top"
-          className="max-h-64 min-h-24 rounded-xl bg-muted text-[14px] text-foreground"
-          style={{ paddingHorizontal: 12, paddingVertical: 10 }}
+          accessibilityLabel="Name"
+          autoFocus
+          selectTextOnFocus={template !== null}
+          returnKeyType="done"
+          className="h-11 rounded-xl bg-muted text-center text-[15px] text-foreground"
+          // Android ignores the padding classes on a text field, so the padding is a style.
+          style={{ paddingHorizontal: 12 }}
         />
-      </View>
 
-      <View className="mt-[22px] gap-4">
-        <ProjectSelect client={client} projectId={projectId} onChange={setProjectId} />
-        <Button disabled={disabled} onPress={() => void create()}>
-          Create bot
-        </Button>
-      </View>
-    </ScrollView>
+        {template !== null && (
+          <View className="mt-[7px] flex-row items-center justify-center gap-1.5">
+            <Text className="text-[12.5px] text-muted-foreground">
+              From the {template.name} template
+            </Text>
+            <Text className="text-[12.5px] text-muted-foreground">·</Text>
+            <Pressable accessibilityRole="button" onPress={clearTemplate} hitSlop={10}>
+              <Text className="text-[12.5px] text-muted-foreground underline">Clear</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <View className="mt-[26px]">
+          <CharacterPicker
+            color={color}
+            shape={shape}
+            onColorChange={setColor}
+            onShapeChange={setShape}
+          />
+        </View>
+
+        <View className="mt-[26px] gap-[7px]">
+          <Text className="px-1 text-[13px] text-muted-foreground">Instructions</Text>
+          <TextInput
+            value={instructions}
+            onChangeText={setInstructions}
+            {...picker.fieldProps}
+            placeholder="What this bot does and how it behaves"
+            placeholderTextColor={placeholder}
+            accessibilityLabel="Instructions"
+            multiline
+            textAlignVertical="top"
+            className="max-h-64 min-h-24 rounded-xl bg-muted text-[14px] text-foreground"
+            style={{ paddingHorizontal: 12, paddingVertical: 10 }}
+          />
+        </View>
+
+        <View className="mt-[22px] gap-4">
+          <ProjectSelect client={client} projectId={projectId} onChange={setProjectId} />
+          <Button disabled={disabled} onPress={() => void create()}>
+            Create bot
+          </Button>
+        </View>
+      </KeyboardAwareScrollView>
+      <ReferencePickerDock picker={picker} />
+    </>
   );
 }

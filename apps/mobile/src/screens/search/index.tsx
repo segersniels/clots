@@ -1,10 +1,11 @@
 import type { BotSummary, MessageHit } from "@clots/contracts";
-import { Stack, useNavigation, type NativeStackNavigationProp } from "expo-router";
-import { X } from "lucide-react-native";
+import { Stack, useNavigation, useRouter, type NativeStackNavigationProp } from "expo-router";
+import { CircleX, X } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
+import { TopFade } from "@/components/ui/scroll-fade";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
@@ -25,6 +26,28 @@ const byRecent = (bots: ReadonlyArray<BotSummary>) =>
   // Hermes has no `toSorted`.
   [...bots].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
+const IOS = process.env.EXPO_OS === "ios";
+
+/** The room that the close button and the edges of the header take from the search field on iOS. */
+const TITLE_ROOM_IOS = 92;
+
+/** Closes the search on Android. On iOS, the close button is a native bar item with the glass of the system. */
+function CloseButton({ onPress }: { onPress: () => void }) {
+  const foreground = useCssVariable("--foreground");
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      hitSlop={13}
+      onPress={onPress}
+      className="ml-3"
+    >
+      <X size={18} color={foreground} />
+    </Pressable>
+  );
+}
+
 /** Shows the results of one kind under their label. */
 function ResultGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -44,7 +67,8 @@ export function Search({ server: { client } }: { server: Server }) {
   const [hits, setHits] = useState<ReadonlyArray<MessageHit>>([]);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
-  const foreground = useCssVariable("--foreground");
+  const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const placeholder = useCssVariable("--muted-foreground");
   const needle = query.trim().toLowerCase();
   const searchable = needle.length >= THREAD_QUERY_MIN;
@@ -99,10 +123,15 @@ export function Search({ server: { client } }: { server: Server }) {
       <Stack.Screen
         options={{
           title: "Search",
-          // The header turns into the search field, so the screen does not slide in.
-          animation: "fade",
+          // The screen has a close button, so it shows no way back.
+          headerBackVisible: false,
+          ...(IOS ? {} : { headerRight: () => <CloseButton onPress={() => router.back()} /> }),
           headerTitle: () => (
-            <View className="flex-1 flex-row items-center">
+            <View
+              className="flex-row items-center"
+              // A title on iOS is as wide as its content, so the field states the room next to the close button.
+              style={IOS ? { width: windowWidth - TITLE_ROOM_IOS } : { flex: 1 }}
+            >
               <TextInput
                 ref={field}
                 value={query}
@@ -114,11 +143,13 @@ export function Search({ server: { client } }: { server: Server }) {
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
+                clearButtonMode="while-editing"
                 className="flex-1 text-base text-foreground"
                 // Android ignores the padding classes on a text field, so the padding is a style.
                 style={{ paddingHorizontal: 0, paddingVertical: 8 }}
               />
-              {query !== "" && (
+              {/* iOS clears the field with its own button in the field. */}
+              {!IOS && query !== "" && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Clear the search"
@@ -128,19 +159,28 @@ export function Search({ server: { client } }: { server: Server }) {
                     field.current?.focus();
                   }}
                 >
-                  <X size={22} color={foreground} />
+                  <CircleX size={18} color={placeholder} />
                 </Pressable>
               )}
             </View>
           ),
         }}
       />
+      {IOS && (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon="xmark"
+            accessibilityLabel="Close"
+            onPress={() => router.back()}
+          />
+        </Stack.Toolbar>
+      )}
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         className="bg-background"
-        contentContainerClassName="gap-3 px-2 py-3"
+        contentContainerClassName="gap-3 px-1.5 py-3"
       >
         {empty && (
           <View className="items-center gap-3 py-4">
@@ -163,6 +203,7 @@ export function Search({ server: { client } }: { server: Server }) {
           </ResultGroup>
         )}
       </ScrollView>
+      <TopFade />
     </>
   );
 }

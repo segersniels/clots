@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -75,9 +75,14 @@ function Select<Value extends string>({
 /** Shows the chosen value and opens the menu. */
 function SelectTrigger({
   className = "",
+  style,
+  fillsWidth = false,
   accessibilityLabel,
 }: {
   className?: string;
+  style?: StyleProp<ViewStyle>;
+  /** Makes the trigger a form field: as wide as its parent, with the value at the left. */
+  fillsWidth?: boolean;
   accessibilityLabel?: string;
   children?: ReactNode;
 }) {
@@ -90,12 +95,16 @@ function SelectTrigger({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
-      className={`h-9 flex-row items-center justify-end gap-1.5 rounded-lg px-2 ${disabled ? "opacity-50" : ""} ${className}`}
+      className={`h-9 flex-row items-center gap-1.5 rounded-lg px-2 ${fillsWidth ? "justify-between" : "justify-end"} ${disabled ? "opacity-50" : ""} ${className}`}
+      style={style}
     >
-      <Text numberOfLines={1} className="shrink text-base text-foreground">
+      <Text
+        numberOfLines={1}
+        className={`shrink text-foreground ${fillsWidth ? "text-[15px]" : "text-base"}`}
+      >
         {chosen?.label ?? ""}
       </Text>
-      <ChevronsUpDown size={14} color={mutedForeground} />
+      <ChevronsUpDown size={fillsWidth ? 16 : 14} color={mutedForeground} />
     </View>
   );
 
@@ -105,6 +114,7 @@ function SelectTrigger({
 
   return (
     <NativeMenu
+      fillsWidth={fillsWidth}
       actions={options.map((option) => ({
         id: option.value,
         title: option.label,

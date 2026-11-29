@@ -1,0 +1,319 @@
+import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
+import * as Haptics from "expo-haptics";
+import { Stack, useCanGoBack, useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
+import { ArrowUpRight, Globe, RotateCw, X } from "lucide-react-native";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Pressable, ScrollView, Text as ReactNativeText, View } from "react-native";
+import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
+import Animated, { Easing, FadeIn, ReduceMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Character } from "@/components/character";
+import { Spinner } from "@/components/ui/spinner";
+import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
+import { useCssVariable } from "@/hooks/use-css-variable";
+import { connectToServer, server, toServerOrigin } from "@/utils/server";
+import { translucent } from "@/utils/translucent";
+
+/** Where the screen is in a connection to the server that the operator entered. */
+type Connection =
+  | { readonly name: "idle" }
+  | { readonly name: "connecting" }
+  | { readonly name: "failed"; readonly host: string; readonly code: string };
+
+/** How long the screen waits for an answer of the server. */
+const ANSWER_TIMEOUT_MS = 10_000;
+
+/** Brings the failure in with a fade only. */
+const FAILURE_IN = FadeIn.duration(150)
+  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .reduceMotion(ReduceMotion.System);
+
+/** Reduces an address such as `https://clots.example.ts.net/` to its host, for the field and the error message. */
+const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+/** Splits a typed address into its scheme, such as `http://`, and the rest. An address with no scheme has none. */
+const splitScheme = (address: string) => {
+  const [, scheme, rest] = /^(https?:\/\/)?(.*)$/.exec(address) as unknown as [
+    string,
+    string | undefined,
+    string,
+  ];
+
+  return { scheme, rest };
+};
+
+/** Asks the server for an answer. It returns what went wrong, or `null` when the server answered. */
+async function findConnectionError(origin: string) {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), ANSWER_TIMEOUT_MS);
+
+  try {
+    await fetch(origin, { signal: timeout.signal });
+
+    return null;
+  } catch (error) {
+    if (timeout.signal.aborted) {
+      return "No answer in 10 seconds";
+    }
+
+    const message = error instanceof Error ? error.message : String(error);
+
+    // Android names the cause in a long sentence, such as `java.net.UnknownHostException: Unable to…`.
+    return /\w+Exception/.exec(message)?.[0] ?? message;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Shows a piece of code in a line of text. */
+function Code({ children, size }: { children: string; size: number }) {
+  return (
+    <ReactNativeText style={{ fontFamily: MONO_FAMILY, fontSize: size }}>
+      {children}
+    </ReactNativeText>
+  );
+}
+
+/**
+ * Connects the app to a clots server. It is the first screen of a phone with no server, and the
+ * screen that changes the server from the account.
+ */
+export function Connect() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // The account pushes this screen over the bot list. The first start opens it with nothing under it.
+  const [pushed] = useState(useCanGoBack());
+  const [saved] = useState(() => splitScheme(server.get()?.origin ?? ""));
+  const [scheme, setScheme] = useState(saved.scheme ?? "https://");
+  const [address, setAddress] = useState(saved.rest);
+  const [connection, setConnection] = useState<Connection>({ name: "idle" });
+  const [keyboardShown, setKeyboardShown] = useState(false);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const muted = useCssVariable("--muted");
+  const mutedForeground = useCssVariable("--muted-foreground");
+  const foreground = useCssVariable("--foreground");
+  const primaryForeground = useCssVariable("--primary-foreground");
+  const destructive = useCssVariable("--destructive");
+  const attention = useCssVariable("--attention");
+  const fieldFill = translucent(muted, 0.6);
+  const connecting = connection.name === "connecting";
+  const failed = connection.name === "failed";
+  const empty = address.trim() === "";
+  // An operator who changes the server has a server already. The keyboard takes the room of the help.
+  const showsHelp = !pushed && !keyboardShown;
+
+  useEffect(() => {
+    const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
+    const hides = KeyboardEvents.addListener("keyboardWillHide", () => setKeyboardShown(false));
+
+    return () => {
+      shows.remove();
+      hides.remove();
+    };
+  }, []);
+
+  const connect = async () => {
+    if (empty || connecting) {
+      return;
+    }
+
+    const origin = toServerOrigin(scheme + address);
+    setConnection({ name: "connecting" });
+    const error = await findConnectionError(origin);
+
+    if (error !== null) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setConnection({ name: "failed", host: hostOf(origin), code: error });
+
+      return;
+    }
+
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    connectToServer(origin);
+
+    if (pushed) {
+      router.dismissTo("/");
+    } else {
+      router.replace("/");
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      behavior="padding"
+      // The class name layer does not reach this component, so its size is a style.
+      style={{ flex: 1 }}
+    >
+      <Stack.Screen options={{ headerShown: pushed }} />
+      <ScrollView
+        ref={scroller}
+        keyboardShouldPersistTaps="handled"
+        // The field, the button and the failure stay above the keyboard when the block is higher than the room.
+        onContentSizeChange={() => keyboardShown && scroller.current?.scrollToEnd()}
+        className="bg-background"
+        contentContainerClassName="grow px-4"
+        contentContainerStyle={{ paddingTop: pushed ? 0 : insets.top }}
+      >
+        <View className={`flex-1 ${keyboardShown ? "justify-end pb-4" : "justify-center"}`}>
+          <View className="mb-6 flex-row items-end justify-center gap-4">
+            <Character shape="trio" color="red" size={44} />
+            <Character shape="tumble" color="pink" size={56} />
+            <Character shape="grape" color="blue" size={44} />
+          </View>
+          <Text className="text-center text-[24px] leading-[30px] font-semibold tracking-[-0.36px] text-foreground">
+            Connect to your clots server
+          </Text>
+          <Text className="mt-2 text-center text-[15px] leading-[22px] text-muted-foreground">
+            Enter the address of the clots server on your tailnet. This phone must be signed in to
+            the same Tailscale network.
+          </Text>
+
+          <View className="mt-7 gap-2">
+            <Text className="text-sm font-medium text-foreground">Server address</Text>
+            <View
+              className={`h-11 flex-row items-center gap-2 rounded-xl px-3 ${connecting ? "opacity-50" : ""}`}
+              style={{
+                backgroundColor: fieldFill,
+                borderWidth: 1,
+                borderColor: failed ? destructive : "transparent",
+              }}
+            >
+              <Globe size={16} color={mutedForeground} />
+              <Text className="text-[15px] text-muted-foreground">{scheme}</Text>
+              <TextInput
+                value={address}
+                // A scheme that the operator types moves to the label before the field.
+                onChangeText={(text) => {
+                  const typed = splitScheme(text);
+                  setScheme(typed.scheme ?? scheme);
+                  setAddress(typed.rest);
+                }}
+                onSubmitEditing={() => void connect()}
+                accessibilityLabel="Server address"
+                placeholder="clots.your-tailnet.ts.net"
+                placeholderTextColor={mutedForeground}
+                selectionColor={attention}
+                cursorColor={attention}
+                editable={!connecting}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                keyboardType="url"
+                returnKeyType="go"
+                className="flex-1 text-[15px] text-foreground"
+                // Android gives a text field a padding of its own, which would move the text off the middle.
+                style={{ padding: 0 }}
+              />
+            </View>
+            <Text className="text-sm text-muted-foreground">
+              The address that <Code size={13}>clots up</Code> printed on the server.
+            </Text>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: empty || connecting, busy: connecting }}
+            disabled={empty || connecting}
+            onPress={() => void connect()}
+            pressRetentionOffset={12}
+            className="mt-4"
+          >
+            {({ pressed }) => (
+              <Animated.View
+                className={`h-11 flex-row items-center justify-center gap-2 rounded-xl bg-primary ${empty || connecting ? "opacity-50" : ""}`}
+                style={{
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                  transitionProperty: "transform",
+                  transitionDuration: 100,
+                  transitionTimingFunction: "ease-out",
+                }}
+              >
+                {connecting && <Spinner size={16} color={primaryForeground} />}
+                <Text className="text-[15px] font-medium text-primary-foreground">Connect</Text>
+              </Animated.View>
+            )}
+          </Pressable>
+
+          {failed && (
+            <Animated.View entering={FAILURE_IN} className="mt-5 flex-row gap-3">
+              <View className="mt-0.5 size-5 items-center justify-center rounded-full bg-destructive">
+                <X size={14} color="#ffffff" strokeWidth={3} />
+              </View>
+              <View className="shrink">
+                <Text className="text-[15px] leading-[22px] font-medium text-destructive">
+                  Could not reach {connection.host}
+                </Text>
+                <Text className="mt-1 text-sm text-muted-foreground">
+                  Check that the clots server runs, and that this phone is signed in to Tailscale.
+                </Text>
+                <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void connect()}
+                    hitSlop={6}
+                    className="h-8 flex-row items-center gap-1.5 rounded-[10px] bg-secondary px-2.5 active:opacity-70"
+                  >
+                    <RotateCw size={14} color={foreground} />
+                    <Text className="text-sm font-medium text-foreground">Try again</Text>
+                  </Pressable>
+                  <View className="rounded-md px-2 py-1" style={{ backgroundColor: fieldFill }}>
+                    <ReactNativeText
+                      selectable
+                      style={{ fontFamily: MONO_FAMILY, fontSize: 12, color: foreground }}
+                    >
+                      {connection.code}
+                    </ReactNativeText>
+                  </View>
+                </View>
+              </View>
+            </Animated.View>
+          )}
+        </View>
+
+        {showsHelp && (
+          <View className="pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
+            <Text className="text-sm font-medium text-foreground">No server yet?</Text>
+            <View className="mt-2 gap-1.5">
+              <HelpStep number={1}>
+                On the machine that will run your bots, follow the self-hosting guide.
+              </HelpStep>
+              <HelpStep number={2}>
+                Run{" "}
+                <ReactNativeText style={{ backgroundColor: fieldFill }}>
+                  {"\u2009"}
+                  <Code size={13}>clots up</Code>
+                  {"\u2009"}
+                </ReactNativeText>
+                . It prints a Tailscale login link and then the server address.
+              </HelpStep>
+              <HelpStep number={3}>Enter that address above.</HelpStep>
+            </View>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => void WebBrowser.openBrowserAsync(SELF_HOSTING_GUIDE)}
+              hitSlop={12}
+              className="mt-3 flex-row items-center gap-1 self-start active:opacity-70"
+            >
+              <Text className="text-sm font-medium text-foreground underline">
+                Read the self-hosting guide
+              </Text>
+              <ArrowUpRight size={14} color={foreground} />
+            </Pressable>
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+/** One numbered step of the help. */
+function HelpStep({ number, children }: { number: number; children: ReactNode }) {
+  return (
+    <View className="flex-row">
+      <Text className="w-5 text-sm text-muted-foreground">{number}.</Text>
+      <Text className="shrink text-sm text-muted-foreground">{children}</Text>
+    </View>
+  );
+}

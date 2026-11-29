@@ -16,7 +16,7 @@ const LINE_CONTEXT = 24;
 const WAITING_TEXT = "text-[#b07610] dark:text-[#f5a524]";
 
 /** One row of the result list. */
-const ROW = "min-h-11 flex-row items-center gap-3 rounded-xl px-2.5 py-2 active:bg-accent";
+const ROW = "min-h-11 flex-row items-center gap-3 rounded-[14px] px-2.5 py-2 active:bg-accent";
 
 /** Picks the line of a message that holds the match, as plain text, and cuts its start so the match stays in view. */
 const matchLine = (text: string, term: string) => {

@@ -1,9 +1,12 @@
 import { scheduleRule } from "@clots/client-runtime";
 import { formatClock, formatNextDay } from "@clots/client-runtime";
 import type { Schedule } from "@clots/contracts";
-import { Host, Switch } from "@expo/ui";
+import { CirclePause, Clock, Copy } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
+import { useCssVariable } from "@/hooks/use-css-variable";
+import { translucent } from "@/utils/translucent";
 
 /**
  * Shows one routine as a filled row: its prompt, and its next run or its paused state. A press opens
@@ -27,28 +30,42 @@ export function RoutineRow({
     ? `Paused · ${rule.charAt(0).toUpperCase()}${rule.slice(1)}`
     : `${formatNextDay(schedule.nextRunAt)}, ${formatClock(schedule.nextRunAt)} · ${rule}`;
 
+  const muted = useCssVariable("--muted");
+  const mutedForeground = useCssVariable("--muted-foreground");
+  // The pane of a clone shows only its own routine, so it needs no sign of where the routine runs.
+  const PlaceIcon = schedule.place === "clone" && !readOnly ? Copy : Clock;
+  const Icon = schedule.paused ? CirclePause : PlaceIcon;
+
   return (
-    <View className="flex-row items-center gap-2 rounded-xl bg-muted/60 pr-2.5">
+    <View
+      className="min-h-11 flex-row items-center gap-2 rounded-xl pr-2.5"
+      style={{ backgroundColor: translucent(muted, 0.6) }}
+    >
       <Pressable
         accessibilityRole="button"
         disabled={readOnly}
         onPress={onEdit}
-        className="min-w-0 flex-1 gap-px rounded-xl py-2 pl-3 active:bg-muted"
+        className="min-w-0 flex-1 flex-row items-center gap-2.5 rounded-xl py-2 pl-2.5 active:opacity-70"
       >
-        <Text
-          numberOfLines={1}
-          className={`text-base text-foreground ${schedule.paused ? "opacity-50" : ""}`}
-        >
-          {schedule.prompt}
-        </Text>
-        <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
-          {when}
-        </Text>
+        <Icon size={18} color={mutedForeground} opacity={schedule.paused ? 0.5 : 1} />
+        <View className="min-w-0 flex-1 gap-px">
+          <Text
+            numberOfLines={1}
+            className={`text-[15px] text-foreground ${schedule.paused ? "opacity-50" : ""}`}
+          >
+            {schedule.prompt}
+          </Text>
+          <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+            {when}
+          </Text>
+        </View>
       </Pressable>
       {!readOnly && (
-        <Host matchContents>
-          <Switch value={!schedule.paused} onValueChange={(runs) => onPausedChange(!runs)} />
-        </Host>
+        <Switch
+          accessibilityLabel="Runs"
+          value={!schedule.paused}
+          onValueChange={(runs) => onPausedChange(!runs)}
+        />
       )}
     </View>
   );

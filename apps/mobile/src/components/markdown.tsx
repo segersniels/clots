@@ -3,7 +3,8 @@ import MarkdownDisplay, {
   type ASTNode,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
-import { BOT_FILES_PATH, type BotId } from "@clots/contracts";
+import { CHIP_MARK, prepareTyped, type KnownNames } from "@clots/client-runtime";
+import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
 import type { ReactNode } from "react";
 import { Linking, ScrollView, Text as ReactNativeText, useColorScheme, View } from "react-native";
 
@@ -16,6 +17,7 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
+import { ReferenceChip } from "@/components/ui/reference-chip";
 import { fontOf, MONO_FAMILY } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
@@ -25,6 +27,12 @@ import { translucent } from "@/utils/translucent";
 interface MessageFiles {
   readonly origin: string;
   readonly botId: BotId;
+}
+
+/** The known skills and bots, so that the references in a message show as chips. */
+interface References {
+  readonly known: KnownNames;
+  readonly bots: ReadonlyArray<BotSummary>;
 }
 
 /** The size, the line height, the weight and the tracking of a line of text. */
@@ -58,6 +66,9 @@ const BLOCK_GAP = 16;
 
 /** A heading has more room above it and less room under it than the space between two blocks. */
 const HEADING_SHIFT = 8;
+
+/** The width of the marker of a list item. */
+const MARKER_WIDTH = 16;
 
 /** Matches the files that show as a video and not as a picture. */
 const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
@@ -150,17 +161,21 @@ const passCells = (_node: ASTNode, children: ReactNode[]) => children;
 
 /**
  * Renders the Markdown of a message with the looks of the web client. `inverted` is for the
- * operator's dark bubble. `files` lets a bot reply show the images and videos of its host.
+ * operator's dark bubble. `files` lets a bot reply show the images and videos of its host. With
+ * `references`, it renders what the operator wrote, with its chips.
  */
 export function Markdown({
   children,
   inverted = false,
   files,
+  references,
 }: {
   children: string;
   inverted?: boolean;
   files?: MessageFiles;
+  references?: References;
 }) {
+  const typed = references === undefined ? undefined : prepareTyped(children, references.known);
   const foreground = useCssVariable(inverted ? "--primary-foreground" : "--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   const background = useCssVariable("--background");
@@ -169,8 +184,8 @@ export function Markdown({
     ...fontOf(BODY_TEXT.weight, BODY_TEXT.size),
     fontSize: BODY_TEXT.size,
     lineHeight: BODY_TEXT.lineHeight,
-    color: foreground,
-    marginLeft: 0,
+    color: mutedForeground,
+    minWidth: MARKER_WIDTH,
     marginRight: 8,
   };
 
@@ -180,13 +195,6 @@ export function Markdown({
       style={{ marginTop: node.index === 0 ? 0 : HEADING_SHIFT, marginBottom: -HEADING_SHIFT }}
     >
       {headingChildren}
-    </View>
-  );
-
-  const list: RenderRules[string] = (node, items, parents) => (
-    // A list in a list starts 24 from the marker of its item, as in the web client.
-    <View key={node.key} style={{ paddingLeft: hasParents(parents, "list_item") ? 10 : 0 }}>
-      {items}
     </View>
   );
 
@@ -218,12 +226,6 @@ export function Markdown({
           paddingRight: 0,
           gap: BLOCK_GAP,
         },
-        list_item: { flexDirection: "row", paddingVertical: 4 },
-        bullet_list_icon: marker,
-        ordered_list_icon: marker,
-        // A bubble is as wide as its content. The default `flex: 1` of a list's text then gets no width at all.
-        bullet_list_content: { flex: 0, flexShrink: 1 },
-        ordered_list_content: { flex: 0, flexShrink: 1 },
       }}
       rules={{
         body: (node, blocks) => (
@@ -237,8 +239,28 @@ export function Markdown({
         heading4: heading,
         heading5: heading,
         heading6: heading,
-        bullet_list: list,
-        ordered_list: list,
+        /**
+         * The marker is a text with the size and the line height of the body, so it stands on the
+         * baseline of the first line. A list in an item starts 24 in, as in the web client: that is
+         * the width of the marker and its gap.
+         */
+        list_item: (node, content, parents) => {
+          const list = parents[0];
+          const first = Number(list?.attributes.start ?? 1);
+          const ordered = list?.type === "ordered_list";
+
+          return (
+            <View key={node.key} className="flex-row py-1">
+              <ReactNativeText
+                style={[marker, ordered ? { color: foreground } : { width: MARKER_WIDTH }]}
+              >
+                {ordered ? `${first + node.index}${node.markup}` : "\u2022"}
+              </ReactNativeText>
+              {/* A bubble is as wide as its content, so the text of an item shrinks to fit and does not grow. */}
+              <View className="shrink">{content}</View>
+            </View>
+          );
+        },
         /**
          * One text holds a whole line of words, and it sets the font for all of them. The words
          * inside take the font from it, so a bold word or a link changes only what it must.
@@ -288,27 +310,47 @@ export function Markdown({
           </ReactNativeText>
         ),
         /**
-         * A nested text takes no rounded corners and no padding, so the code is a view in the line
-         * of text. The view has the fill, the corners and the padding of the web client's chip.
+         * The code is a text in the line, so it breaks and stands on the baseline as the words
+         * around it do. A text in a line takes no padding and no rounded corners: a thin space at
+         * each end keeps the fill off the letters, and the corners are square.
          */
-        code_inline: (node) => (
-          <View
-            key={node.key}
-            className="rounded-sm px-1"
-            // A view in a line of text stands on the baseline, so the chip moves down until its code is on the baseline.
-            style={{
-              backgroundColor: translucent(background, 0.6),
-              transform: [{ translateY: 5 }],
-            }}
-          >
+        code_inline: (node) => {
+          const chip = node.content.startsWith(CHIP_MARK)
+            ? typed?.chips[Number(node.content.slice(1))]
+            : undefined;
+
+          // The inline code that names a chip shows as that chip. All other code shows as code.
+          if (chip !== undefined) {
+            return (
+              <ReferenceChip
+                key={node.key}
+                kind={chip.kind}
+                name={chip.name}
+                bot={references?.bots.find(
+                  (candidate) => chip.kind === "bot" && candidate.name === chip.name,
+                )}
+                color={foreground}
+                size={BODY_TEXT.size}
+              />
+            );
+          }
+
+          return (
             <ReactNativeText
+              key={node.key}
               // 0.9 of the body size, as in the web client.
-              style={{ fontFamily: MONO_FAMILY, fontSize: 13.5, lineHeight: 18, color: foreground }}
+              style={{
+                fontFamily: MONO_FAMILY,
+                fontSize: 13.5,
+                backgroundColor: translucent(background, 0.6),
+              }}
             >
+              {"\u2009"}
               {node.content}
+              {"\u2009"}
             </ReactNativeText>
-          </View>
-        ),
+          );
+        },
         fence: codeBlock,
         code_block: codeBlock,
         image: (node) => (
@@ -360,7 +402,7 @@ export function Markdown({
         ),
       }}
     >
-      {children}
+      {typed?.markdown ?? children}
     </MarkdownDisplay>
   );
 }

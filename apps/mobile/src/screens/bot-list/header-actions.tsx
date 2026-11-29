@@ -1,4 +1,4 @@
-import { Link } from "expo-router";
+import { Link, Stack } from "expo-router";
 import { Search } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 
@@ -11,13 +11,23 @@ export function HeaderActions() {
   const foreground = useCssVariable("--foreground");
 
   return (
-    <View className="flex-row items-center gap-5">
-      <Link href="/search" asChild>
-        <Pressable accessibilityRole="button" accessibilityLabel="Search" hitSlop={HEADER_HIT_SLOP}>
-          <Search size={22} color={foreground} />
-        </Pressable>
-      </Link>
-      <CreateMenu />
-    </View>
+    <Stack.Screen
+      options={{
+        headerRight: () => (
+          <View className="flex-row items-center gap-5">
+            <Link href="/search" asChild>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Search"
+                hitSlop={HEADER_HIT_SLOP}
+              >
+                <Search size={22} color={foreground} />
+              </Pressable>
+            </Link>
+            <CreateMenu />
+          </View>
+        ),
+      }}
+    />
   );
 }

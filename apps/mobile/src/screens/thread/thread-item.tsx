@@ -1,5 +1,5 @@
-import { formatClock, formatDuration } from "@clots/client-runtime";
-import type { Message as ThreadMessage, MessageRole } from "@clots/contracts";
+import { formatClock, formatDuration, type KnownNames } from "@clots/client-runtime";
+import type { BotSummary, Message as ThreadMessage, MessageRole } from "@clots/contracts";
 import { View } from "react-native";
 
 import { Markdown } from "@/components/markdown";
@@ -27,6 +27,7 @@ export function ThreadItem({
   previous,
   sending,
   origin,
+  references,
 }: {
   message: ThreadMessage;
   /** The message above it, which decides the time label, the spacing and a trace's duration. */
@@ -35,6 +36,8 @@ export function ThreadItem({
   sending: boolean;
   /** The origin of the server, which serves the files of a message. */
   origin: string;
+  /** The known skills and bots, which show as chips in a message on the operator's side. */
+  references: { known: KnownNames; bots: ReadonlyArray<BotSummary> };
 }) {
   const showsTime =
     previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
@@ -94,7 +97,9 @@ export function ThreadItem({
           {/* A message can be files only. */}
           {message.text !== "" && (
             <Bubble variant={senderLabel === undefined ? "default" : "outline"}>
-              <Markdown inverted={senderLabel === undefined}>{message.text}</Markdown>
+              <Markdown inverted={senderLabel === undefined} references={references}>
+                {message.text}
+              </Markdown>
             </Bubble>
           )}
         </Message>

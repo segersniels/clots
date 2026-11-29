@@ -6,10 +6,11 @@ import {
 } from "@clots/client-runtime";
 import type { ClotsClient } from "@clots/client-runtime";
 import type { BotSummary, RoutinePlace, Schedule } from "@clots/contracts";
-import { useState } from "react";
-import { View } from "react-native";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Alert } from "react-native";
 
-import { Button } from "@/components/ui/button";
+import { ReferencePickerDock } from "@/components/reference-picker";
 import {
   Select,
   SelectContent,
@@ -17,37 +18,45 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
+import {
+  Sheet,
+  SheetAction,
+  SheetBody,
+  SheetDestructive,
+  SheetField,
+  SheetHeader,
+  SheetInput,
+  SheetTextArea,
+  SheetTitle,
+  useDiscardGuard,
+} from "@/components/ui/sheet";
+import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
-import { Text, TextInput } from "@/components/ui/text";
-
-/** Styles a text field of the form. */
-const FIELD = "rounded-xl bg-muted text-[15px] text-foreground";
+import { useReferencePicker } from "@/hooks/use-reference-picker";
+import { useStore } from "@/hooks/use-store";
+import { translucent } from "@/utils/translucent";
 
 /** Styles the trigger of a choice of the form as one of its fields. */
-const CHOICE_TRIGGER = "h-11 justify-between bg-muted px-3 rounded-xl";
-
-/** Styles the name above a choice of the form. */
-const CHOICE_LABEL = "text-[13px] text-muted-foreground";
+const CHOICE_TRIGGER = "h-auto min-h-11 rounded-xl px-3.5";
 
 /**
- * Adds a routine, or edits one with `schedule`. Its schedule is a preset or a custom cron
- * expression.
+ * Adds a routine in a sheet, or edits one with `schedule`. Its schedule is a preset or a custom
+ * cron expression.
  */
 export function RoutineForm({
   client,
   bot,
   schedule,
-  onDone,
-  onDelete,
 }: {
   client: ClotsClient;
   bot: BotSummary;
   schedule: Schedule | undefined;
-  onDone: () => void;
-  onDelete: () => void;
 }) {
-  const placeholder = useCssVariable("--muted-foreground");
+  const router = useRouter();
+  const bots = useStore(client.bots);
+  const skills = useStore(client.skills(bot.id));
+  const muted = useCssVariable("--muted");
+  const fieldFill = { backgroundColor: translucent(muted, 0.6) };
   const isPreset = SCHEDULE_PRESETS.some((preset) => preset.value === schedule?.cron);
   const [prompt, setPrompt] = useState(schedule?.prompt ?? "");
   const [preset, setPreset] = useState(() => {
@@ -64,13 +73,31 @@ export function RoutineForm({
   const [invalidCron, setInvalidCron] = useState(false);
   const [tooManyClones, setTooManyClones] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const picker = useReferencePicker({
+    skills,
+    bots,
+    botId: bot.id,
+    projectId: bot.projectId,
+    text: prompt,
+    onChangeText: setPrompt,
+  });
   const cron = preset === CUSTOM_SCHEDULE ? customCron.trim() : preset;
   // An edit that changes nothing would only restart the schedule, so Save waits for a change.
   const changed =
-    schedule === undefined ||
-    prompt.trim() !== schedule.prompt ||
-    cron !== schedule.cron ||
-    place !== schedule.place;
+    schedule === undefined
+      ? prompt.trim() !== ""
+      : prompt.trim() !== schedule.prompt || cron !== schedule.cron || place !== schedule.place;
+
+  useDiscardGuard(changed && !closing);
+
+  // The sheet closes after the guard knows that the changes are saved or deleted.
+  useEffect(() => {
+    if (closing) {
+      router.back();
+    }
+  }, [closing, router]);
+
   const canSave =
     prompt.trim() !== "" && cron !== "" && changed && !invalidCron && !tooManyClones && !saving;
 
@@ -84,7 +111,7 @@ export function RoutineForm({
         await client.updateSchedule(schedule.id, cron, prompt.trim(), place);
       }
 
-      onDone();
+      setClosing(true);
     } catch (error) {
       // The server rejects a cron expression that it cannot parse, and a clone past the limit.
       if (isTooManyClones(error)) {
@@ -97,111 +124,131 @@ export function RoutineForm({
     }
   };
 
+  const confirmDelete = (deleted: Schedule) => {
+    // The clone that runs the routine goes with it, so the confirmation names it.
+    const runnerName = bots.find((other) => other.id === deleted.runnerId)?.name;
+
+    Alert.alert(
+      "Delete this routine?",
+      runnerName === undefined
+        ? `${bot.name} stops running it. You cannot undo this.`
+        : `${bot.name} stops running it, and ${runnerName} is deleted with it. You cannot undo this.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            void client.deleteSchedule(deleted.id);
+            setClosing(true);
+          },
+        },
+      ],
+    );
+  };
+
   return (
-    <View className="gap-3 rounded-xl border border-border p-3">
-      <Text className="text-base font-medium text-foreground">
-        {schedule === undefined ? "New routine" : "Edit routine"}
-      </Text>
+    <Sheet form>
+      <SheetHeader
+        right={
+          <SheetAction disabled={!canSave} onPress={() => void save()}>
+            {schedule === undefined ? "Add routine" : "Save"}
+          </SheetAction>
+        }
+      >
+        <SheetTitle>{schedule === undefined ? "New routine" : "Edit routine"}</SheetTitle>
+      </SheetHeader>
+      <SheetBody>
+        <SheetField label="Prompt">
+          <SheetTextArea
+            accessibilityLabel="Routine prompt"
+            value={prompt}
+            onChangeText={setPrompt}
+            {...picker.fieldProps}
+            placeholder={`What should ${bot.name} do?`}
+            minHeight={88}
+          />
+        </SheetField>
 
-      <TextInput
-        accessibilityLabel="Routine prompt"
-        value={prompt}
-        onChangeText={setPrompt}
-        placeholder={`What should ${bot.name} do?`}
-        placeholderTextColor={placeholder}
-        multiline
-        autoFocus={schedule === undefined}
-        className={`max-h-56 min-h-20 ${FIELD}`}
-        // Android ignores the padding classes on a text field, so the padding is a style.
-        style={{ paddingHorizontal: 12, paddingVertical: 10, textAlignVertical: "top" }}
-      />
+        <SheetField label="Schedule">
+          <Select
+            value={preset}
+            onValueChange={(value) => {
+              setPreset(value);
+              setInvalidCron(false);
+            }}
+          >
+            <SelectTrigger
+              accessibilityLabel="Schedule"
+              fillsWidth
+              className={CHOICE_TRIGGER}
+              style={fieldFill}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SCHEDULE_PRESETS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM_SCHEDULE}>Custom…</SelectItem>
+            </SelectContent>
+          </Select>
+          {preset === CUSTOM_SCHEDULE && (
+            <SheetInput
+              accessibilityLabel="Cron expression"
+              value={customCron}
+              onChangeText={(text) => {
+                setCustomCron(text);
+                setInvalidCron(false);
+              }}
+              placeholder="0 9 * * *"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+            />
+          )}
+          {invalidCron && (
+            <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
+              The server cannot read this schedule.
+            </Text>
+          )}
+        </SheetField>
 
-      <View className="gap-1">
-        <Text className={CHOICE_LABEL}>Schedule</Text>
-        <Select
-          value={preset}
-          onValueChange={(value) => {
-            setPreset(value);
-            setInvalidCron(false);
-          }}
-        >
-          <SelectTrigger accessibilityLabel="Schedule" className={CHOICE_TRIGGER}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SCHEDULE_PRESETS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-            <SelectItem value={CUSTOM_SCHEDULE}>Custom…</SelectItem>
-          </SelectContent>
-        </Select>
-      </View>
+        <SheetField label="Runs in">
+          <Select
+            value={place}
+            onValueChange={(value) => {
+              setPlace(value);
+              setTooManyClones(false);
+            }}
+          >
+            <SelectTrigger
+              accessibilityLabel="Runs in"
+              fillsWidth
+              className={CHOICE_TRIGGER}
+              style={fieldFill}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="here">This conversation</SelectItem>
+              <SelectItem value="clone">{`A clone of ${bot.name}`}</SelectItem>
+            </SelectContent>
+          </Select>
+          {tooManyClones && (
+            <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
+              {bot.name} has the most clones already. Delete one, or run the routine here.
+            </Text>
+          )}
+        </SheetField>
 
-      {preset === CUSTOM_SCHEDULE && (
-        <TextInput
-          accessibilityLabel="Cron expression"
-          value={customCron}
-          onChangeText={(text) => {
-            setCustomCron(text);
-            setInvalidCron(false);
-          }}
-          placeholder="0 9 * * *"
-          placeholderTextColor={placeholder}
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          className={`font-mono ${FIELD}`}
-          style={{ paddingHorizontal: 12, paddingVertical: 8 }}
-        />
-      )}
-
-      {invalidCron && (
-        <Text className="text-[13px] text-foreground">The server cannot read this schedule.</Text>
-      )}
-
-      <View className="gap-1">
-        <Text className={CHOICE_LABEL}>Runs in</Text>
-        <Select
-          value={place}
-          onValueChange={(value) => {
-            setPlace(value);
-            setTooManyClones(false);
-          }}
-        >
-          <SelectTrigger accessibilityLabel="Runs in" className={CHOICE_TRIGGER}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="here">This conversation</SelectItem>
-            <SelectItem value="clone">{`A clone of ${bot.name}`}</SelectItem>
-          </SelectContent>
-        </Select>
-      </View>
-
-      {tooManyClones && (
-        <Text className="text-[13px] text-foreground">
-          {bot.name} has the most clones already. Delete one, or run the routine here.
-        </Text>
-      )}
-
-      <View className="flex-row items-center justify-end gap-2">
         {schedule !== undefined && (
-          <View className="mr-auto">
-            <Button variant="outline" onPress={onDelete}>
-              Delete
-            </Button>
-          </View>
+          <SheetDestructive onPress={() => confirmDelete(schedule)}>Delete</SheetDestructive>
         )}
-        <Button variant="outline" onPress={onDone}>
-          Cancel
-        </Button>
-        <Button disabled={!canSave} onPress={() => void save()}>
-          {schedule === undefined ? "Add routine" : "Save"}
-        </Button>
-      </View>
-    </View>
+      </SheetBody>
+      <ReferencePickerDock picker={picker} />
+    </Sheet>
   );
 }
