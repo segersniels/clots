@@ -46,7 +46,7 @@ test("a removed project moves its bots to no project, and a bot that left its di
 
       yield* projects.remove(repo.id);
 
-      return [yield* projects.list, yield* bots.list] as const;
+      return [(yield* projects.list).projects, yield* bots.list] as const;
     }),
   );
 
@@ -64,9 +64,51 @@ test("a rename changes only the name", async () => {
       const created = yield* projects.create("Old", "/srv/repo");
       yield* projects.rename(created.id, "New");
 
-      return yield* projects.list;
+      return (yield* projects.list).projects;
     }),
   );
 
   expect([project?.name, project?.directory]).toEqual(["New", "/srv/repo"]);
+});
+
+test("the operator's order of the projects and Personal holds, and a new project goes below the last project", async () => {
+  const [byDefault, reordered, personalLast, afterRemove] = await run(
+    Effect.gen(function* () {
+      const projects = yield* ProjectRepository;
+
+      /** Lists the groups of the sidebar by name, with Personal at its place. */
+      const groups = projects.list.pipe(
+        Effect.map(({ projects, personalIndex }) => {
+          const names = projects.map((project) => project.name);
+          names.splice(personalIndex, 0, "Personal");
+
+          return names;
+        }),
+      );
+
+      const site = yield* projects.create("Site", null);
+      const app = yield* projects.create("App", null);
+      const docs = yield* projects.create("Docs", null);
+      const byDefault = yield* groups;
+
+      yield* projects.reorder([docs.id, site.id, app.id], 1);
+      yield* projects.create("Late", null);
+      const reordered = yield* groups;
+
+      yield* projects.reorder([docs.id, site.id, app.id], 3);
+      yield* projects.create("Later", null);
+      const personalLast = yield* groups;
+
+      yield* projects.reorder([docs.id, site.id, app.id], 1);
+      yield* projects.remove(docs.id);
+      const afterRemove = yield* groups;
+
+      return [byDefault, reordered, personalLast, afterRemove] as const;
+    }),
+  );
+
+  expect(byDefault).toEqual(["Site", "App", "Docs", "Personal"]);
+  expect(reordered).toEqual(["Docs", "Personal", "Site", "App", "Late"]);
+  expect(personalLast).toEqual(["Docs", "Site", "App", "Late", "Later", "Personal"]);
+  expect(afterRemove).toEqual(["Personal", "Site", "App", "Late", "Later"]);
 });

@@ -186,6 +186,17 @@ const mirrors = Effect.gen(function* () {
   `;
 });
 
+const projectOrder = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // The operator orders the projects by hand. Existing projects keep the order of their creation.
+  yield* sql`ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`;
+  yield* sql`UPDATE projects SET sort_order = (SELECT COUNT(*) FROM projects AS earlier WHERE earlier.created_at <= projects.created_at)`;
+
+  // Personal has no project row, so its place in that order lives here. Without a row it comes last.
+  yield* sql`CREATE TABLE settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -201,5 +212,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0010_resume": resume,
     "0011_search": search,
     "0012_mirrors": mirrors,
+    "0013_project_order": projectOrder,
   }),
 });

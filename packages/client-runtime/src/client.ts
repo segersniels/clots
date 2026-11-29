@@ -10,6 +10,7 @@ import {
   type LoginDecision,
   type LoginSource,
   type Project,
+  type ProjectList,
   type Upload,
   type RoutinePlace,
   type Schedule,
@@ -43,6 +44,8 @@ export interface ClotsClient {
   readonly connection: Store<ConnectionState>;
   readonly bots: Store<ReadonlyArray<BotSummary>>;
   readonly projects: Store<ReadonlyArray<Project>>;
+  /** Holds the number of projects above Personal in the sidebar. */
+  readonly personalIndex: Store<number>;
   thread(botId: BotId): Store<ThreadState>;
   /** Counts the operator as a viewer of the bot's conversation until the returned function runs. A viewed bot does not turn unread. */
   viewBot(botId: BotId): () => void;
@@ -74,6 +77,8 @@ export interface ClotsClient {
   /** Creates a project. `directory` is an optional path on the host. */
   createProject(name: string, directory: string | null): Promise<Project>;
   renameProject(projectId: string, name: string): Promise<void>;
+  /** Puts the projects in this order, with Personal after the first `personalIndex` of them. */
+  reorderProjects(projectIds: ReadonlyArray<string>, personalIndex: number): Promise<void>;
   /** Deletes a project. Its bots move to no project. */
   deleteProject(projectId: string): Promise<void>;
   setBotProject(botId: BotId, projectId: string | null): Promise<void>;
@@ -225,12 +230,21 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     (_, list) => list,
   );
 
-  const projects = makeStreamStore<ReadonlyArray<Project>, ReadonlyArray<Project>>(
+  const projectList = makeStreamStore<ProjectList, ProjectList>(
     "projects",
-    [],
+    { projects: [], personalIndex: 0 },
     (rpc) => rpc.WatchProjects(),
     (_, list) => list,
   );
+  // One stream feeds both stores, so the projects and the place of Personal always change together.
+  const projects: Store<ReadonlyArray<Project>> = {
+    get: () => projectList.get().projects,
+    subscribe: projectList.subscribe,
+  };
+  const personalIndex: Store<number> = {
+    get: () => projectList.get().personalIndex,
+    subscribe: projectList.subscribe,
+  };
 
   const remoteAccess = makeStreamStore<RemoteAccess | null, RemoteAccess>(
     "remoteAccess",
@@ -248,6 +262,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     connection,
     bots,
     projects,
+    personalIndex,
 
     thread: (botId) => {
       const existing = threads.get(botId);
@@ -344,6 +359,8 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     updateBot: (botId, changes) => call((rpc) => rpc.UpdateBot({ botId, ...changes })),
     createProject: (name, directory) => call((rpc) => rpc.CreateProject({ name, directory })),
     renameProject: (projectId, name) => call((rpc) => rpc.RenameProject({ projectId, name })),
+    reorderProjects: (projectIds, personalIndex) =>
+      call((rpc) => rpc.ReorderProjects({ projectIds, personalIndex })),
     deleteProject: (projectId) => call((rpc) => rpc.DeleteProject({ projectId })),
     setBotProject: (botId, projectId) => call((rpc) => rpc.SetBotProject({ botId, projectId })),
     setBotModel: (botId, model) => call((rpc) => rpc.SetBotModel({ botId, model })),

@@ -123,6 +123,9 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       RenameProject: ({ projectId, name }) => projects.rename(projectId, name),
 
+      ReorderProjects: ({ projectIds, personalIndex }) =>
+        projects.reorder(projectIds, personalIndex),
+
       DeleteProject: ({ projectId }) =>
         Effect.gen(function* () {
           const moved = (yield* bots.list).filter((bot) => bot.projectId === projectId);

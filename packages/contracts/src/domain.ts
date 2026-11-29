@@ -34,6 +34,16 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
+/**
+ * The projects in the order of the sidebar. Personal, the group of the bots without a project, sits
+ * between them: `personalIndex` is the number of projects above it.
+ */
+export const ProjectList = Schema.Struct({
+  projects: Schema.Array(Project),
+  personalIndex: Schema.Number,
+});
+export type ProjectList = typeof ProjectList.Type;
+
 export const Bot = Schema.Struct({
   id: BotId,
   name: Schema.String,

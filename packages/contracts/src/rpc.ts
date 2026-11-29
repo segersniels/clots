@@ -12,6 +12,7 @@ import {
   LoginDecision,
   LoginSource,
   Project,
+  ProjectList,
   RoutinePlace,
   Schedule,
   Skill,
@@ -231,7 +232,7 @@ export class ClotsRpcs extends RpcGroup.make(
     error: Schema.Union([BotNotFound, CloneIsReadOnly]),
   }),
 
-  Rpc.make("WatchProjects", { success: Schema.Array(Project), stream: true }),
+  Rpc.make("WatchProjects", { success: ProjectList, stream: true }),
   Rpc.make("CreateProject", {
     payload: { name: Schema.String, directory: Schema.NullOr(Schema.String) },
     success: Project,
@@ -239,6 +240,11 @@ export class ClotsRpcs extends RpcGroup.make(
   }),
 
   Rpc.make("RenameProject", { payload: { projectId: Schema.String, name: Schema.String } }),
+
+  /** Puts the projects in the given order, with Personal after the first `personalIndex` of them. */
+  Rpc.make("ReorderProjects", {
+    payload: { projectIds: Schema.Array(Schema.String), personalIndex: Schema.Number },
+  }),
 
   /** Deletes a project. Its bots move to no project and keep their threads. The directory on the host stays. */
   Rpc.make("DeleteProject", { payload: { projectId: Schema.String } }),
