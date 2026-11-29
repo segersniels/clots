@@ -1,5 +1,6 @@
 export * from "./bot-groups.ts";
 export * from "./client.ts";
+export * from "./files.ts";
 export * from "./highlighter.ts";
 export * from "./links.ts";
 export * from "./login.ts";

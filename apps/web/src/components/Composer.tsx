@@ -1,3 +1,4 @@
+import { formatSize } from "@clots/client-runtime";
 import { MAX_UPLOAD_BYTES, type BotId, type BotStatus, type Upload } from "@clots/contracts";
 import { ArrowUpIcon, FileTextIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
 import {
@@ -47,12 +48,6 @@ const lastSends = new Map<BotId, Promise<unknown>>();
  * server ignores it when the first send reached it after all. An edit of the draft drops the id.
  */
 const failedSendIds = new Map<BotId, string>();
-
-/** Formats a file size, for example "2.4 MB". */
-export const formatSize = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 /** Reads a file as base64, which is how a file travels in a message to the server. */
 const toUpload = async (file: File): Promise<Upload> => {

@@ -1,3 +1,4 @@
+import { formatSize } from "@clots/client-runtime";
 import { ATTACHMENTS_PATH, type Message } from "@clots/contracts";
 import { FileTextIcon } from "lucide-react";
 
@@ -16,8 +17,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-
-import { formatSize } from "./Composer.tsx";
 
 /**
  * Shows an image of a message. A click opens it large inside the app, so the desktop app does not
