@@ -59,7 +59,10 @@ export function UsageGauge({ account }: { account: Account | undefined }) {
         )}
       </Svg>
       <View className="absolute inset-1 items-center justify-center rounded-full bg-muted">
-        <Text className="text-[10.5px] font-semibold text-foreground">{initialsOf(account)}</Text>
+        {/* The circle does not grow with the text size, so the initials keep their size. */}
+        <Text maxFontSizeMultiplier={1} className="text-[10.5px] font-semibold text-foreground">
+          {initialsOf(account)}
+        </Text>
       </View>
     </View>
   );

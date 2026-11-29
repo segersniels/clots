@@ -11,12 +11,13 @@ export function HeaderActions() {
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button
         icon="magnifyingglass"
+        separateBackground
         accessibilityLabel="Search"
         onPress={() => router.push("/search")}
       />
-      {/* Without a fixed space between them, the system puts both items in one glass capsule. */}
+      {/* Each item has its own round glass. Without that, the system puts both items in one capsule. */}
       <Stack.Toolbar.Spacer width={8} />
-      <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
+      <Stack.Toolbar.Menu icon="plus" separateBackground accessibilityLabel="New">
         <Stack.Toolbar.MenuAction icon="person.badge.plus" onPress={() => router.push("/new-bot")}>
           New bot
         </Stack.Toolbar.MenuAction>

@@ -9,8 +9,9 @@ import { translucent } from "@/utils/translucent";
 const FADE_UNDER_HEADER = 16;
 
 /**
- * Fades the content out under a header that the content scrolls under, as the chat pane of the web
- * client does. The status bar gets a solid background, so no text shows behind the clock.
+ * Fades the content out at the header, as the chat pane of the web client does. On iOS the content
+ * scrolls under the header, and the status bar gets a solid background, so no text shows behind
+ * the clock. On Android the content starts under the header, and the fade softens the cut there.
  */
 export function TopFade() {
   const background = useCssVariable("--background");
@@ -18,9 +19,14 @@ export function TopFade() {
   const { top } = useSafeAreaInsets();
   const height = headerHeight + FADE_UNDER_HEADER;
 
-  // Only the header of iOS lets the content scroll under it.
   if (process.env.EXPO_OS !== "ios") {
-    return null;
+    return (
+      <LinearGradient
+        pointerEvents="none"
+        colors={[background, translucent(background, 0)]}
+        style={{ position: "absolute", top: 0, right: 0, left: 0, height: FADE_UNDER_HEADER }}
+      />
+    );
   }
 
   return (
