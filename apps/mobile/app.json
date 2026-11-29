@@ -10,7 +10,8 @@
     "ios": {
       "bundleIdentifier": "foo.clots.mobile",
       "infoPlist": {
-        "CADisableMinimumFrameDurationOnPhone": true
+        "CADisableMinimumFrameDurationOnPhone": true,
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -61,13 +62,12 @@
             ]
           },
           "ios": {
-            "fonts": [
-              "./assets/fonts/AlloVariable.ttf"
-            ]
+            "fonts": ["./assets/fonts/AlloVariable.ttf"]
           }
         }
       ],
-      "expo-video"
+      "expo-video",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
