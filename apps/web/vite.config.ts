@@ -30,6 +30,7 @@ export default defineConfig({
       "/rpc": { target: SERVER, ws: true },
       "/browser": { target: SERVER, ws: true },
       "/attachments": { target: SERVER },
+      "/files": { target: SERVER },
     },
   },
 });

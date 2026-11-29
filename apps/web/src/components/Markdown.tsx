@@ -1,4 +1,4 @@
-import type { BotSummary } from "@clots/contracts";
+import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
 import type { ComponentProps } from "react";
 import { Streamdown, useIsCodeFenceIncomplete, type ExtraProps } from "streamdown";
 
@@ -14,6 +14,7 @@ import {
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 
 import { splitReferences, type KnownNames } from "../references.ts";
+import { ImageAttachment } from "./MessageAttachments.tsx";
 import { ReferenceChip } from "./ReferenceText.tsx";
 
 /** Marks inline code that stands for a chip. The parser never reads a chip's own text, which can hold markdown characters. */
@@ -75,6 +76,44 @@ function MarkdownCode({
 
 const components = { code: MarkdownCode };
 
+/** Undoes the percent encoding that the markdown parser gives a path, such as `%20` for a space. A broken escape keeps the path as written. */
+const decodePath = (path: string) => {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+};
+
+/** Matches the files that the thread plays as a video instead of showing them as a picture. */
+const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
+
+/**
+ * Shows an image or a video that a bot embeds with markdown image syntax. A bot gives a file on its
+ * host by its absolute path, so the server serves it, also to a phone.
+ */
+function MarkdownMedia({ botId, src, alt }: { botId: BotId; src: string; alt: string }) {
+  const path = decodePath(src.replace(/^file:\/\//, ""));
+  const onHost = path.startsWith("/") && !path.startsWith("//");
+  const url = onHost ? `${BOT_FILES_PATH}/${botId}?path=${encodeURIComponent(path)}` : src;
+
+  if (!VIDEO_FILE.test(path)) {
+    return <ImageAttachment url={url} name={alt || path.split("/").at(-1) || "Image"} />;
+  }
+
+  // The start time makes a phone draw the first frame before the operator presses play.
+  return (
+    <video
+      src={`${url}#t=0.001`}
+      controls
+      playsInline
+      preload="metadata"
+      aria-label={alt || undefined}
+      className="h-56 w-auto max-w-full rounded-2xl border bg-muted"
+    />
+  );
+}
+
 /**
  * Prepares what the operator wrote for the markdown parser. Each line break stays a line break, as
  * typed, and each reference outside code becomes inline code that names its chip.
@@ -105,11 +144,25 @@ const prepareTyped = (text: string, known: KnownNames) => {
   return { markdown: prepared + outsideCode(text.slice(from)), chips };
 };
 
-/** Renders a finished bot reply as markdown. With references, it renders what the operator wrote, with its chips. */
-export function Markdown({ children, references }: { children: string; references?: References }) {
+/**
+ * Renders a finished bot reply as markdown, with the images and videos that the bot embeds. With
+ * references, it renders what the operator wrote, with its chips.
+ */
+export function Markdown({
+  children,
+  botId,
+  references,
+}: {
+  children: string;
+  botId: BotId;
+  references?: References;
+}) {
   if (references === undefined) {
+    const img = ({ src, alt }: ComponentProps<"img"> & ExtraProps) =>
+      typeof src === "string" && <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
+
     return (
-      <Streamdown controls={false} components={components}>
+      <Streamdown controls={false} components={{ ...components, img }}>
         {children}
       </Streamdown>
     );

@@ -24,16 +24,16 @@ import { formatSize } from "./Composer.tsx";
  * send it to a browser. An image that the operator just sent shows its local `previewUrl` until the
  * server's copy at `url` has loaded, so it does not blink.
  */
-function ImageAttachment({
+export function ImageAttachment({
   url,
   previewUrl,
   name,
   onLoaded,
 }: {
   url: string | undefined;
-  previewUrl: string | undefined;
+  previewUrl?: string | undefined;
   name: string;
-  onLoaded: () => void;
+  onLoaded?: () => void;
 }) {
   const shownUrl = previewUrl ?? url;
 

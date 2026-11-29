@@ -587,7 +587,7 @@ export function Chat({
 
                     {fromBot ? (
                       <FromBot>
-                        <Markdown>{message.text}</Markdown>
+                        <Markdown botId={message.botId}>{message.text}</Markdown>
                       </FromBot>
                     ) : (
                       // A message that the server has not stored yet shows quieter.
@@ -619,7 +619,9 @@ export function Chat({
                               <BubbleContent
                                 className={`${BUBBLE} [&_[data-streamdown=link]]:text-current`}
                               >
-                                <Markdown references={{ known, bots }}>{message.text}</Markdown>
+                                <Markdown botId={message.botId} references={{ known, bots }}>
+                                  {message.text}
+                                </Markdown>
                               </BubbleContent>
                             </Bubble>
                           )}
