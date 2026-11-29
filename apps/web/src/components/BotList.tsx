@@ -2,9 +2,11 @@ import { PreviewCard } from "@base-ui/react/preview-card";
 import { Character } from "@clots/character";
 import {
   botRows,
+  describeDraft,
   formatRecent,
   groupBots,
   groupOrder,
+  hasContent,
   moodOf,
   needsOperator,
   PERSONAL,
@@ -57,7 +59,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 
 import { client, useStore } from "../client.ts";
-import { hasContent, useDraft, type Draft } from "../drafts.ts";
+import { useDraft } from "../drafts.ts";
 import { forgetDeletedThreads } from "../thread-cache.ts";
 import { BotMenu } from "./BotMenu.tsx";
 import { Collapse } from "./Collapse.tsx";
@@ -216,17 +218,6 @@ const DRAFT_GAZE = { x: 0.7, y: 1 };
 
 /** Hides one of the two lines that share the place under the bot name. */
 const LINE_HIDDEN = "pointer-events-none translate-y-1 opacity-0 motion-reduce:translate-y-0";
-
-/** Describes a draft in one line, for example "can you also check · 2 files". */
-function describeDraft({ text, fileCount }: Draft) {
-  const files = fileCount === 1 ? "1 file" : `${fileCount} files`;
-
-  if (text.trim() === "") {
-    return files;
-  }
-
-  return fileCount > 0 ? `${text.trim()} · ${files}` : text.trim();
-}
 
 /**
  * Makes a clot glance down at its draft now and then, as if it reads what the operator started.

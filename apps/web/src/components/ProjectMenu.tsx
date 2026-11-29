@@ -1,3 +1,4 @@
+import { describeProjectDelete } from "@clots/client-runtime";
 import type { Project } from "@clots/contracts";
 import { FolderXIcon, PencilIcon, UserRoundPlusIcon } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
@@ -25,18 +26,6 @@ import { NewBotDialog } from "./CreateDialog.tsx";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
 const ICON = "text-muted-foreground";
-
-/** Tells the operator what happens to the bots and the folder of a project that they delete. */
-function describeDelete(project: Project, botCount: number) {
-  const bots =
-    {
-      0: "The project has no bots.",
-      1: "Its bot moves to Personal and keeps its thread.",
-    }[botCount] ?? `Its ${botCount} bots move to Personal and keep their threads.`;
-  const folder = project.directory === null ? "" : " The folder on disk stays.";
-
-  return `${bots}${folder} You cannot undo this.`;
-}
 
 /**
  * Opens the actions for one project on a right-click or a long press on `children`.
@@ -114,7 +103,9 @@ export function ProjectMenu({
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>{describeDelete(project, botCount)}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {describeProjectDelete(project, botCount)}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
