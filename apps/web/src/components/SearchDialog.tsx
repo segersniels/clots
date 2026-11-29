@@ -391,7 +391,7 @@ function ActionResult({ action }: { action: SearchAction }) {
 
   return (
     <>
-      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground group-data-highlighted:text-foreground">
+      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground group-data-highlighted:bg-popover group-data-highlighted:text-foreground">
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1 truncate font-medium">{action.label}</span>
