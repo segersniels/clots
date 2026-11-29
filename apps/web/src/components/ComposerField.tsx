@@ -116,6 +116,9 @@ const FORMATS = StarterKit.configure({
   underline: false,
 });
 
+/** Matches a line that opens a markdown code block, with an optional language such as `ts`. */
+const CODE_FENCE = /^(?:```|~~~)([a-z]*)$/;
+
 /** Reads markdown into field content, before the editor exists, such as for a saved draft. */
 const markdown = new MarkdownManager({ extensions: resolveExtensions([FORMATS, ReferenceNode]) });
 
@@ -429,7 +432,40 @@ export function ComposerField({
 
     // In code, Enter makes a new line. Three Enters leave the code block, as the editor does on its own.
     if (editor.isActive("codeBlock")) {
+      const { $from } = editor.state.selection;
+      const lineStart = $from.parent.textContent.lastIndexOf("\n", $from.parentOffset - 1) + 1;
+      const line = $from.parent.textContent.slice(lineStart, $from.parentOffset);
+
+      // A closing fence on its own line ends the block, as it does in markdown.
+      if (/^(?:```|~~~)$/.test(line) && $from.parentOffset === $from.parent.content.size) {
+        return editor
+          .chain()
+          .deleteRange({ from: $from.pos - line.length - (lineStart > 0 ? 1 : 0), to: $from.pos })
+          .exitCode()
+          .run();
+      }
+
       return event.shiftKey ? editor.commands.newlineInCode() : false;
+    }
+
+    /**
+     * A line that holds only a fence, such as ``` or ```ts, starts a code block. The editor's own rule
+     * needs a typed space after it. Only a top-level line converts, because markdown cannot write a
+     * code block inside a list or a quote.
+     */
+    const { $from } = editor.state.selection;
+    const fence = CODE_FENCE.exec($from.parent.textContent);
+    if (
+      fence !== null &&
+      $from.parent.type.name === "paragraph" &&
+      $from.depth === 1 &&
+      $from.parentOffset === $from.parent.content.size
+    ) {
+      return editor
+        .chain()
+        .deleteRange({ from: $from.start(), to: $from.end() })
+        .setCodeBlock(fence[1] ? { language: fence[1] } : undefined)
+        .run();
     }
 
     // Shift+Enter in a list starts the next item, or leaves the list from an empty one.
