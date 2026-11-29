@@ -28,8 +28,10 @@ import { translucent } from "@/utils/translucent";
 
 import { CardSlot } from "./card-slot";
 import { Composer } from "./composer";
+import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
+import { TasksPill } from "./tasks-pill";
 import { ThreadItem } from "./thread-item";
 
 /** A message that the operator sent from this phone, until the server's copy takes its place. */
@@ -138,6 +140,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       steps: [],
     })),
   ];
+  // A thread with no messages asks for the instructions of the bot, once the server sent its state.
+  const empty = thread.synced && messages.length === 0;
   // The list is inverted, so its first item is the newest message, at the bottom.
   const newestFirst = messages.toReversed();
   // The thread holds only the pages that it loaded. The first message of a thread has sequence 1.
@@ -182,37 +186,47 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         // The class name layer does not reach this component, so its size is a style.
         style={{ flex: 1 }}
       >
-        <Animated.FlatList
-          ref={list}
-          inverted
-          onScroll={followScroll}
-          scrollEventThrottle={16}
-          data={newestFirst}
-          keyExtractor={(message) => message.id}
-          renderItem={({ item, index }) => (
-            <ThreadItem
-              message={item}
-              previous={newestFirst[index + 1]}
-              sending={sendingIds.has(item.id)}
-              origin={origin}
-              references={references}
-            />
-          )}
-          ListHeaderComponent={
-            // The messages scroll under the dock, so the newest one rests above it.
-            <Animated.View style={listInsetStyle}>
-              <Live live={thread.live} />
-            </Animated.View>
-          }
-          // The oldest message scrolls clear of the header that lies over the list on iOS.
-          ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
-          onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
-          onEndReachedThreshold={0.5}
-          keyboardDismissMode="interactive"
-          contentContainerClassName="gap-1.5 px-3 py-3"
-        />
+        {empty ? (
+          <EmptyThread
+            client={client}
+            bot={bot}
+            topRoom={IOS ? headerHeight : 0}
+            bottomRoom={listInset}
+          />
+        ) : (
+          <Animated.FlatList
+            ref={list}
+            inverted
+            onScroll={followScroll}
+            scrollEventThrottle={16}
+            data={newestFirst}
+            keyExtractor={(message) => message.id}
+            renderItem={({ item, index }) => (
+              <ThreadItem
+                message={item}
+                previous={newestFirst[index + 1]}
+                sending={sendingIds.has(item.id)}
+                origin={origin}
+                references={references}
+              />
+            )}
+            ListHeaderComponent={
+              // The messages scroll under the dock, so the newest one rests above it.
+              <Animated.View style={listInsetStyle}>
+                <Live live={thread.live} />
+              </Animated.View>
+            }
+            // The oldest message scrolls clear of the header that lies over the list on iOS.
+            ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
+            onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
+            onEndReachedThreshold={0.5}
+            keyboardDismissMode="interactive"
+            contentContainerClassName="gap-1.5 px-3 py-3"
+          />
+        )}
       </KeyboardAvoidingView>
       <TopFade />
+      <TasksPill botId={bot.id} tasks={thread.live.tasks} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView

@@ -12,6 +12,7 @@ import { ReferencePicker } from "@/components/reference-picker";
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
+import { drafts, saveDraft } from "@/utils/drafts";
 import { translucent } from "@/utils/translucent";
 import { Text, TextInput } from "@/components/ui/text";
 
@@ -34,6 +35,9 @@ const BUTTON_INSET = 5;
 
 /** The room that a button takes: before and after the closed field, and under the open one. */
 const BUTTON_ROOM = 36;
+
+/** The files of each draft. They wait here while the app runs, because a file cannot go in the storage. */
+const draftFiles = new Map<string, ReadonlyArray<DraftFile>>();
 
 /** Styles a surface that floats over the thread: the message field, and what the bot asks above it. */
 export const DOCK_SURFACE = "rounded-[20px] bg-popover";
@@ -77,17 +81,29 @@ export function Composer({
   onSend: (text: string, files: ReadonlyArray<DraftFile>) => void;
   onStop: () => void;
 }) {
-  const [draft, setDraft] = useState("");
-  const [files, setFiles] = useState<ReadonlyArray<DraftFile>>([]);
+  const [draft, setDraft] = useState(() => drafts.get().get(bot.id)?.text ?? "");
+  const [files, setFiles] = useState(() => draftFiles.get(bot.id) ?? []);
   const [tooLarge, setTooLarge] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [keyboardShown, setKeyboardShown] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // Another field of the thread can have the keyboard, and then this field stays closed.
+  const open = keyboardShown && focused;
+
+  /** Keeps the draft, so it is still there when the operator comes back to the bot or starts the app again. */
+  const keepDraft = (text: string, kept: ReadonlyArray<DraftFile>) => {
+    setDraft(text);
+    setFiles(kept);
+    draftFiles.set(bot.id, kept);
+    saveDraft(bot.id, { text, fileCount: kept.length });
+  };
+
   const picker = useReferencePicker({
     skills,
     bots,
     botId: bot.id,
     projectId: bot.projectId,
     text: draft,
-    onChangeText: setDraft,
+    onChangeText: (text) => keepDraft(text, files),
   });
   const pickerOpen = picker.open;
 
@@ -103,8 +119,8 @@ export function Composer({
 
   // The field opens and closes on the frame the keyboard starts to move, so both are one motion.
   useEffect(() => {
-    const shows = KeyboardEvents.addListener("keyboardWillShow", () => setOpen(true));
-    const hides = KeyboardEvents.addListener("keyboardWillHide", () => setOpen(false));
+    const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
+    const hides = KeyboardEvents.addListener("keyboardWillHide", () => setKeyboardShown(false));
 
     // The back button of Android hides the keyboard but keeps the focus.
     const hidden = KeyboardEvents.addListener("keyboardDidHide", () => field.current?.blur());
@@ -119,7 +135,7 @@ export function Composer({
   const addFiles = (added: ReadonlyArray<DraftFile>) => {
     const accepted = added.filter((file) => file.size <= MAX_UPLOAD_BYTES);
     setTooLarge(accepted.length < added.length);
-    setFiles((current) => [...current, ...accepted]);
+    keepDraft(draft, [...files, ...accepted]);
   };
 
   const pickPhotos = async () => {
@@ -168,8 +184,7 @@ export function Composer({
     }
 
     onSend(text, files);
-    setDraft("");
-    setFiles([]);
+    keepDraft("", []);
     setTooLarge(false);
   };
 
@@ -182,7 +197,12 @@ export function Composer({
         {files.length > 0 && (
           <DraftFiles
             files={files}
-            onRemove={(removed) => setFiles(files.filter((file) => file !== removed))}
+            onRemove={(removed) =>
+              keepDraft(
+                draft,
+                files.filter((file) => file !== removed),
+              )
+            }
           />
         )}
         {tooLarge && (
@@ -200,8 +220,16 @@ export function Composer({
           <TextInput
             ref={field}
             value={draft}
-            onChangeText={setDraft}
+            onChangeText={(text) => keepDraft(text, files)}
             {...picker.fieldProps}
+            onFocus={(event) => {
+              picker.fieldProps.onFocus?.(event);
+              setFocused(true);
+            }}
+            onBlur={(event) => {
+              picker.fieldProps.onBlur?.(event);
+              setFocused(false);
+            }}
             placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
             placeholderTextColor={mutedForeground}
             multiline
