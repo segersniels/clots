@@ -84,6 +84,7 @@ export default function RootLayout() {
               options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
             />
             <Stack.Screen name="bots/[botId]/details" options={sheet} />
+            <Stack.Screen name="new-bot" options={formSheet} />
             <Stack.Screen name="bots/[botId]/skill" options={formSheet} />
             <Stack.Screen name="bots/[botId]/routine" options={formSheet} />
           </Stack>

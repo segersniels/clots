@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 
 import { Character } from "@/components/character";
 
-import { CharacterPicker } from "./character-picker";
+import { CharacterPicker } from "@/components/character-picker";
 import { TextInput } from "@/components/ui/text";
 
 /**

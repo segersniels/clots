@@ -19,11 +19,7 @@ export function TemplateList({
   onOpen: (template: BotTemplate) => void;
 }) {
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      className="bg-background"
-      contentContainerClassName="px-2 pb-6"
-    >
+    <ScrollView contentContainerClassName="px-2 pb-6">
       <Text className="mt-1 mb-2.5 px-2.5 text-[13px] text-muted-foreground">
         Start from a ready-made bot. You can change everything later.
       </Text>
@@ -87,11 +83,7 @@ export function TemplatePage({
   onUse: () => void;
 }) {
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      className="bg-background"
-      contentContainerClassName="px-4 pb-6"
-    >
+    <ScrollView contentContainerClassName="px-4 pb-6">
       <View className="items-center">
         <View className="h-[104px] justify-end">
           <Character shape={template.shape} color={template.color} size={96} />
