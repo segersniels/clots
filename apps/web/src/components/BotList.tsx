@@ -16,12 +16,10 @@ import {
 } from "@clots/client-runtime";
 import type { BotId, BotSummary, Project } from "@clots/contracts";
 import {
-  closestCenter,
   defaultDropAnimation,
   DndContext,
   DragOverlay,
   MouseSensor,
-  pointerWithin,
   TouchSensor,
   useDroppable,
   useSensor,
@@ -108,6 +106,12 @@ const TILE_CONTENT_HEIGHT = 56;
 /** Slides the rows out of the way of a dragged bot, and the dragged copy into its place on the drop. */
 const SLIDE = { duration: 250, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
 
+/**
+ * Measures the rows again during a drag, at most each 100 ms. The list moves under the pointer when
+ * the pin zone opens or a bot changes its group, and the first measurement does not show that.
+ */
+const MEASURING = { droppable: { frequency: 100 } };
+
 /** Gives the drop area of a group an id that cannot be the id of a bot. */
 const groupDropId = (group: string) => `group:${group}`;
 
@@ -116,6 +120,70 @@ const groupSortId = (group: string) => `section:${group}`;
 
 /** Checks whether an id belongs to a dragged group and not to a bot. */
 const isGroupSortId = (id: UniqueIdentifier) => String(id).startsWith("section:");
+
+/**
+ * Aims at the tile or drop area under the pointer, or at the nearest one. The dragged copy changes
+ * its shape between a row and a tile, so the place of the copy does not tell where the operator aims.
+ */
+const nearestToPointer: CollisionDetection = ({
+  pointerCoordinates,
+  droppableContainers,
+  droppableRects,
+}) => {
+  if (pointerCoordinates === null) {
+    return [];
+  }
+
+  const { x, y } = pointerCoordinates;
+
+  return droppableContainers
+    .flatMap((droppableContainer) => {
+      const rect = droppableRects.get(droppableContainer.id);
+      if (rect === undefined) {
+        return [];
+      }
+
+      // The distance is 0 while the pointer is inside the rectangle.
+      const value = Math.hypot(
+        Math.max(rect.left - x, 0, x - rect.right),
+        Math.max(rect.top - y, 0, y - rect.bottom),
+      );
+
+      return [{ id: droppableContainer.id, data: { droppableContainer, value } }];
+    })
+    .sort((first, second) => first.data.value - second.data.value);
+};
+
+/**
+ * Aims at the place in a list from top to bottom where the pointer is. The dragged item goes below
+ * each item whose middle is above the pointer. The items have different heights, such as a bot with
+ * open clones, so the nearest middle is often an item far from the pointer. Returns nothing when the
+ * place is after the last item of a list that the dragged item is not in.
+ */
+const placeInList: CollisionDetection = ({
+  active,
+  pointerCoordinates,
+  droppableContainers,
+  droppableRects,
+}) => {
+  if (pointerCoordinates === null) {
+    return [];
+  }
+
+  const items = droppableContainers
+    .flatMap((container) => {
+      const rect = droppableRects.get(container.id);
+
+      return rect === undefined ? [] : [{ id: container.id, rect }];
+    })
+    .sort((first, second) => first.rect.top - second.rect.top);
+  const itemsAbove = items.filter(
+    ({ id, rect }) => id !== active.id && rect.top + rect.height / 2 < pointerCoordinates.y,
+  );
+  const target = items[itemsAbove.length];
+
+  return target === undefined ? [] : [{ id: target.id }];
+};
 
 /** The header of a group starts its drag. */
 interface GroupHandle {
@@ -702,22 +770,30 @@ function useBotDrag(storeGroups: Groups) {
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
   );
 
-  /** Aims at the nearest row of the group under the pointer, so a bot can only land in that group. */
+  /** Aims inside the group under the pointer, or the nearest one, so a bot can only land in that group. */
   const collisionDetection: CollisionDetection = (args) => {
-    const zone = pointerWithin(args).find((collision) => String(collision.id).startsWith("group:"));
-    const group = zone === undefined ? undefined : groupOf(groups, zone.id);
-    const rows = args.droppableContainers.filter((container) =>
-      group === undefined
-        ? !String(container.id).startsWith("group:") && !isGroupSortId(container.id)
-        : groups[group]?.includes(container.id as BotId),
+    const zones = args.droppableContainers.filter((container) =>
+      String(container.id).startsWith("group:"),
     );
-
-    // An empty group takes the bot as its only row.
-    if (zone !== undefined && rows.length === 0) {
-      return [zone];
+    const zone = nearestToPointer({ ...args, droppableContainers: zones })[0];
+    if (zone === undefined) {
+      return [];
     }
 
-    return closestCenter({ ...args, droppableContainers: rows });
+    const group = groupOf(groups, zone.id);
+    const rows = args.droppableContainers.filter(
+      (container) => group !== undefined && groups[group]?.includes(container.id as BotId),
+    );
+
+    // The pinned bots are a grid, so the bot takes the place of the tile under the pointer.
+    if (group === PINNED && rows.length > 0) {
+      return nearestToPointer({ ...args, droppableContainers: rows });
+    }
+
+    const place = placeInList({ ...args, droppableContainers: rows });
+
+    // A bot from another group lands after the last row, or as the only row of an empty group.
+    return place.length > 0 ? place : [zone];
   };
 
   const onDragStart = ({ active }: DragStartEvent) => {
@@ -851,9 +927,9 @@ function useGroupDrag(storeOrder: ReadonlyArray<string>) {
 
   const order = override ?? storeOrder;
 
-  /** Aims at the nearest group, so a group never lands between the bots of another group. */
+  /** Aims at the groups only, so a group never lands between the bots of another group. */
   const collisionDetection: CollisionDetection = (args) =>
-    closestCenter({
+    placeInList({
       ...args,
       droppableContainers: args.droppableContainers.filter((container) =>
         isGroupSortId(container.id),
@@ -1149,7 +1225,7 @@ export function BotList() {
         <NewProjectDialog open={creating === "project"} onOpenChange={closeCreate} />
       </header>
 
-      <DndContext {...dragContext}>
+      <DndContext {...dragContext} measuring={MEASURING}>
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-3 px-3 pb-3">
             {/* The grid brings its own gap, so the list has no empty gap at the top while it is closed. */}
