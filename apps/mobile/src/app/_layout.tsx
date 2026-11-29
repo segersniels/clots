@@ -20,6 +20,11 @@ export default function RootLayout() {
   const background = useCssVariable("--background");
   const foreground = useCssVariable("--foreground");
   const border = useCssVariable("--border");
+  const popover = useCssVariable("--popover");
+
+  // The color is on the sheet and not on its content, so it reaches the edges and the corners of the sheet.
+  const sheet = { ...SHEET_OPTIONS, contentStyle: { backgroundColor: popover } };
+  const formSheet = { ...FORM_SHEET_OPTIONS, contentStyle: { backgroundColor: popover } };
 
   // The headers and the screens take the colors of the web client, not the gray of the platform.
   const theme = {
@@ -64,11 +69,11 @@ export default function RootLayout() {
             <Stack.Screen
               name="account"
               // The sheet is as high as its rows, and it takes a new height when the plan unfolds.
-              options={{ ...SHEET_OPTIONS, sheetAllowedDetents: "fitToContents" }}
+              options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
             />
-            <Stack.Screen name="bots/[botId]/details" options={SHEET_OPTIONS} />
-            <Stack.Screen name="bots/[botId]/skill" options={FORM_SHEET_OPTIONS} />
-            <Stack.Screen name="bots/[botId]/routine" options={FORM_SHEET_OPTIONS} />
+            <Stack.Screen name="bots/[botId]/details" options={sheet} />
+            <Stack.Screen name="bots/[botId]/skill" options={formSheet} />
+            <Stack.Screen name="bots/[botId]/routine" options={formSheet} />
           </Stack>
         </ThemeProvider>
       </KeyboardProvider>

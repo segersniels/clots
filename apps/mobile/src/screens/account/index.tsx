@@ -57,8 +57,11 @@ export function Account({ server: { origin, client } }: { server: Server }) {
     secondLine = "Connecting…";
   }
 
+  // The sheet of iOS adds the room for the home bar itself.
+  const paddingBottom = process.env.EXPO_OS === "ios" ? 12 : insets.bottom + 6;
+
   return (
-    <View className="bg-popover" style={{ paddingBottom: insets.bottom + 6 }}>
+    <View style={{ paddingBottom }}>
       <SheetRows>
         <View className="px-2.5 pt-1.5 pb-2">
           {account === undefined ? (

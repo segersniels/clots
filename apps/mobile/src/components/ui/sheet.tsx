@@ -10,12 +10,17 @@ import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { translucent } from "@/utils/translucent";
 
-/** The options of a route that opens as a sheet over the screen under it. A swipe down or a tap on the dimmed screen closes it. */
+/**
+ * The options of a route that opens as a sheet over the screen under it. A swipe down or a tap on
+ * the dimmed screen closes it. The layout gives the sheet its color, so the content of a sheet has
+ * no fill of its own. The sheet of iOS keeps its own corners, which follow the corners of the
+ * screen. The sheet of Android has square corners unless it gets a radius.
+ */
 export const SHEET_OPTIONS = {
   presentation: "formSheet",
   headerShown: false,
   sheetGrabberVisible: true,
-  sheetCornerRadius: 28,
+  ...(process.env.EXPO_OS === "ios" ? {} : { sheetCornerRadius: 28 }),
 } as const;
 
 /**
@@ -73,7 +78,7 @@ function Sheet({ form = false, children }: { form?: boolean; children: ReactNode
   const paddingTop = form && process.env.EXPO_OS !== "ios" ? insets.top : 0;
 
   return (
-    <View className="flex-1 bg-popover" style={{ paddingTop }}>
+    <View className="flex-1" style={{ paddingTop }}>
       {children}
     </View>
   );
