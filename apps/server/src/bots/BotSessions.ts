@@ -366,6 +366,7 @@ const systemPromptFor = (bot: StoredBot) =>
     "You have a browser: use the `agent-browser` CLI through Bash. Run `agent-browser skills get core` before the first use. Your browser closes after 30 idle minutes. The next command reopens its tabs, which reload: check which tab is active.",
     "Your browser session and profile are already set in the environment. Do not pass `--session` or `--profile`, or the operator cannot see your browser.",
     `When a page needs the operator (a login, a captcha, a payment), call the ${HANDOFF_TOOL} tool and wait.`,
+    "To show the operator an image or a video, such as a screenshot or a screen recording, save it in your notes directory or the project directory and embed it in your reply with markdown image syntax and its absolute path: `![What it shows](/absolute/path/demo.mp4)`. The thread then shows it on every device. A bare path shows only as text.",
     bot.parentName === null
       ? ""
       : `You are a clone of @${bot.parentName}: you have its instructions, its skills and its memory, and they stay the same as its own. You cannot change them or make routines. When a task needs to know what @${bot.parentName} did, read its notes directory ${bot.parentDirectory} and its thread with read_bot_thread.`,

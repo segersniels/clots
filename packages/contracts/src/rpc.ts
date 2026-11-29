@@ -28,6 +28,9 @@ export const RPC_PATH = "/rpc";
 /** The path prefix of an attachment's bytes: `/attachments/<botId>/<attachmentId>`. */
 export const ATTACHMENTS_PATH = "/attachments";
 
+/** The path of a file that a bot shows in its reply, such as a screenshot: `/files/<botId>?path=<absolute path>`. */
+export const BOT_FILES_PATH = "/files";
+
 /** The path prefix of a bot's browser stream WebSocket: `/browser/<botId>`. */
 export const BROWSER_STREAM_PATH = "/browser";
 

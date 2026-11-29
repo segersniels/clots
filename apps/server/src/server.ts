@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { AttachmentRouteLayer } from "./bots/AttachmentRoute.ts";
+import { BotFileRouteLayer } from "./bots/BotFileRoute.ts";
 import { BotRepository } from "./bots/BotRepository.ts";
 import { BotSessions } from "./bots/BotSessions.ts";
 import { ensureBrowser } from "./browser/BrowserEnvironment.ts";
@@ -67,7 +68,13 @@ export const ServerLayer = Layer.unwrap(
     yield* Effect.forkDetach(ensureBrowser);
 
     return HttpRouter.serve(
-      Layer.mergeAll(RpcLayer, BrowserProxyLayer, AttachmentRouteLayer, WebLayer),
+      Layer.mergeAll(
+        RpcLayer,
+        BrowserProxyLayer,
+        AttachmentRouteLayer,
+        BotFileRouteLayer,
+        WebLayer,
+      ),
       { disableLogger: true },
     ).pipe(
       Layer.provide(ServicesLayer),
