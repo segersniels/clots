@@ -1,20 +1,24 @@
 import { knownNames, unconfirmedMessages } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
+import { ArrowDown } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
-import { View } from "react-native";
+import { Pressable, View, type FlatList } from "react-native";
 import { KeyboardAvoidingView, KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, {
   ReduceMotion,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { TopFade } from "@/components/ui/scroll-fade";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -39,6 +43,9 @@ const DOCK_GAP = 8;
 
 /** The height of the fade above the dock, as in the web client. */
 const DOCK_FADE = 24;
+
+/** How far from the newest message the thread is before the button that goes back there shows. */
+const JUMP_DISTANCE = 240;
 
 const IOS = process.env.EXPO_OS === "ios";
 
@@ -86,13 +93,27 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const background = useCssVariable("--background");
+  const foreground = useCssVariable("--foreground");
   const awayFromNewest = useSharedValue(0);
+  const list = useAnimatedRef<FlatList<ThreadMessage>>();
+  const [farFromNewest, setFarFromNewest] = useState(false);
+  const farOnList = useSharedValue(false);
+  // With less motion, the button only fades.
+  const lessMotion = useReducedMotion();
+  const jumpRests = farFromNewest || lessMotion;
 
   // The list is inverted, so an offset above zero means that the newest message is out of its place.
   const followScroll = useAnimatedScrollHandler((event) => {
     const away = event.contentOffset.y > 1 ? 1 : 0;
     if (away !== awayFromNewest.get()) {
       awayFromNewest.set(away);
+    }
+
+    // The screen hears of the distance only when it crosses the limit, not on each frame.
+    const far = event.contentOffset.y > JUMP_DISTANCE;
+    if (far !== farOnList.get()) {
+      farOnList.set(far);
+      scheduleOnRN(setFarFromNewest, far);
     }
   });
 
@@ -153,6 +174,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         style={{ flex: 1 }}
       >
         <Animated.FlatList
+          ref={list}
           inverted
           onScroll={followScroll}
           scrollEventThrottle={16}
@@ -219,6 +241,30 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             {/* The picker of the message field takes the place of a card while it is open. */}
             {!pickerOpen && <CardSlot client={client} bot={bot} live={thread.live} />}
           </View>
+          {/* The way back to the newest message, as in the web client. It stands over a card, and the picker takes its place. */}
+          <Animated.View
+            pointerEvents={farFromNewest && !pickerOpen ? "box-none" : "none"}
+            className="absolute right-0 left-0 items-center"
+            style={{
+              bottom: dockHeight + cardRoom + DOCK_GAP,
+              opacity: farFromNewest && !pickerOpen ? 1 : 0,
+              transform: [{ translateY: jumpRests ? 0 : 8 }, { scale: jumpRests ? 1 : 0.95 }],
+              transitionProperty: ["opacity", "transform"],
+              transitionDuration: 200,
+              transitionTimingFunction: "ease-out",
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Scroll to end"
+              // The button is lower than a touch target, so the touch area reaches past it.
+              hitSlop={6}
+              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+              className="size-8 items-center justify-center rounded-full border border-border bg-background active:bg-muted"
+            >
+              <ArrowDown size={16} color={foreground} />
+            </Pressable>
+          </Animated.View>
           <Composer
             bot={bot}
             skills={skills}
