@@ -1,0 +1,80 @@
+{
+  "expo": {
+    "name": "Clots",
+    "slug": "clots",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "clots",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "foo.clots.mobile",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      }
+    },
+    "android": {
+      "package": "foo.clots.mobile"
+    },
+    "web": {
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-image",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Allo",
+                "path": "./assets/fonts/AlloVariable.ttf",
+                "fontDefinitions": [
+                  {
+                    "weight": 400,
+                    "axes": {
+                      "ROND": 100
+                    }
+                  },
+                  {
+                    "weight": 500,
+                    "axes": {
+                      "ROND": 100
+                    }
+                  },
+                  {
+                    "weight": 600,
+                    "axes": {
+                      "ROND": 100
+                    }
+                  },
+                  {
+                    "weight": 700,
+                    "axes": {
+                      "ROND": 100
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": ["./assets/fonts/AlloVariable.ttf"]
+          }
+        }
+      ],
+      "expo-video"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0219848f-132e-4880-8a77-a675d1558a67"
+      }
+    }
+  }
+}

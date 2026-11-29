@@ -1,0 +1,140 @@
+import type { ClotsClient } from "@clots/client-runtime";
+import type { BotSummary } from "@clots/contracts";
+import * as Haptics from "expo-haptics";
+import { cloneElement, type ReactElement } from "react";
+import type { ViewStyle } from "react-native";
+
+import { NativeMenu } from "@/components/ui/native-menu";
+import { useDeleteBot } from "@/hooks/use-delete-bot";
+import { useStore } from "@/hooks/use-store";
+import { server } from "@/utils/server";
+
+import { isSwipeActive } from "./swipe-row";
+
+/** The id of the "Personal" choice under "Move to". Personal bots have no project id. */
+const PERSONAL = "personal";
+
+/** Marks the ids of the "Move to" choices, so one handler serves every project. */
+const MOVE = "move:";
+
+/** Keeps the menu closed when the long press comes from a finger that swipes the row. */
+function LongPressGate({
+  onLongPress,
+  children,
+}: {
+  onLongPress?: () => void;
+  children: ReactElement<{ onLongPress?: () => void }>;
+}) {
+  return cloneElement(children, {
+    onLongPress: () => {
+      if (!isSwipeActive()) {
+        onLongPress?.();
+      }
+    },
+  });
+}
+
+type BotMenuProps = {
+  bot: BotSummary;
+  children: ReactElement<{ onLongPress?: () => void }>;
+  style?: ViewStyle;
+};
+
+/** Opens the actions of a bot from a long press on its row or tile, as the right click does in the web client. */
+export function BotMenu(props: BotMenuProps) {
+  const current = useStore(server);
+
+  // The list shows only with a server. The check keeps the menu free of a client that can be absent.
+  if (current === null) {
+    return props.children;
+  }
+
+  return <ServerBotMenu client={current.client} {...props} />;
+}
+
+function ServerBotMenu({ client, bot, children, style }: BotMenuProps & { client: ClotsClient }) {
+  const projects = useStore(client.projects);
+  const confirmDelete = useDeleteBot(client, bot);
+  const place = bot.projectId ?? PERSONAL;
+
+  const places = [
+    ...projects.map((project) => ({ id: project.id as string, title: project.name })),
+    { id: PERSONAL, title: "Personal" },
+  ];
+
+  const actions: Record<string, () => void> = {
+    unread: () => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void client.setBotUnread(bot.id, !bot.unread);
+    },
+    pin: () => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void client.setBotPinned(bot.id, !bot.pinned);
+    },
+    duplicate: () => void client.duplicateBot(bot.id),
+    delete: confirmDelete,
+  };
+
+  const press = (id: string) => {
+    if (id.startsWith(MOVE)) {
+      const target = id.slice(MOVE.length);
+      void client.setBotProject(bot.id, target === PERSONAL ? null : target);
+
+      return;
+    }
+
+    actions[id]?.();
+  };
+
+  return (
+    <NativeMenu
+      shouldOpenOnLongPress
+      style={style}
+      actions={[
+        {
+          id: "state",
+          title: "",
+          displayInline: true,
+          subactions: [
+            {
+              id: "unread",
+              title: bot.unread ? "Mark as read" : "Mark as unread",
+              image: bot.unread ? "bell" : "bell.badge",
+            },
+            {
+              id: "pin",
+              title: bot.pinned ? "Unpin" : "Pin",
+              image: bot.pinned ? "pin.slash" : "pin",
+            },
+            {
+              id: "move",
+              title: "Move to",
+              image: "folder",
+              attributes: { disabled: projects.length === 0 },
+              subactions: places.map(({ id, title }) => ({
+                id: `${MOVE}${id}`,
+                title,
+                state: id === place ? "on" : "off",
+              })),
+            },
+          ],
+        },
+        {
+          id: "copy",
+          title: "",
+          displayInline: true,
+          subactions: [{ id: "duplicate", title: "Duplicate", image: "person.badge.plus" }],
+        },
+        {
+          id: "delete",
+          title: "Delete",
+          image: "person.fill.xmark",
+          attributes: { destructive: true },
+        },
+      ]}
+      onPressAction={(event) => press(event.nativeEvent.event)}
+    >
+      <LongPressGate>{children}</LongPressGate>
+    </NativeMenu>
+  );
+}

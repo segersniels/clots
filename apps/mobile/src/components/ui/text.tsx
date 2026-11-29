@@ -1,0 +1,83 @@
+import type { ComponentRef, Ref } from "react";
+import {
+  Platform,
+  StyleSheet,
+  Text as ReactNativeText,
+  TextInput as ReactNativeTextInput,
+  type StyleProp,
+  type TextInputProps,
+  type TextProps,
+  type TextStyle,
+} from "react-native";
+
+/** The family name of the font of the app, as the app config and the font loader register it. */
+export const FONT_FAMILY = "Allo";
+
+/** The font of code. The web client uses the monospace font of the system too. */
+export const MONO_FAMILY = Platform.select({ ios: "Menlo", default: "monospace" });
+
+/** The weight of each Tailwind weight class that the app uses. */
+const CLASS_WEIGHTS: Record<string, number> = {
+  "font-normal": 400,
+  "font-medium": 500,
+  "font-semibold": 600,
+  "font-bold": 700,
+};
+
+/** The font size of each Tailwind size class that the app uses, at 16 for one rem. */
+const CLASS_SIZES: Record<string, number> = {
+  "text-xs": 12,
+  "text-sm": 14,
+  "text-base": 16,
+  "text-lg": 18,
+};
+
+/** Matches a size class with its own value, such as `text-[13px]`. */
+const SIZE_CLASS = /^text-\[([\d.]+)px\]$/;
+
+/** The font size of a React Native text that sets none. */
+const DEFAULT_SIZE = 14;
+
+/**
+ * Builds the font style of a text: Allo at full roundness and at the optical size of its font
+ * size, as the web client draws it. These axes have no style prop of their own, and a text that
+ * sets one axis of the font must set the weight axis too, or the weight falls back to regular.
+ */
+export function fontOf(weight = 400, size = DEFAULT_SIZE) {
+  // The optical size axis of Allo goes from 9 to 32.
+  const opticalSize = Math.min(Math.max(size, 9), 32);
+
+  return {
+    fontFamily: FONT_FAMILY,
+    fontVariationSettings: `'ROND' 100, 'wght' ${weight}, 'opsz' ${opticalSize}`,
+  };
+}
+
+/** Finds the weight and the font size that the classes or the style of a text ask for. */
+function fontOfText(className: string | undefined, style: StyleProp<TextStyle>) {
+  const { fontWeight, fontSize } = StyleSheet.flatten(style) ?? {};
+  const classNames = className?.split(/\s+/) ?? [];
+
+  const weightClass = classNames.findLast((name) => name in CLASS_WEIGHTS);
+  const classWeight = weightClass === undefined ? undefined : CLASS_WEIGHTS[weightClass];
+  const styleWeight = Number(fontWeight);
+
+  const sizeClass = classNames.findLast((name) => name in CLASS_SIZES || SIZE_CLASS.test(name));
+  const ownSize = sizeClass === undefined ? undefined : SIZE_CLASS.exec(sizeClass)?.[1];
+  const classSize = ownSize === undefined ? CLASS_SIZES[sizeClass ?? ""] : Number(ownSize);
+
+  return fontOf(Number.isNaN(styleWeight) ? classWeight : styleWeight, fontSize ?? classSize);
+}
+
+/** Shows text in the font of the app. Use it in place of the React Native text. */
+export function Text({ style, ...props }: TextProps) {
+  return <ReactNativeText {...props} style={[fontOfText(props.className, style), style]} />;
+}
+
+/** Takes text in the font of the app. Use it in place of the React Native text field. */
+export function TextInput({
+  style,
+  ...props
+}: TextInputProps & { ref?: Ref<ComponentRef<typeof ReactNativeTextInput>> }) {
+  return <ReactNativeTextInput {...props} style={[fontOfText(props.className, style), style]} />;
+}

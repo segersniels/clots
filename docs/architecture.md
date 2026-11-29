@@ -7,6 +7,7 @@ apps/
   server/      Bun + Effect + Claude Agent SDK + SQLite, and the clots CLI
   web/         React client (Vite, TanStack Router, Tailwind, shadcn)
   desktop/     Electron window around the web client, with its own setup page
+  mobile/      Expo app for iOS and Android, with its own React Native screens
   sidecar/     Go tsnet proxy
 packages/
   contracts/       Effect Schema types and the RPC group

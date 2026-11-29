@@ -1,0 +1,105 @@
+import { Stack, useRouter } from "expo-router";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+
+import { Character } from "@/components/character";
+import { Button } from "@/components/ui/button";
+import { useCssVariable } from "@/hooks/use-css-variable";
+import type { Server } from "@/utils/server";
+import { Text, TextInput } from "@/components/ui/text";
+
+/** Creates a project. The new project then shows in the bot list. */
+export function NewProject({ server: { client } }: { server: Server }) {
+  const router = useRouter();
+  const placeholder = useCssVariable("--muted-foreground");
+  const [name, setName] = useState("");
+  const [directory, setDirectory] = useState("");
+  const [directoryMissing, setDirectoryMissing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const disabled = creating || name.trim() === "";
+
+  const create = async () => {
+    if (disabled) {
+      return;
+    }
+
+    setCreating(true);
+    const projectDirectory = directory.trim() === "" ? null : directory.trim();
+
+    try {
+      await client.createProject(name.trim(), projectDirectory);
+      router.back();
+    } catch {
+      // The server rejects a directory that does not exist on the host.
+      setDirectoryMissing(true);
+    }
+
+    setCreating(false);
+  };
+
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      className="bg-background"
+      contentContainerClassName="px-4 pb-6"
+    >
+      <Stack.Screen options={{ title: "New project" }} />
+
+      {/* Three grey clots side by side: a group of bots, as a project is. */}
+      <View className="mt-5 mb-[22px] h-20 flex-row items-end justify-center gap-1">
+        <Character shape="drop" color="gray" size={36} />
+        <Character shape="tumble" color="gray" size={50} />
+        <Character shape="bean" color="gray" size={40} />
+      </View>
+
+      <TextInput
+        value={name}
+        onChangeText={setName}
+        onSubmitEditing={() => void create()}
+        placeholder="Name your project"
+        placeholderTextColor={placeholder}
+        accessibilityLabel="Name"
+        autoFocus
+        returnKeyType="done"
+        className="h-11 rounded-xl bg-muted text-center text-[15px] text-foreground"
+        // Android ignores the padding classes on a text field, so the padding is a style.
+        style={{ paddingHorizontal: 12 }}
+      />
+
+      <View className="mt-[22px] gap-[7px]">
+        <Text className="px-1 text-[13px] text-muted-foreground">Directory</Text>
+        <TextInput
+          value={directory}
+          onChangeText={(text) => {
+            setDirectory(text);
+            setDirectoryMissing(false);
+          }}
+          onSubmitEditing={() => void create()}
+          placeholder="~/code/my-project"
+          placeholderTextColor={placeholder}
+          accessibilityLabel="Directory"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          className="h-11 rounded-xl bg-muted font-mono text-[13.5px] text-foreground"
+          style={{ paddingHorizontal: 12 }}
+        />
+        <Text className="px-1 text-[12.5px] text-muted-foreground">
+          Optional. A folder on the server. The bots of this project work in it.
+        </Text>
+        {directoryMissing && (
+          <Text accessibilityRole="alert" className="px-1 text-[12.5px] text-destructive">
+            This directory does not exist on the server.
+          </Text>
+        )}
+      </View>
+
+      <View className="mt-[30px]">
+        <Button disabled={disabled} onPress={() => void create()}>
+          Create project
+        </Button>
+      </View>
+    </ScrollView>
+  );
+}

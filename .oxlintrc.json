@@ -32,6 +32,7 @@
       "files": [
         "apps/web/**",
         "apps/desktop/**",
+        "apps/mobile/**",
         "apps/website/**",
         "packages/character/**",
         "packages/client-runtime/**"

@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "nativewind/theme";
+
+/*
+ * The colors of the web client, from `apps/web/src/styles.css`. Keep both files the same, so the
+ * same class name gives the same color in both apps.
+ */
+:root {
+  --background: #fbfbfb;
+  --foreground: #111111;
+  --card: #fbfbfb;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #111111;
+  --primary-foreground: #fbfbfb;
+  --secondary: #ebebeb;
+  --secondary-foreground: #111111;
+  --muted: #ebebeb;
+  --muted-foreground: #7c7c80;
+  --accent: #ebebeb;
+  --accent-foreground: #111111;
+  --border: #e4e4e4;
+  --input: #dcdcdc;
+  --ring: #a3a3a8;
+  --radius: 0.625rem;
+  --destructive: #e7000b;
+  --sidebar: #f4f4f4;
+  --attention: #2f7cf6;
+  --skill: #7c3aed;
+  --draft: #c2410c;
+}
+
+/* The web client sets a `dark` class. A phone follows the color scheme of the system. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #111112;
+    --foreground: #f4f4f5;
+    --card: #111112;
+    --card-foreground: #f4f4f5;
+    --popover: #1c1c1e;
+    --popover-foreground: #f4f4f5;
+    --primary: #f4f4f5;
+    --primary-foreground: #111112;
+    --secondary: #262628;
+    --secondary-foreground: #f4f4f5;
+    --muted: #262628;
+    --muted-foreground: #8e8e94;
+    --accent: #262628;
+    --accent-foreground: #f4f4f5;
+    --border: #232325;
+    --input: #38383b;
+    --ring: #6b6b70;
+    --destructive: #ff6467;
+    --sidebar: #0f0f10;
+    --attention: #5b9bff;
+    --skill: #b69cff;
+    --draft: #fb923c;
+  }
+}
+
+@theme inline {
+  --color-destructive: var(--destructive);
+  --color-attention: var(--attention);
+  --color-sidebar: var(--sidebar);
+  --color-skill: var(--skill);
+  --color-draft: var(--draft);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
