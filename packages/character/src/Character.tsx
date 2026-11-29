@@ -1,13 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  CharacterMotion,
-  gooMatrix,
-  paddedLobes,
-  type CharacterMood,
-  type Gaze,
-  type MotionProps,
-} from "./CharacterMotion.ts";
+import { CharacterMotion, gooMatrix } from "./CharacterMotion.ts";
+import { paddedLobes, type CharacterMood, type Gaze, type MotionProps } from "./CharacterPose.ts";
 import { animate, wake } from "./frameLoop.ts";
 import {
   COLOR_HEX,

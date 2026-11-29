@@ -15,6 +15,53 @@ export interface Animated {
 /** How the window shows the characters. A hidden page counts as not focused, and nothing on it moves. */
 type WindowState = "focused" | "unfocused" | "hidden";
 
+/** Tells the loop what the platform knows: how the window shows the characters, and whether the operator wants less motion. */
+export interface CharacterWindow {
+  /** Reads how the window shows the characters now. */
+  state(): WindowState;
+  /** Calls back when the state can have changed. The returned function stops that. */
+  watch(onChange: () => void): () => void;
+  /** Checks whether the operator asked the system for less motion. */
+  prefersReducedMotion(): boolean;
+}
+
+let reducedMotionQuery: MediaQueryList | undefined;
+
+/** The window of a browser. A hidden page counts as hidden, and a visible window without focus as not focused. */
+const browserWindow: CharacterWindow = {
+  state() {
+    if (document.visibilityState !== "visible") {
+      return "hidden";
+    }
+
+    return document.hasFocus() ? "focused" : "unfocused";
+  },
+  watch(onChange) {
+    addEventListener("focus", onChange);
+    addEventListener("blur", onChange);
+    document.addEventListener("visibilitychange", onChange);
+
+    return () => {
+      removeEventListener("focus", onChange);
+      removeEventListener("blur", onChange);
+      document.removeEventListener("visibilitychange", onChange);
+    };
+  },
+  prefersReducedMotion() {
+    reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
+
+    return reducedMotionQuery.matches;
+  },
+};
+
+let host = browserWindow;
+let unwatch: (() => void) | undefined;
+
+/** Replaces the browser window with the window of another platform. Call it before the first character shows. */
+export function setCharacterWindow(window: CharacterWindow) {
+  host = window;
+}
+
 /**
  * The time between two frames, so moving characters draw at 30 fps at most. Each frame makes the
  * browser style, lay out and paint the page again, and a higher rate slows the other animations.
@@ -29,22 +76,10 @@ let frame = 0;
 let frameTimer: ReturnType<typeof setTimeout> | undefined;
 let lastDraw = -Infinity;
 let windowState: WindowState = "hidden";
-let reducedMotionQuery: MediaQueryList | undefined;
 
 /** Checks whether the operator asked the system for less motion. */
 export function prefersReducedMotion() {
-  reducedMotionQuery ??= matchMedia("(prefers-reduced-motion: reduce)");
-
-  return reducedMotionQuery.matches;
-}
-
-/** Reads how the window shows the characters now. */
-function readWindowState(): WindowState {
-  if (document.visibilityState !== "visible") {
-    return "hidden";
-  }
-
-  return document.hasFocus() ? "focused" : "unfocused";
+  return host.prefersReducedMotion();
 }
 
 /**
@@ -83,7 +118,7 @@ export function wake() {
 /** Pauses the idle breaths when the window loses focus, stops everything on a hidden page, and takes up the motion again on focus. */
 function followWindow() {
   const previous = windowState;
-  windowState = readWindowState();
+  windowState = host.state();
 
   if (windowState === previous) {
     return;
@@ -165,10 +200,8 @@ function tick(now: number) {
 export function animate(item: Animated) {
   // All characters share one loop and one set of window listeners, however many the page shows.
   if (animated.size === 0) {
-    addEventListener("focus", followWindow);
-    addEventListener("blur", followWindow);
-    document.addEventListener("visibilitychange", followWindow);
-    windowState = readWindowState();
+    unwatch = host.watch(followWindow);
+    windowState = host.state();
   }
 
   animated.add(item);
@@ -177,9 +210,7 @@ export function animate(item: Animated) {
   return () => {
     animated.delete(item);
     if (animated.size === 0) {
-      removeEventListener("focus", followWindow);
-      removeEventListener("blur", followWindow);
-      document.removeEventListener("visibilitychange", followWindow);
+      unwatch?.();
     }
   };
 }

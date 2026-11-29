@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./traits": "./src/traits.ts"
+    "./traits": "./src/traits.ts",
+    "./motion": "./src/motion.ts"
   },
   "scripts": {
     "lint": "oxlint . && bun fmt --check .",
