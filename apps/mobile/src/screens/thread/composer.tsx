@@ -1,16 +1,21 @@
-import type { BotSummary, Skill } from "@clots/contracts";
+import { MAX_UPLOAD_BYTES, type BotSummary, type Skill } from "@clots/contracts";
+import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
-import { ArrowUp } from "lucide-react-native";
+import * as ImagePicker from "expo-image-picker";
+import { ArrowUp, Plus } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 
 import { ReferencePicker } from "@/components/reference-picker";
+import { NativeMenu } from "@/components/ui/native-menu";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { translucent } from "@/utils/translucent";
-import { TextInput } from "@/components/ui/text";
+import { Text, TextInput } from "@/components/ui/text";
+
+import { DraftFiles, type DraftFile } from "./draft-files";
 
 /** The heights of the open field: three lines at least, and six lines before it scrolls. */
 const OPEN_FIELD = { minHeight: 60, maxHeight: 120 };
@@ -27,7 +32,7 @@ const HEIGHT_SPRING = LinearTransition.springify()
  */
 const BUTTON_INSET = 5;
 
-/** The room that the send button takes: after the closed field, and under the open one. */
+/** The room that a button takes: before and after the closed field, and under the open one. */
 const BUTTON_ROOM = 36;
 
 /** Styles a surface that floats over the thread: the message field, and what the bot asks above it. */
@@ -49,9 +54,10 @@ export function useDockStyle() {
 
 /**
  * The message field of a thread. Closed, it is one row that shows one line of the draft. With the
- * keyboard up, it opens into a taller field over a bar with its buttons. The send button sends the
- * text, or stops the bot while the bot works and the field is empty. A `/` or an `@` opens the
- * picker of skills or bots above it.
+ * keyboard up, it opens into a taller field over a bar with its buttons. The "+" button adds photos
+ * or files, which show above the field. The send button sends the text and the files, or stops the
+ * bot while the bot works and the draft is empty. A `/` or an `@` opens the picker of skills or bots
+ * above it.
  */
 export function Composer({
   bot,
@@ -68,10 +74,12 @@ export function Composer({
   working: boolean;
   /** Tells the thread that the picker shows or hides, because the picker takes the place of a card. */
   onPickerOpenChange: (open: boolean) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, files: ReadonlyArray<DraftFile>) => void;
   onStop: () => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [files, setFiles] = useState<ReadonlyArray<DraftFile>>([]);
+  const [tooLarge, setTooLarge] = useState(false);
   const [open, setOpen] = useState(false);
   const picker = useReferencePicker({
     skills,
@@ -89,8 +97,9 @@ export function Composer({
   const mutedForeground = useCssVariable("--muted-foreground");
   const primaryForeground = useCssVariable("--primary-foreground");
   const text = draft.trim();
-  const stops = working && text === "";
-  const empty = !stops && text === "";
+  const hasContent = text !== "" || files.length > 0;
+  const stops = working && !hasContent;
+  const empty = !stops && !hasContent;
 
   // The field opens and closes on the frame the keyboard starts to move, so both are one motion.
   useEffect(() => {
@@ -107,6 +116,48 @@ export function Composer({
     };
   }, []);
 
+  const addFiles = (added: ReadonlyArray<DraftFile>) => {
+    const accepted = added.filter((file) => file.size <= MAX_UPLOAD_BYTES);
+    setTooLarge(accepted.length < added.length);
+    setFiles((current) => [...current, ...accepted]);
+  };
+
+  const pickPhotos = async () => {
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      allowsMultipleSelection: true,
+    });
+
+    if (picked.canceled) {
+      return;
+    }
+
+    addFiles(
+      picked.assets.map((asset) => ({
+        uri: asset.uri,
+        name: asset.fileName ?? "Photo",
+        mediaType: asset.mimeType ?? "application/octet-stream",
+        size: asset.fileSize ?? 0,
+      })),
+    );
+  };
+
+  const pickFiles = async () => {
+    const picked = await DocumentPicker.getDocumentAsync({ multiple: true });
+    if (picked.canceled) {
+      return;
+    }
+
+    addFiles(
+      picked.assets.map((asset) => ({
+        uri: asset.uri,
+        name: asset.name,
+        mediaType: asset.mimeType ?? "application/octet-stream",
+        size: asset.size ?? 0,
+      })),
+    );
+  };
+
   const press = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -116,8 +167,10 @@ export function Composer({
       return;
     }
 
-    onSend(text);
+    onSend(text, files);
     setDraft("");
+    setFiles([]);
+    setTooLarge(false);
   };
 
   return (
@@ -126,6 +179,17 @@ export function Composer({
         <ReferencePicker picker={picker} />
       </View>
       <Animated.View layout={HEIGHT_SPRING} className={DOCK_SURFACE} style={dockStyle}>
+        {files.length > 0 && (
+          <DraftFiles
+            files={files}
+            onRemove={(removed) => setFiles(files.filter((file) => file !== removed))}
+          />
+        )}
+        {tooLarge && (
+          <Text className="px-3.5 pt-2 text-xs text-destructive">
+            A file is larger than 10 MB and was left out.
+          </Text>
+        )}
         {/* A press anywhere on the surface starts the message. */}
         <Pressable
           accessible={false}
@@ -138,7 +202,7 @@ export function Composer({
             value={draft}
             onChangeText={setDraft}
             {...picker.fieldProps}
-            placeholder={`Message ${bot.name}`}
+            placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
             placeholderTextColor={mutedForeground}
             multiline
             numberOfLines={open ? undefined : 1}
@@ -155,14 +219,35 @@ export function Composer({
                     marginBottom: BUTTON_ROOM,
                   }
                 : {
-                    paddingHorizontal: 10,
+                    paddingLeft: 4,
+                    paddingRight: 10,
                     paddingVertical: 6,
-                    marginLeft: BUTTON_INSET,
+                    marginLeft: BUTTON_ROOM,
                     marginRight: BUTTON_ROOM,
                     maxHeight: 32,
                   }
             }
           />
+          <View className="absolute size-7" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
+            <NativeMenu
+              actions={[
+                { id: "photos", title: "Photos", image: "photo" },
+                { id: "files", title: "Files", image: "doc" },
+              ]}
+              onPressAction={(event) =>
+                void (event.nativeEvent.event === "photos" ? pickPhotos() : pickFiles())
+              }
+            >
+              <View
+                accessibilityRole="button"
+                accessibilityLabel="Attach files"
+                hitSlop={8}
+                className="size-7 items-center justify-center rounded-full bg-muted"
+              >
+                <Plus size={18} color={mutedForeground} />
+              </View>
+            </NativeMenu>
+          </View>
           <View className="absolute size-7" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
             <Pressable
               accessibilityRole="button"

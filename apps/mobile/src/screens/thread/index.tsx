@@ -28,6 +28,7 @@ import { translucent } from "@/utils/translucent";
 
 import { CardSlot } from "./card-slot";
 import { Composer } from "./composer";
+import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
 import { ThreadItem } from "./thread-item";
 
@@ -152,12 +153,20 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     }
   }, [client, bot.id, unread]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, files: ReadonlyArray<DraftFile>) => {
     const message = { id: Crypto.randomUUID(), text, createdAt: Date.now() };
     setSent((current) => [...current, message]);
 
     try {
-      await client.sendMessage(bot.id, message.id, text);
+      // A file travels in the message as base64.
+      const uploads = await Promise.all(
+        files.map(async (file) => ({
+          name: file.name,
+          mediaType: file.mediaType,
+          data: await readAsBase64(file),
+        })),
+      );
+      await client.sendMessage(bot.id, message.id, text, uploads);
     } catch {
       // A failed send takes the message out of the thread again.
       setSent((current) => current.filter((other) => other.id !== message.id));
@@ -271,7 +280,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             bots={bots}
             onPickerOpenChange={setPickerOpen}
             working={thread.live.status === "working"}
-            onSend={(text) => void send(text)}
+            onSend={(text, files) => void send(text, files)}
             onStop={() => void client.interruptBot(bot.id)}
           />
         </View>

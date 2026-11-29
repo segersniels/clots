@@ -11,8 +11,10 @@ import {
   Bell,
   BellDot,
   ChevronRight,
+  FileText,
   FolderInput,
   FolderPlus,
+  Image,
   Pin,
   PinOff,
   UserRoundPlus,
@@ -39,6 +41,8 @@ const MENU_ICONS: Record<string, LucideIcon> = {
   "pin.slash": PinOff,
   folder: FolderInput,
   "person.fill.xmark": UserRoundX,
+  photo: Image,
+  doc: FileText,
 };
 
 const isInlineGroup = (action: MenuAction) =>
