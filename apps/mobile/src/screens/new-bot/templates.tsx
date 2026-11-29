@@ -5,6 +5,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { Character } from "@/components/character";
 import { Chevron } from "@/components/chevron";
 import { Markdown } from "@/components/markdown";
+import { BoxIcon } from "@/screens/bot-skills/box-icon";
 
 import type { BotTemplate } from "@clots/client-runtime";
 import { Text } from "@/components/ui/text";
@@ -56,6 +57,7 @@ function SkillRow({ skill }: { skill: BotSkill }) {
         onPress={() => setOpen(!open)}
         className="flex-row items-start gap-2.5 py-2.5 pr-3 pl-3.5"
       >
+        <BoxIcon size={16} />
         <View className="min-w-0 flex-1">
           <Text className="text-[13.5px] font-medium text-foreground">{skill.name}</Text>
           <Text className="text-[12.5px] text-muted-foreground">{skill.description}</Text>
@@ -63,7 +65,7 @@ function SkillRow({ skill }: { skill: BotSkill }) {
         <Chevron open={open} />
       </Pressable>
       {open && (
-        <View className="px-3.5 pb-3">
+        <View className="pr-3.5 pb-3 pl-10">
           <Markdown>{skill.body}</Markdown>
         </View>
       )}
