@@ -453,8 +453,13 @@ function OperatorMessage({
             align="end"
             variant={SENDER_LABELS[message.role] === undefined ? "default" : "outline"}
           >
-            {/* Streamdown colors links with the primary color, which is the color of this bubble. */}
-            <BubbleContent className={`${BUBBLE} [&_[data-streamdown=link]]:text-current`}>
+            {/**
+             * Streamdown colors links with the primary color, which is the color of this bubble. A code
+             * block keeps the page's text color, so it gets the page's background to stay readable.
+             */}
+            <BubbleContent
+              className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current`}
+            >
               <Markdown botId={message.botId} references={{ known, bots }}>
                 {message.text}
               </Markdown>
