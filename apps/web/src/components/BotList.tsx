@@ -517,13 +517,20 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
               <Link
                 to="/bots/$botId"
                 params={{ botId: bot.id }}
-                className={`${TILE} transition-colors duration-150 hover:bg-sidebar-accent`}
+                className={`${TILE} relative transition-colors duration-150 hover:bg-sidebar-accent`}
                 activeProps={{ className: "bg-sidebar-accent" }}
               />
             }
           >
             <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={36} />
             <span className="w-full truncate text-center text-xs">{bot.name}</span>
+            {/* The same dot as a row: the bot waits for the operator or has an unread reply. */}
+            <span
+              aria-hidden
+              className={`absolute top-2 right-2 size-2 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                needsOperator(bot) ? "scale-100 opacity-100" : "scale-50 opacity-0"
+              }`}
+            />
           </PreviewCard.Trigger>
           <PreviewCard.Portal>
             <PreviewCard.Positioner
