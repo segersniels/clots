@@ -1,5 +1,5 @@
 import { Character } from "@clots/character";
-import { unconfirmedMessages } from "@clots/client-runtime";
+import { formatAgo, formatClock, formatDuration, unconfirmedMessages } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
   BotId,
@@ -56,7 +56,6 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { client, useStore } from "../client.ts";
 import { releasePreview, sentMessages, type SentMessage } from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
-import { formatAgo, formatClock, formatDuration } from "../time.ts";
 import { Composer } from "./Composer.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";

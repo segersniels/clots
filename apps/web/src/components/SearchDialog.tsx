@@ -22,7 +22,7 @@ import { client, useStore } from "@/client.ts";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { setTheme } from "@/lib/color-scheme.ts";
-import { formatRecent } from "@/time.ts";
+import { formatRecent } from "@clots/client-runtime";
 
 /** The shortcuts use Command on a Mac and Control elsewhere. */
 const ON_MAC = navigator.userAgent.includes("Mac");

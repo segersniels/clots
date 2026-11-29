@@ -73,8 +73,6 @@ export const formatReset = (time: number, now = Date.now()) => {
   return `Resets ${day === "Today" || day === "Tomorrow" ? day.toLowerCase() : day} at ${clock.format(time)}`;
 };
 
-const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
-
 /** The units of `formatAgo`, from the largest, with their length in milliseconds. */
 const AGO_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
   ["year", 365 * DAY_MS],
@@ -92,6 +90,9 @@ export const formatAgo = (time: number, now = Date.now()) => {
   if (unit === undefined) {
     return "just now";
   }
+
+  // Hermes has no `Intl.RelativeTimeFormat`, so the formatter is made here and not when the module loads.
+  const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
   return ago.format(-Math.floor(elapsed / unit[1]), unit[0]);
 };

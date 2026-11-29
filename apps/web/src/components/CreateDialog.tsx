@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { TEMPLATES, type BotTemplate } from "../templates.ts";
+import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { ProjectSelect } from "./ProjectPicker.tsx";
 import { TemplateList, TemplatePage } from "./Templates.tsx";

@@ -45,7 +45,15 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import { knownNames, type KnownNames } from "../references.ts";
-import { formatClock, formatNextDay } from "../time.ts";
+import {
+  CUSTOM_SCHEDULE,
+  DEFAULT_SCHEDULE,
+  SCHEDULE_PRESETS,
+  isTooManyClones,
+  scheduleRule,
+  formatClock,
+  formatNextDay,
+} from "@clots/client-runtime";
 import { CHIP_PICKER_CLASSES, PANE_EMPTY, PANE_LABEL } from "./BotSettings.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { ComposerField } from "./ComposerField.tsx";
@@ -69,32 +77,11 @@ const ROW_SELECT_TRIGGER = cn(
   "min-w-0 flex-1 basis-0 justify-between *:data-[slot=select-value]:block",
 );
 
-const CUSTOM = "custom";
-
-/** The schedules that the form offers. `rule` is how often a preset runs, without its time, for the row. */
-const PRESETS = [
-  { label: "Every day, 9:00 AM", value: "0 9 * * *", rule: "every day" },
-  { label: "Weekdays, 9:00 AM", value: "0 9 * * 1-5", rule: "weekdays" },
-  { label: "Weekdays, 6:00 PM", value: "0 18 * * 1-5", rule: "weekdays" },
-  { label: "Every hour", value: "0 * * * *", rule: "every hour" },
-  { label: "Mondays, 9:00 AM", value: "0 9 * * 1", rule: "mondays" },
-];
-
-/** The schedule of a new routine. */
-const DEFAULT_PRESET = PRESETS[1]!.value;
-
 /** The labels of the select. The menu says "Custom…", because it opens a field, and the button says "Custom". */
-const OPTIONS = [...PRESETS, { label: "Custom", value: CUSTOM }];
-
-/** Checks whether the server refused a clone, because the bot has the most clones already. */
-const isTooManyClones = (error: unknown) =>
-  typeof error === "object" && error !== null && "_tag" in error && error._tag === "TooManyClones";
+const OPTIONS = [...SCHEDULE_PRESETS, { label: "Custom", value: CUSTOM_SCHEDULE }];
 
 /** How long a removed routine takes to close. It matches the Collapse transition. */
 const CLOSE_MS = 200;
-
-/** Describes how often a routine runs, such as "weekdays". A cron expression without a preset shows as it is. */
-const ruleOf = (cron: string) => PRESETS.find((preset) => preset.value === cron)?.rule ?? cron;
 
 /**
  * Adds a routine, or edits one with `schedule`. Its schedule is a preset or a custom cron
@@ -111,14 +98,14 @@ function RoutineForm({
 }) {
   const form = useRef<HTMLFormElement>(null);
   const cronField = useRef<HTMLInputElement>(null);
-  const isPreset = PRESETS.some((preset) => preset.value === schedule?.cron);
+  const isPreset = SCHEDULE_PRESETS.some((preset) => preset.value === schedule?.cron);
   const [prompt, setPrompt] = useState(schedule?.prompt ?? "");
   const [preset, setPreset] = useState(() => {
     if (schedule === undefined) {
-      return DEFAULT_PRESET;
+      return DEFAULT_SCHEDULE;
     }
 
-    return isPreset ? schedule.cron : CUSTOM;
+    return isPreset ? schedule.cron : CUSTOM_SCHEDULE;
   });
   const [customCron, setCustomCron] = useState(
     schedule !== undefined && !isPreset ? schedule.cron : "",
@@ -127,7 +114,7 @@ function RoutineForm({
   const [invalidCron, setInvalidCron] = useState(false);
   const [tooManyClones, setTooManyClones] = useState(false);
   const [saving, setSaving] = useState(false);
-  const cron = preset === CUSTOM ? customCron.trim() : preset;
+  const cron = preset === CUSTOM_SCHEDULE ? customCron.trim() : preset;
   // An edit that changes nothing would only restart the schedule, so Save waits for a change.
   const changed =
     schedule === undefined ||
@@ -176,7 +163,7 @@ function RoutineForm({
     setInvalidCron(false);
 
     // The field opens with the focus, so the operator can type the expression at once.
-    if (value === CUSTOM) {
+    if (value === CUSTOM_SCHEDULE) {
       requestAnimationFrame(() => cronField.current?.focus());
     }
   };
@@ -196,7 +183,7 @@ function RoutineForm({
         />
       </div>
 
-      <Collapse open={preset === CUSTOM}>
+      <Collapse open={preset === CUSTOM_SCHEDULE}>
         <Input
           ref={cronField}
           value={customCron}
@@ -230,7 +217,7 @@ function RoutineForm({
           </SelectTrigger>
           <SelectContent align="start">
             <SelectGroup>
-              {PRESETS.map((option) => (
+              {SCHEDULE_PRESETS.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
                   {option.label}
                 </SelectItem>
@@ -238,7 +225,7 @@ function RoutineForm({
             </SelectGroup>
             <SelectSeparator />
             <SelectGroup>
-              <SelectItem value={CUSTOM}>Custom…</SelectItem>
+              <SelectItem value={CUSTOM_SCHEDULE}>Custom…</SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
@@ -312,7 +299,7 @@ function RoutineRow({
   });
 
   // The next run comes first, so the narrow pane cuts off the rule and not the next run.
-  const rule = ruleOf(schedule.cron);
+  const rule = scheduleRule(schedule.cron);
   const when = schedule.paused
     ? `Paused · ${rule.charAt(0).toUpperCase()}${rule.slice(1)}`
     : `${formatNextDay(schedule.nextRunAt)}, ${formatClock(schedule.nextRunAt)} · ${rule}`;

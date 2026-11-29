@@ -1,5 +1,17 @@
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { Character } from "@clots/character";
+import {
+  botRows,
+  formatRecent,
+  groupBots,
+  groupOrder,
+  moodOf,
+  needsOperator,
+  PERSONAL,
+  PINNED,
+  type BotGroups as Groups,
+  type BotRow as Row,
+} from "@clots/client-runtime";
 import type { BotId, BotSummary, Project } from "@clots/contracts";
 import {
   closestCenter,
@@ -47,7 +59,6 @@ import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 import { client, useStore } from "../client.ts";
 import { hasContent, useDraft, type Draft } from "../drafts.ts";
 import { forgetDeletedThreads } from "../thread-cache.ts";
-import { formatRecent } from "../time.ts";
 import { BotMenu } from "./BotMenu.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { NewBotDialog, NewProjectDialog, NoBots } from "./CreateDialog.tsx";
@@ -77,12 +88,6 @@ const WIDE_WINDOW = "(min-width: 48rem)";
 /** Keeps the bot rows apart from each other and from the heading above them. */
 const BOT_ROWS = "flex flex-col gap-1 pt-1";
 
-/** The group of the bots without a project. The other groups use their project id. */
-const PERSONAL = "personal";
-
-/** The grid of pinned bots above the groups. A pinned bot keeps its project, but shows only here. */
-const PINNED = "pinned";
-
 /** A pinned bot's square. The dragged copy takes the same layout over the grid. */
 const TILE = "flex aspect-square flex-col items-center justify-center gap-1 rounded-xl px-1";
 
@@ -97,15 +102,6 @@ const ROW_CHARACTER = { x: 10, y: 8 };
 
 /** The height of a tile's content: the character, a 4 px gap and the 16 px name line. */
 const TILE_CONTENT_HEIGHT = 56;
-
-/** The ids of the top-level bot rows of each group, in the order that the sidebar shows them. */
-type Groups = Readonly<Record<string, ReadonlyArray<BotId>>>;
-
-/** A top-level row of a group: a bot and the clones that it orchestrates. */
-interface Row {
-  readonly bot: BotSummary;
-  readonly clones: ReadonlyArray<BotSummary>;
-}
 
 /** Slides the rows out of the way of a dragged bot, and the dragged copy into its place on the drop. */
 const SLIDE = { duration: 250, easing: "cubic-bezier(0.23, 1, 0.32, 1)" };
@@ -256,12 +252,6 @@ function DraftGlance({ onGlance }: { onGlance: (glancing: boolean) => void }) {
 
   return null;
 }
-
-/** Checks whether a bot needs the operator, because it waits for an answer or has an unread reply. */
-const needsOperator = (bot: BotSummary) => bot.status === "waiting" || bot.unread;
-
-/** Shows the mood of a bot's character: an idle bot with an unread reply calls the operator, as a bot that waits does. */
-const moodOf = (bot: BotSummary) => (bot.status === "idle" && bot.unread ? "waiting" : bot.status);
 
 function BotRow({ bot }: { bot: BotSummary }) {
   const [entersLate] = useState(listHasShown);
@@ -1059,28 +1049,13 @@ export function BotList() {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const wide = useMediaQuery(WIDE_WINDOW);
   const botsById = new Map(bots.map((bot) => [bot.id, bot]));
-  const groupOfBot = (bot: BotSummary) => (bot.pinned ? PINNED : (bot.projectId ?? PERSONAL));
   const botIds = bots.map((bot) => bot.id).join();
-
-  /** Checks whether a bot shows under its orchestrator, which is the case when both are in the same group. */
-  const isGroupedClone = (bot: BotSummary) => {
-    const orchestrator = bot.clonedFrom === null ? undefined : botsById.get(bot.clonedFrom);
-
-    return orchestrator !== undefined && groupOfBot(orchestrator) === groupOfBot(bot);
-  };
-
-  const storeGroups: Groups = Object.fromEntries(
-    [...projects.map((project) => project.id), PERSONAL, PINNED].map((group) => [
-      group,
-      bots.filter((bot) => groupOfBot(bot) === group && !isGroupedClone(bot)).map((bot) => bot.id),
-    ]),
-  );
+  const storeGroups = groupBots(bots, projects);
   const drag = useBotDrag(storeGroups);
   const draggedBot = drag.draggedBotId === undefined ? undefined : botsById.get(drag.draggedBotId);
   const [dragShapeOfBot, setDragShapeOfBot] = useState<DragShape | null>(null);
 
-  const storeOrder = projects.map((project) => project.id);
-  storeOrder.splice(personalIndex, 0, PERSONAL);
+  const storeOrder = groupOrder(projects, personalIndex);
   const groupDrag = useGroupDrag(storeOrder);
   const projectsById = new Map(projects.map((project) => [project.id, project]));
 
@@ -1116,20 +1091,7 @@ export function BotList() {
   };
 
   /** Lists the rows of a group in the order that the store or the running drag gives. */
-  const rowsOf = (group: string): ReadonlyArray<Row> =>
-    (drag.groups[group] ?? []).flatMap((botId) => {
-      const bot = botsById.get(botId);
-      if (bot === undefined) {
-        return [];
-      }
-
-      return [
-        {
-          bot,
-          clones: bots.filter((clone) => clone.clonedFrom === botId && isGroupedClone(clone)),
-        },
-      ];
-    });
+  const rowsOf = (group: string) => botRows(bots, drag.groups[group] ?? []);
 
   const personal = rowsOf(PERSONAL);
   const pinned = rowsOf(PINNED).map((row) => row.bot);

@@ -17,7 +17,7 @@ import { client } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
-import { formatReset } from "@/time.ts";
+import { formatReset } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
 import { PreferencesDialog } from "./Preferences.tsx";
 

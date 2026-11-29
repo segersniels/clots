@@ -17,7 +17,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { formatAgo } from "../time.ts";
+import { formatAgo } from "@clots/client-runtime";
 
 /** Tells the operator what a copied login can do to the other bot. */
 export const LOGIN_RISK = "Both bots then share one session. Some sites sign one of them out.";

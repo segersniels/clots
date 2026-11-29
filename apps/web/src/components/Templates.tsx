@@ -6,7 +6,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
-import type { BotTemplate } from "../templates.ts";
+import type { BotTemplate } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
 import { ROW } from "./SearchDialog.tsx";
 
