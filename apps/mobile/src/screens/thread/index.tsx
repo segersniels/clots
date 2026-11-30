@@ -181,8 +181,11 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     <View className="flex-1 bg-background">
       <KeyboardAvoidingView
         behavior="padding"
-        // On iOS the screen starts under the header, so the header takes no room from it.
-        keyboardVerticalOffset={IOS ? 0 : headerHeight}
+        /**
+         * On iOS the screen starts under the header, so the header takes no room from it. The dock
+         * hides its safe area room behind an open keyboard, so the list gives that room back too.
+         */
+        keyboardVerticalOffset={(IOS ? 0 : headerHeight) - insets.bottom}
         // The class name layer does not reach this component, so its size is a style.
         style={{ flex: 1 }}
       >
