@@ -1,7 +1,6 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { useState } from "react";
-import type { TextInputProps } from "react-native";
 
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { useStore } from "@/hooks/use-store";
@@ -34,12 +33,12 @@ export function useBotInstructions(client: ClotsClient, bot: BotSummary) {
     }
   }
 
-  const fieldProps: TextInputProps = {
+  const fieldProps = {
     ...picker.fieldProps,
     value: instructions,
     onChangeText: setInstructions,
-    onBlur: (event) => {
-      picker.fieldProps.onBlur?.(event);
+    onBlur: () => {
+      picker.fieldProps.onBlur();
 
       if (instructions.trim() !== bot.instructions) {
         void client.updateBot(bot.id, { instructions: instructions.trim() });

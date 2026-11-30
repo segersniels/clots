@@ -1,7 +1,7 @@
 import type { BotSummary } from "@clots/contracts";
 
 import { PICKER_ROOM, ReferencePickerDock } from "@/components/reference-picker";
-import { Sheet, SheetBody, SheetField, SheetTextArea } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetField, SheetReferenceArea } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { BotSkills } from "@/screens/bot-skills";
@@ -36,7 +36,7 @@ export function BotDetails({ server, bot }: { server: Server; bot: BotSummary })
 
         {!isClone && (
           <SheetField label="Instructions">
-            <SheetTextArea
+            <SheetReferenceArea
               {...instructions.fieldProps}
               accessibilityLabel="Instructions"
               placeholder="What this bot does and how it behaves"

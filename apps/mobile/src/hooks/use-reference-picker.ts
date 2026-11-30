@@ -1,9 +1,13 @@
-import { findReferenceQuery, matchItems, type ReferenceKind } from "@clots/client-runtime";
+import {
+  findReferenceQuery,
+  knownNames,
+  matchItems,
+  type KnownNames,
+  type ReferenceKind,
+} from "@clots/client-runtime";
 import type { BotId, BotSummary, Skill } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
-import type { TextInputProps } from "react-native";
-
 /** The most items that the picker lists at once. The operator narrows the list by typing. */
 const MAX_LISTED_ITEMS = 50;
 
@@ -14,17 +18,31 @@ export interface PickerItem {
   readonly bot?: BotSummary;
 }
 
-/** What the picker shows, and what the text field needs so the picker can follow the caret. */
+/** The caret or the selected part of a text. */
+export interface TextSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** What the reference field needs so the picker can follow the caret, and so it can draw the chips. */
+export interface ReferenceFieldProps {
+  readonly selection: TextSelection | undefined;
+  readonly onSelectionChange: (selection: TextSelection) => void;
+  readonly onFocus: () => void;
+  readonly onBlur: () => void;
+  /** The skills and the bots that the text can name. */
+  readonly known: KnownNames;
+  readonly bots: ReadonlyArray<BotSummary>;
+}
+
+/** What the picker shows, and what the reference field needs. */
 export interface ReferencePickerState {
   readonly open: boolean;
   readonly kind: ReferenceKind;
   readonly items: ReadonlyArray<PickerItem>;
   readonly emptyText: string;
   readonly pick: (item: PickerItem) => void;
-  readonly fieldProps: Pick<
-    TextInputProps,
-    "selection" | "onSelectionChange" | "onFocus" | "onBlur"
-  >;
+  readonly fieldProps: ReferenceFieldProps;
 }
 
 /**
@@ -97,14 +115,18 @@ export function useReferencePicker({
       // The field puts the caret after the reference once, and then the operator moves it again.
       selection:
         caretAfterPick === undefined ? undefined : { start: caretAfterPick, end: caretAfterPick },
-      onSelectionChange: (event) => {
-        const { start, end } = event.nativeEvent.selection;
+      onSelectionChange: ({ start, end }) => {
         setCaret(end);
 
         if (start === caretAfterPick) {
           setCaretAfterPick(undefined);
         }
       },
+      known: knownNames(
+        (skills ?? []).map((skill) => skill.name),
+        bots.map((bot) => bot.name),
+      ),
+      bots,
     },
   };
 }

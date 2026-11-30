@@ -1,7 +1,7 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { usePreventRemove, useNavigation } from "expo-router";
 import { Box, Plus, type LucideIcon } from "lucide-react-native";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ActionSheetIOS,
   Alert,
@@ -15,6 +15,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassSurface } from "@/components/ui/glass-surface";
+import { ReferenceField, type ReferenceFieldHandle } from "@/components/ui/reference-field";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useReduceTransparency } from "@/hooks/use-reduce-transparency";
@@ -347,6 +348,9 @@ function SheetInput({
   );
 }
 
+/** The line height and the vertical padding of the text field of more lines, which its chip version shares. */
+const REFERENCE_AREA = { lineHeight: 22, paddingVertical: 12 };
+
 /**
  * A text field of more lines. It grows with its text, and the sheet scrolls. With `maxHeight`, it
  * stops there and scrolls its own text.
@@ -381,6 +385,45 @@ function SheetTextArea({
         mono && { fontFamily: MONO_FAMILY, fontVariationSettings: undefined },
       ]}
     />
+  );
+}
+
+/**
+ * A text field of more lines that draws the skills and the bots in its text as chips. It grows
+ * and scrolls as the plain text field of more lines does.
+ */
+function SheetReferenceArea({
+  minHeight = REFERENCE_AREA.lineHeight,
+  maxHeight,
+  ...props
+}: Omit<ComponentProps<typeof ReferenceField>, "ref" | "fontSize" | "lineHeight" | "minHeight"> & {
+  minHeight?: number;
+}) {
+  const muted = useCssVariable("--muted");
+  const field = useRef<ReferenceFieldHandle>(null);
+  const padding = 2 * REFERENCE_AREA.paddingVertical;
+
+  return (
+    // A press on the padding starts the text too.
+    <Pressable
+      accessible={false}
+      onPress={() => field.current?.focus()}
+      className="rounded-xl"
+      style={{
+        backgroundColor: translucent(muted, 0.6),
+        paddingHorizontal: 14,
+        paddingVertical: REFERENCE_AREA.paddingVertical,
+      }}
+    >
+      <ReferenceField
+        ref={field}
+        {...props}
+        fontSize={15}
+        lineHeight={REFERENCE_AREA.lineHeight}
+        minHeight={Math.max(minHeight - padding, REFERENCE_AREA.lineHeight)}
+        {...(maxHeight !== undefined && { maxHeight: maxHeight - padding })}
+      />
+    </Pressable>
   );
 }
 
@@ -482,6 +525,7 @@ export {
   SheetHeader,
   SheetInput,
   SheetNotice,
+  SheetReferenceArea,
   SheetRow,
   SheetRowLabel,
   SheetRowValue,

@@ -26,7 +26,7 @@ import {
   SheetField,
   SheetHeader,
   SheetInput,
-  SheetTextArea,
+  SheetReferenceArea,
   SheetTitle,
   useDiscardGuard,
 } from "@/components/ui/sheet";
@@ -160,7 +160,7 @@ export function RoutineForm({
       </SheetHeader>
       <SheetBody>
         <SheetField label="Prompt">
-          <SheetTextArea
+          <SheetReferenceArea
             accessibilityLabel="Routine prompt"
             value={prompt}
             onChangeText={setPrompt}

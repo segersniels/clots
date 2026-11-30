@@ -2,9 +2,8 @@ import { MAX_UPLOAD_BYTES, type BotSummary, type Skill } from "@clots/contracts"
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import { TextInputWrapper } from "expo-paste-input";
 import { ArrowUp, Plus } from "lucide-react-native";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -15,9 +14,13 @@ import { useCssVariable } from "@/hooks/use-css-variable";
 import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { drafts, saveDraft } from "@/utils/drafts";
-import { Text, TextInput } from "@/components/ui/text";
+import { ReferenceField, type ReferenceFieldHandle } from "@/components/ui/reference-field";
+import { Text } from "@/components/ui/text";
 
 import { DraftFiles, type DraftFile } from "./draft-files";
+
+/** The height of a line of the message. */
+const LINE_HEIGHT = 20;
 
 /** The heights of the open field: three lines at least, and six lines before it scrolls. */
 const OPEN_FIELD = { minHeight: 60, maxHeight: 120 };
@@ -93,7 +96,7 @@ export function Composer({
 
   useEffect(() => onPickerOpenChange(pickerOpen), [onPickerOpenChange, pickerOpen]);
   const dockStyle = useDockStyle();
-  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const field = useRef<ReferenceFieldHandle>(null);
   const mutedForeground = useCssVariable("--muted-foreground");
   const primaryForeground = useCssVariable("--primary-foreground");
   const text = draft.trim();
@@ -219,54 +222,40 @@ export function Composer({
           className="min-h-11 justify-center"
         >
           {/* The field keeps its place in the tree in both states, so it keeps the focus and the draft. */}
-          {/* The text field of React Native takes only text, so the wrapper is what offers Paste for an image. */}
-          <TextInputWrapper
-            onPaste={(pasted) => {
-              if (pasted.type === "images") {
-                void pasteImages(pasted.uris);
-              }
-            }}
+          <View
+            style={
+              open
+                ? {
+                    paddingHorizontal: 14,
+                    paddingTop: 12,
+                    paddingBottom: 4,
+                    marginBottom: BUTTON_ROOM,
+                  }
+                : { paddingLeft: 4, paddingRight: 10, marginHorizontal: BUTTON_ROOM }
+            }
           >
-            <TextInput
+            <ReferenceField
               ref={field}
               value={draft}
               onChangeText={(text) => keepDraft(text, files)}
               {...picker.fieldProps}
-              onFocus={(event) => {
-                picker.fieldProps.onFocus?.(event);
+              onFocus={() => {
+                picker.fieldProps.onFocus();
                 setFocused(true);
               }}
-              onBlur={(event) => {
-                picker.fieldProps.onBlur?.(event);
+              onBlur={() => {
+                picker.fieldProps.onBlur();
                 setFocused(false);
               }}
+              onPasteImages={(uris) => void pasteImages(uris)}
               placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
-              placeholderTextColor={mutedForeground}
-              multiline
-              numberOfLines={open ? undefined : 1}
-              textAlignVertical={open ? "top" : "center"}
-              className="text-[15px] leading-5 text-foreground"
-              // Android ignores the padding classes on a text field, so the padding is a style.
-              style={
-                open
-                  ? {
-                      ...OPEN_FIELD,
-                      paddingHorizontal: 14,
-                      paddingTop: 12,
-                      paddingBottom: 4,
-                      marginBottom: BUTTON_ROOM,
-                    }
-                  : {
-                      paddingLeft: 4,
-                      paddingRight: 10,
-                      paddingVertical: 6,
-                      marginLeft: BUTTON_ROOM,
-                      marginRight: BUTTON_ROOM,
-                      maxHeight: 32,
-                    }
-              }
+              fontSize={15}
+              lineHeight={LINE_HEIGHT}
+              minHeight={open ? OPEN_FIELD.minHeight : LINE_HEIGHT}
+              maxHeight={open ? OPEN_FIELD.maxHeight : LINE_HEIGHT}
+              singleLine={!open}
             />
-          </TextInputWrapper>
+          </View>
           <View className="absolute size-8" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
             <NativeMenu
               actions={[
