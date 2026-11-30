@@ -2,6 +2,7 @@ import { MAX_UPLOAD_BYTES, type BotSummary, type Skill } from "@clots/contracts"
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import { TextInputWrapper } from "expo-paste-input";
 import { ArrowUp, Plus } from "lucide-react-native";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, View } from "react-native";
@@ -157,6 +158,24 @@ export function Composer({
     );
   };
 
+  const pasteImages = async (uris: ReadonlyArray<string>) => {
+    const pasted = await Promise.all(
+      uris.map(async (uri) => {
+        const response = await fetch(uri);
+        const image = await response.blob();
+
+        return {
+          uri,
+          name: uri.slice(uri.lastIndexOf("/") + 1),
+          mediaType: image.type || "image/png",
+          size: image.size,
+        };
+      }),
+    );
+
+    addFiles(pasted);
+  };
+
   const press = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -200,45 +219,54 @@ export function Composer({
           className="min-h-11 justify-center"
         >
           {/* The field keeps its place in the tree in both states, so it keeps the focus and the draft. */}
-          <TextInput
-            ref={field}
-            value={draft}
-            onChangeText={(text) => keepDraft(text, files)}
-            {...picker.fieldProps}
-            onFocus={(event) => {
-              picker.fieldProps.onFocus?.(event);
-              setFocused(true);
+          {/* The text field of React Native takes only text, so the wrapper is what offers Paste for an image. */}
+          <TextInputWrapper
+            onPaste={(pasted) => {
+              if (pasted.type === "images") {
+                void pasteImages(pasted.uris);
+              }
             }}
-            onBlur={(event) => {
-              picker.fieldProps.onBlur?.(event);
-              setFocused(false);
-            }}
-            placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
-            placeholderTextColor={mutedForeground}
-            multiline
-            numberOfLines={open ? undefined : 1}
-            textAlignVertical={open ? "top" : "center"}
-            className="text-[15px] leading-5 text-foreground"
-            // Android ignores the padding classes on a text field, so the padding is a style.
-            style={
-              open
-                ? {
-                    ...OPEN_FIELD,
-                    paddingHorizontal: 14,
-                    paddingTop: 12,
-                    paddingBottom: 4,
-                    marginBottom: BUTTON_ROOM,
-                  }
-                : {
-                    paddingLeft: 4,
-                    paddingRight: 10,
-                    paddingVertical: 6,
-                    marginLeft: BUTTON_ROOM,
-                    marginRight: BUTTON_ROOM,
-                    maxHeight: 32,
-                  }
-            }
-          />
+          >
+            <TextInput
+              ref={field}
+              value={draft}
+              onChangeText={(text) => keepDraft(text, files)}
+              {...picker.fieldProps}
+              onFocus={(event) => {
+                picker.fieldProps.onFocus?.(event);
+                setFocused(true);
+              }}
+              onBlur={(event) => {
+                picker.fieldProps.onBlur?.(event);
+                setFocused(false);
+              }}
+              placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
+              placeholderTextColor={mutedForeground}
+              multiline
+              numberOfLines={open ? undefined : 1}
+              textAlignVertical={open ? "top" : "center"}
+              className="text-[15px] leading-5 text-foreground"
+              // Android ignores the padding classes on a text field, so the padding is a style.
+              style={
+                open
+                  ? {
+                      ...OPEN_FIELD,
+                      paddingHorizontal: 14,
+                      paddingTop: 12,
+                      paddingBottom: 4,
+                      marginBottom: BUTTON_ROOM,
+                    }
+                  : {
+                      paddingLeft: 4,
+                      paddingRight: 10,
+                      paddingVertical: 6,
+                      marginLeft: BUTTON_ROOM,
+                      marginRight: BUTTON_ROOM,
+                      maxHeight: 32,
+                    }
+              }
+            />
+          </TextInputWrapper>
           <View className="absolute size-8" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
             <NativeMenu
               actions={[
