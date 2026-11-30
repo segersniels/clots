@@ -73,10 +73,13 @@ export function ReferencePicker({ picker }: { picker: ReferencePickerState }) {
             ) : (
               <Character shape={item.bot.shape} color={item.bot.color} mood="idle" size={18} />
             )}
-            <Text className="text-[15px] font-medium text-foreground">{item.name}</Text>
-            <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
-              {item.description}
-            </Text>
+            {/* The name and the description have two sizes. They stand on one baseline. */}
+            <View className="shrink flex-row items-baseline gap-2">
+              <Text className="text-[15px] font-medium text-foreground">{item.name}</Text>
+              <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
+                {item.description}
+              </Text>
+            </View>
           </Pressable>
         ))}
       </ScrollView>
