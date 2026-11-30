@@ -39,9 +39,10 @@ const SIZE_CLASS = /^text-\[([\d.]+)px\]$/;
 const DEFAULT_SIZE = 14;
 
 /**
- * Builds the font style of a text: Allo at full roundness and at the optical size of its font
- * size, as the web client draws it. These axes have no style prop of their own, and a text that
- * sets one axis of the font must set the weight axis too, or the weight falls back to regular.
+ * Builds the font style of a text: Allo at the optical size of its font size, as the web client
+ * draws it. The font file has the full roundness of the web client built in. The optical size has
+ * no style prop of its own, and a text that sets one axis of the font must set the weight axis
+ * too, or the weight falls back to regular.
  */
 export function fontOf(weight = 400, size = DEFAULT_SIZE) {
   // The optical size axis of Allo goes from 9 to 32.
@@ -49,7 +50,7 @@ export function fontOf(weight = 400, size = DEFAULT_SIZE) {
 
   return {
     fontFamily: FONT_FAMILY,
-    fontVariationSettings: `'ROND' 100, 'wght' ${weight}, 'opsz' ${opticalSize}`,
+    fontVariationSettings: `'wght' ${weight}, 'opsz' ${opticalSize}`,
   };
 }
 

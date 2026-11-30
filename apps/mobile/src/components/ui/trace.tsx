@@ -86,11 +86,8 @@ function ShimmerTitle({ children }: { children: string }) {
         color: Skia.Color(mutedForeground),
         fontFamilies: [FONT_FAMILY],
         fontSize: 14,
-        // Full roundness and the optical size of the font size, as every text of the app has them.
-        fontVariations: [
-          { axis: "ROND", value: 100 },
-          { axis: "opsz", value: 14 },
-        ],
+        // The optical size of the font size, as every text of the app has it.
+        fontVariations: [{ axis: "opsz", value: 14 }],
       })
       .addText(children)
       .build();

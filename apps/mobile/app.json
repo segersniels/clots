@@ -40,28 +40,16 @@
                 "path": "./assets/fonts/AlloVariable.ttf",
                 "fontDefinitions": [
                   {
-                    "weight": 400,
-                    "axes": {
-                      "ROND": 100
-                    }
+                    "weight": 400
                   },
                   {
-                    "weight": 500,
-                    "axes": {
-                      "ROND": 100
-                    }
+                    "weight": 500
                   },
                   {
-                    "weight": 600,
-                    "axes": {
-                      "ROND": 100
-                    }
+                    "weight": 600
                   },
                   {
-                    "weight": 700,
-                    "axes": {
-                      "ROND": 100
-                    }
+                    "weight": 700
                   }
                 ]
               }
