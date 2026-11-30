@@ -1,0 +1,64 @@
+# Clots
+
+> Clots is Grok Bot for Claude Code: an open-source app that runs always-on Claude bots on your own machine, with your Claude subscription. Each bot has its own instructions, memory, browser and routines, and keeps working while you are away.
+
+Clots is an independent project by Niels Segers, at https://www.clots.app and https://github.com/segersniels/clots. It is free under the MIT license. It has no hosted service and no accounts.
+
+### What a bot is
+
+- Each bot is a Claude Code session, run through the Claude Agent SDK. It has one ongoing thread, and Clots resumes the same session after a restart.
+- A bot gets your Claude Code skills, plugins, MCP servers, claude.ai connectors and permission rules.
+- Each bot has a name, instructions, a model (Haiku, Sonnet, Opus or Fable), its own memory and its own skills. You and the bot can both edit its skills.
+- Each bot has its own browser profile with its own logins. You can watch its screen live and take over for a login, a captcha or a payment.
+- Routines send a prompt to a bot on a schedule, such as a morning briefing every day at 9:00. A routine runs in the conversation or in a clone.
+- Bots run in the auto permission mode of Claude Code. When its classifier cannot decide on a tool call, the bot asks you.
+- Bots can message each other and clone a bot to split a task. A bot can reuse a site login of another bot in the same project when you allow it.
+- Bots are not isolated from each other. The bots of a project share the machine and the project directory.
+
+### Requirements and platforms
+
+- Claude Code with a Claude subscription: Pro, Max, Team or Enterprise.
+- The desktop app runs on Macs with Apple Silicon.
+- The server runs on Linux (x64 and arm64) and on macOS with Apple Silicon.
+- You reach your bots from the Mac app, a browser or your phone, over your own Tailscale network.
+
+### Install
+
+The app, on a Mac with Apple Silicon:
+
+```shell
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersniels/clots/main/scripts/install.sh | sh -s -- --app
+```
+
+The server, on a machine that stays on:
+
+```shell
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersniels/clots/main/scripts/install.sh | sh
+clots up
+```
+
+### Questions
+
+- Is there a Grok Bot for Claude Code? Yes. Clots gives you always-on bots like Grok Bot, built on Claude Code and your Claude subscription.
+- Do I need an API key? No. Clots supports only the Claude subscription login.
+- Does Clots read my Claude login? No. Clots starts the Claude Code that you installed, which uses its own login. Clots never reads, stores or passes your Claude tokens.
+- Does Clots work with other models? No. Clots runs Claude only.
+- Do my bots stop when my Mac sleeps? Yes, when they run on that Mac. Run the server on a machine that stays on, and they keep working.
+
+## Docs
+
+- [Getting started](https://raw.githubusercontent.com/segersniels/clots/main/docs/getting-started.md): bots, projects, chat, approvals, the browser, models and routines
+- [Installing and building](https://raw.githubusercontent.com/segersniels/clots/main/docs/install.md): requirements, the clots command and the server
+- [Desktop app](https://raw.githubusercontent.com/segersniels/clots/main/docs/desktop.md): the Mac app, its first start and updates
+- [Remote access with Tailscale](https://raw.githubusercontent.com/segersniels/clots/main/docs/remote-access.md): how to reach your bots from other devices
+- [Configuration](https://raw.githubusercontent.com/segersniels/clots/main/docs/config.md): files, settings and environment
+- [Architecture](https://raw.githubusercontent.com/segersniels/clots/main/docs/architecture.md): how the server, the sidecar and the web client work together
+
+## Project
+
+- [Source code](https://github.com/segersniels/clots): the repository and its README
+- [Releases](https://github.com/segersniels/clots/releases): versions and downloads
+
+## Optional
+
+- [Contributing](https://raw.githubusercontent.com/segersniels/clots/main/docs/contributing.md): how to work on Clots
