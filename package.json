@@ -40,5 +40,8 @@
   },
   "trustedDependencies": [
     "electron"
-  ]
+  ],
+  "patchedDependencies": {
+    "react-native-enriched-markdown@1.2.0": "patches/react-native-enriched-markdown@1.2.0.patch"
+  }
 }

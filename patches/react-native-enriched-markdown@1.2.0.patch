@@ -1,0 +1,63 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt b/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt
+index 9a7d4614ba0e29d89ec479a17d46fbf738e44fee..45b811d23c77dcc506294e84686176aa88aeacfa 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt
+@@ -15,7 +15,11 @@ class CodeBackgroundSpan(
+   private val styleConfig: StyleConfig,
+ ) : LineBackgroundSpan {
+   companion object {
+-    private const val CORNER_RADIUS = 6.0f
++    // clots: the corners, the height and the padding of the inline code of the clots clients, in pixels of the screen.
++    private val DENSITY = android.content.res.Resources.getSystem().displayMetrics.density
++    private val CORNER_RADIUS = 6.0f * DENSITY
++    private val VERTICAL_INSET = 1.0f * DENSITY
++    private val HORIZONTAL_PADDING = 4.0f * DENSITY
+     private const val BORDER_WIDTH = 1.0f
+ 
+     private val sharedBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+@@ -82,7 +86,12 @@ class CodeBackgroundSpan(
+           right.toFloat()
+         }
+ 
+-      rect.set(min(startX, endX), top.toFloat(), max(startX, endX), finalBottom.toFloat())
++      rect.set(
++        min(startX, endX) - (if (isFirst) HORIZONTAL_PADDING else 0f),
++        top.toFloat() + VERTICAL_INSET,
++        max(startX, endX) + (if (isLast) HORIZONTAL_PADDING else 0f),
++        finalBottom.toFloat() - VERTICAL_INSET,
++      )
+ 
+       // 3. Apply Style
+       val codeStyle = styleConfig.codeStyle
+diff --git a/ios/utils/CodeBackground.m b/ios/utils/CodeBackground.m
+index 5e5d5bf06370c9a94ed5645ccba4436894fe2bdb..7fd5af8077bb1b3656af7061e11e855c83136592 100644
+--- a/ios/utils/CodeBackground.m
++++ b/ios/utils/CodeBackground.m
+@@ -4,7 +4,10 @@
+ 
+ NSString *const CodeAttributeName = @"Code";
+ 
+-static const CGFloat kCodeBackgroundCornerRadius = 2.0;
++// clots: the corners, the height and the padding of the inline code of the clots clients.
++static const CGFloat kCodeBackgroundCornerRadius = 6.0;
++static const CGFloat kCodeBackgroundVerticalInset = 1.0;
++static const CGFloat kCodeBackgroundHorizontalPadding = 4.0;
+ static const CGFloat kCodeBackgroundBorderWidth = 0.5;
+ 
+ @implementation CodeBackground {
+@@ -100,6 +103,15 @@ static const CGFloat kCodeBackgroundBorderWidth = 0.5;
+                                    finalRect.size.height = referenceHeight;
+                                  }
+ 
++                                 finalRect = CGRectInset(finalRect, 0, kCodeBackgroundVerticalInset);
++                                 if (isFirst) {
++                                   finalRect.origin.x -= kCodeBackgroundHorizontalPadding;
++                                   finalRect.size.width += kCodeBackgroundHorizontalPadding;
++                                 }
++                                 if (isLast) {
++                                   finalRect.size.width += kCodeBackgroundHorizontalPadding;
++                                 }
++
+                                  [self drawBackgroundAndBorders:finalRect
+                                                 backgroundColor:backgroundColor
+                                                     borderColor:borderColor
