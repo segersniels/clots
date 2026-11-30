@@ -1,10 +1,12 @@
 import MarkdownDisplay, {
+  createMarkdownIt,
   hasParents,
   type ASTNode,
   type RenderRules,
 } from "@ronradtke/react-native-markdown-display";
 import { CHIP_MARK, prepareTyped, type KnownNames } from "@clots/client-runtime";
 import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
+import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
 import { Linking, ScrollView, Text as ReactNativeText, useColorScheme, View } from "react-native";
 
@@ -75,6 +77,24 @@ const MARKER_WIDTH = 16;
 
 /** Matches the files that show as a video and not as a picture. */
 const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
+
+/**
+ * Parses a message, and makes a link of an address that stands bare in the text, as the web client
+ * does. Only an address with a scheme is a link: a file name such as `notes.md` looks like a domain.
+ */
+const PARSER = createMarkdownIt().set({ linkify: true });
+PARSER.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
+
+/** Opens a link of a message. A web page opens in the in-app browser, so the operator stays in the app. */
+function openLink(href: string) {
+  if (/^https?:\/\//i.test(href)) {
+    void WebBrowser.openBrowserAsync(href);
+
+    return;
+  }
+
+  void Linking.openURL(href);
+}
 
 /** Undoes the percent encoding that the parser gives a path, such as `%20` for a space. A broken escape keeps the path as written. */
 function decodePath(path: string) {
@@ -216,6 +236,7 @@ export function Markdown({
 
   return (
     <MarkdownDisplay
+      markdownit={PARSER}
       style={{
         paragraph: { marginTop: 0, marginBottom: 0 },
         strong: fontOf(600, BODY_TEXT.size),
@@ -303,7 +324,7 @@ export function Markdown({
           <ReactNativeText
             key={node.key}
             accessibilityRole="link"
-            onPress={() => void Linking.openURL(node.attributes.href ?? "")}
+            onPress={() => openLink(node.attributes.href ?? "")}
             style={{
               ...fontOf(500, BODY_TEXT.size),
               textDecorationLine: "underline",
