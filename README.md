@@ -4,7 +4,9 @@
 
 <h1 align="center">clots</h1>
 
-<p align="center">Always-on Claude bots on your own machine.</p>
+<p align="center">Grok Bot for Claude Code: always-on Claude bots on your own machine.</p>
+
+<p align="center"><a href="https://www.clots.app">clots.app</a></p>
 
 <p align="center">
   <picture>
