@@ -15,7 +15,12 @@
       }
     },
     "android": {
-      "package": "foo.clots.mobile"
+      "package": "foo.clots.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#111112"
+      }
     },
     "web": {
       "output": "single"
