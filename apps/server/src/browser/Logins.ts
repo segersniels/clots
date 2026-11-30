@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, existsSync, rmSync } from "node:fs";
+import { cp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDomain } from "tldts";
@@ -10,6 +11,9 @@ import { browserProfile, devToolsPort } from "./BrowserEnvironment.ts";
 
 /** The time from the Chrome epoch, 1601-01-01, to the Unix epoch, in milliseconds. */
 const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000;
+
+/** The parts of a Chrome profile that hold the data of the sites. The rest is caches, open tabs and settings. */
+const SITE_DATA = ["Cookies", "Cookies-journal", "Local Storage", "IndexedDB"];
 
 /** The login of a bot on one site, from the HttpOnly cookies in its profile. */
 export interface SiteLogin {
@@ -98,6 +102,23 @@ export const readLogins = (profile: string): ReadonlyMap<string, SiteLogin> => {
   }
 
   return logins;
+};
+
+/**
+ * Copies the site data of a bot's profile into the profile of its new clone, so the clone starts
+ * logged in. A part can be missing, or change under the copy when the bot's Chrome runs. The clone
+ * then starts without that part.
+ */
+export const copySiteData = async (source: StoredBot, clone: StoredBot) => {
+  await Promise.allSettled(
+    SITE_DATA.map((part) =>
+      cp(
+        join(browserProfile(source), "Default", part),
+        join(browserProfile(clone), "Default", part),
+        { recursive: true },
+      ),
+    ),
+  );
 };
 
 /** A cookie as the DevTools protocol reports it. */

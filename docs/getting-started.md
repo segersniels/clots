@@ -95,6 +95,8 @@ Each bot has its own browser profile, so its logins stay.
 
 ### Use another bot's login
 
+A clone starts with a copy of the logins of the bot that it mirrors.
+
 When another bot of the same project is logged in on a site, a bot can use that login. You do not have to log in again.
 
 - In the take-over window, a bar over the page shows which bots are logged in on the site. Click **Use login**. With several bots, click **Use a login** and pick one. Click **×** to hide the bar for that site until you close the window.

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { StoredBot } from "../bots/BotRepository.ts";
-import { findLoginSources, readLogins, siteOf } from "./Logins.ts";
+import { copySiteData, findLoginSources, readLogins, siteOf } from "./Logins.ts";
 
 const home = mkdtempSync(join(tmpdir(), "clots-logins-"));
 afterAll(() => rmSync(home, { recursive: true, force: true }));
@@ -90,4 +90,14 @@ test("a login source is a bot of the same project with cookies that the target l
   );
 
   expect(sources.map((source) => source.bot.name)).toEqual(["writer", "scout"]);
+});
+
+test("a new clone starts with the logins of the bot that it mirrors", async () => {
+  const owner = botWithCookies("owner", "p1", [{ host: ".example.com", name: "session" }]);
+  const clone = { id: "clone", workingDirectory: join(home, "clone") } as unknown as StoredBot;
+
+  await copySiteData(owner, clone);
+
+  const logins = readLogins(join(clone.workingDirectory, ".browser-profile"));
+  expect([...logins.keys()]).toEqual(["example.com"]);
 });

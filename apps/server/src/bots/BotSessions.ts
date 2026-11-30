@@ -62,7 +62,7 @@ import {
   isBrowserIdle,
   makeBrowserEnvironment,
 } from "../browser/BrowserEnvironment.ts";
-import { copyLogin, findLoginSources, siteOf } from "../browser/Logins.ts";
+import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
 import {
   botPlugins,
   botSkillsSignature,
@@ -654,6 +654,8 @@ export class BotSessions extends Context.Service<
             clonedFrom: owner.id,
             orchestratedBy: owner.id,
           });
+          yield* Effect.promise(() => copySiteData(owner, runner));
+
           // The bot list shows the routine's thread.
           yield* PubSub.publish(statusChanges, undefined);
 
@@ -948,6 +950,8 @@ export class BotSessions extends Context.Service<
                     orchestratedBy: self.id,
                   }),
                 );
+                await copySiteData(source, clone);
+
                 // The bot list shows the new clone.
                 PubSub.publishUnsafe(statusChanges, undefined);
 
