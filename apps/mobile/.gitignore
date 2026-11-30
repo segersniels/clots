@@ -4,3 +4,6 @@ expo-env.d.ts
 # Continuous Native Generation makes these from app.json.
 /ios
 /android
+
+# Gradle writes its build output into a local module.
+/modules/*/android/build

@@ -7,7 +7,7 @@
       "specifier": "eslint-plugin-react-hooks"
     }
   ],
-  "ignorePatterns": ["**/routeTree.gen.ts"],
+  "ignorePatterns": ["**/routeTree.gen.ts", "apps/mobile/modules/**"],
   "settings": {
     "react-hooks": {
       "additionalEffectHooks": "(useMountEffect)"
