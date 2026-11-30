@@ -9,6 +9,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 
 import { FORM_SHEET_OPTIONS, SHEET_OPTIONS } from "@/components/ui/sheet";
 import { FONT_FAMILY } from "@/components/ui/text";
+import { useBotNotifications } from "@/hooks/use-bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { ThreadTitle } from "@/screens/thread/thread-header";
 
@@ -17,6 +18,7 @@ export default function RootLayout() {
   const [fontLoaded, fontError] = useFonts({
     Allo: require("../../assets/fonts/AlloVariable.ttf"),
   });
+  useBotNotifications();
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
   const background = useCssVariable("--background");
   const foreground = useCssVariable("--foreground");

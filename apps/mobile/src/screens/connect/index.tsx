@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Character } from "@/components/character";
 import { Spinner } from "@/components/ui/spinner";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
+import { registerPhone } from "@/hooks/use-bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { connectToServer, server, toServerOrigin } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
@@ -132,6 +133,8 @@ export function Connect() {
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     connectToServer(origin);
+    // The operator just chose this server, so now is the moment to ask for its notifications.
+    registerPhone(server.get()!.client, true).catch(() => undefined);
 
     if (pushed) {
       router.dismissTo("/");

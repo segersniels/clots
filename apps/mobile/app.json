@@ -24,6 +24,7 @@
       "expo-router",
       "expo-sqlite",
       "expo-image",
+      "expo-notifications",
       [
         "expo-font",
         {
