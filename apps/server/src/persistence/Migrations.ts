@@ -204,6 +204,13 @@ const pins = Effect.gen(function* () {
   yield* sql`ALTER TABLE bots ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`;
 });
 
+const pushDevices = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // A phone registers its Expo push token, so the server can tell it that a bot finished.
+  yield* sql`CREATE TABLE push_devices (token TEXT PRIMARY KEY, created_at INTEGER NOT NULL)`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -221,5 +228,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0012_mirrors": mirrors,
     "0013_project_order": projectOrder,
     "0014_pins": pins,
+    "0015_push_devices": pushDevices,
   }),
 });

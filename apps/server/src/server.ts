@@ -17,6 +17,7 @@ import { ClotsConfig } from "./config.ts";
 import { MigrationsLayer } from "./persistence/Migrations.ts";
 import { ProjectRepository } from "./projects/ProjectRepository.ts";
 import { HandlersLayer } from "./rpc/Handlers.ts";
+import { PushDevices } from "./push/PushDevices.ts";
 import { ScheduleRepository } from "./schedules/ScheduleRepository.ts";
 import { SchedulerLayer } from "./schedules/Scheduler.ts";
 import { Sidecar } from "./sidecar/Sidecar.ts";
@@ -36,7 +37,12 @@ const ServicesLayer = Layer.mergeAll(SchedulerLayer, HandlersLayer).pipe(
   Layer.provideMerge(Sidecar.layer),
   Layer.provideMerge(BotSessions.layer),
   Layer.provideMerge(
-    Layer.mergeAll(BotRepository.layer, ScheduleRepository.layer, ProjectRepository.layer),
+    Layer.mergeAll(
+      BotRepository.layer,
+      ScheduleRepository.layer,
+      ProjectRepository.layer,
+      PushDevices.layer,
+    ),
   ),
   Layer.provide(SqlLayer),
 );

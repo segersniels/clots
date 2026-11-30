@@ -20,6 +20,8 @@ import { BotSessions } from "../bots/BotSessions.ts";
 import { ClotsConfig } from "../config.ts";
 import { closeBrowser, navigateBrowser } from "../browser/BrowserEnvironment.ts";
 import { ProjectRepository } from "../projects/ProjectRepository.ts";
+import { PushDevices } from "../push/PushDevices.ts";
+import { finishedBots, sendBotNotification, workingBotIds } from "../push/PushNotifications.ts";
 import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { appendDiagnostics } from "../service/DiagnosticsLog.ts";
 import { availableServerUpdate, installRelease, updateInfo } from "../service/Update.ts";
@@ -38,6 +40,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
     const sessions = yield* BotSessions;
     const schedules = yield* ScheduleRepository;
     const projects = yield* ProjectRepository;
+    const pushDevices = yield* PushDevices;
     const config = yield* ClotsConfig;
     const sidecar = yield* Sidecar;
 
@@ -91,12 +94,39 @@ export const HandlersLayer = ClotsRpcs.toLayer(
     const watch = <A>(read: Effect.Effect<A>, changes: Stream.Stream<void>) =>
       Stream.concat(Stream.make(undefined), changes).pipe(Stream.mapEffect(() => read));
 
+    const summaries = bots.list.pipe(Effect.map((list) => list.map(summarize)));
+
+    /** Sends one notification to every phone, and forgets the phones that cannot get it anymore. */
+    const notifyPhones = (bot: BotSummary, unreadCount: number) =>
+      Effect.gen(function* () {
+        const tokens = yield* pushDevices.list;
+        if (tokens.length === 0) {
+          return;
+        }
+
+        const gone = yield* Effect.promise(() => sendBotNotification(tokens, bot, unreadCount));
+        yield* Effect.forEach(gone, pushDevices.remove);
+      }).pipe(
+        // A failed notification must not stop the next ones.
+        Effect.catchCause((cause) => Effect.logWarning("A push notification failed", cause)),
+      );
+
+    // A phone in a pocket has no connection, so the server tells it that a bot finished.
+    let workedBefore = workingBotIds(yield* summaries);
+    yield* Stream.fromPubSub(sessions.statusChanges).pipe(
+      Stream.mapEffect(() => summaries),
+      Stream.runForEach((list) => {
+        const finished = finishedBots(workedBefore, list);
+        workedBefore = workingBotIds(list);
+        const unreadCount = list.filter((bot) => bot.unread).length;
+
+        return Effect.forEach(finished, (bot) => notifyPhones(bot, unreadCount));
+      }),
+      Effect.forkScoped,
+    );
+
     return {
-      WatchBots: () =>
-        watch(
-          bots.list.pipe(Effect.map((list) => list.map(summarize))),
-          Stream.fromPubSub(sessions.statusChanges),
-        ),
+      WatchBots: () => watch(summaries, Stream.fromPubSub(sessions.statusChanges)),
 
       CreateBot: ({ projectId, skills = [], ...newBot }) =>
         bots.create({ ...newBot, projectId: projectId ?? null }).pipe(
@@ -408,6 +438,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         Effect.sync(() =>
           appendDiagnostics(config.home, { at: new Date().toISOString(), ...report }),
         ),
+
+      RegisterPushDevice: ({ token }) => pushDevices.register(token),
 
       // The sidecar reports its state in a file, so the server reads it again each second.
       WatchRemoteAccess: () =>

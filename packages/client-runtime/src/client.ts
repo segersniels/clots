@@ -137,6 +137,8 @@ export interface ClotsClient {
   readStreamCounts(): Pick<ClientDiagnostics, "openStreams" | "streamValues">;
   /** Adds one report to the diagnostics log of the server. */
   reportDiagnostics(report: ClientDiagnostics): Promise<void>;
+  /** Adds this phone to the devices that get a notification when a bot finishes. */
+  registerPushDevice(token: string): Promise<void>;
   /** Starts every open server stream again from where it is. A stream can stop without an error, for example after the computer sleeps. */
   resubscribe(): void;
   /** Installs the latest release on the server, which then restarts. */
@@ -458,6 +460,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
       return { openStreams: { ...openStreamCounts }, streamValues };
     },
     reportDiagnostics: (report) => call((rpc) => rpc.ReportDiagnostics({ report })),
+    registerPushDevice: (token) => call((rpc) => rpc.RegisterPushDevice({ token })),
     updateServer: () => call((rpc) => rpc.UpdateServer()),
     dispose: () => runtime.dispose(),
   };
