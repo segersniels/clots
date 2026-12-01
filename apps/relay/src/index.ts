@@ -13,10 +13,12 @@ const CLOTS_APP = "@segersniels/clots";
 /** The longest request that the worker reads, in characters. Expo takes at most 100 notifications of 4 KiB each. */
 const MAX_BODY_LENGTH = 512 * 1024;
 
-/** The secrets of the worker. */
+/** The secret and the binding of the worker. */
 export interface Env {
   /** An access token of the Expo account that owns the Clots app. */
   readonly EXPO_ACCESS_TOKEN: string;
+  /** Counts the requests of each sender. `wrangler.toml` sets how many a sender can make. */
+  readonly SENDER_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
 /** The answer of Expo to a push that it refuses as a whole. */
@@ -52,6 +54,13 @@ const isForClotsApp = (refusal: ExpoRefusal) => {
 export async function relayPush(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") {
     return new Response("Send a POST request with the notifications.", { status: 405 });
+  }
+
+  // One sender must not use up the pushes of all operators. A Clots server sends one request for each turn of a bot.
+  const sender = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const { success: withinLimit } = await env.SENDER_LIMIT.limit({ key: sender });
+  if (!withinLimit) {
+    return new Response("Too many requests. Try again in a minute.", { status: 429 });
   }
 
   const body = await request.text();

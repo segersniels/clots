@@ -2,7 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 
 import { relayPush } from "./index.ts";
 
-const env = { EXPO_ACCESS_TOKEN: "secret" };
+const env = {
+  EXPO_ACCESS_TOKEN: "secret",
+  SENDER_LIMIT: { limit: async () => ({ success: true }) },
+};
 const realFetch = globalThis.fetch;
 
 /** Replaces Expo with answers in order, and keeps the token of each request that the worker sends. */
@@ -69,5 +72,15 @@ test("a request that is not a POST reaches Expo not at all", async () => {
   const answer = await relayPush(new Request("https://relay.example"), env);
 
   expect(answer.status).toBe(405);
+  expect(tokens).toEqual([]);
+});
+
+test("a sender over its limit reaches Expo not at all", async () => {
+  const tokens = stubExpo();
+  const overLimit = { ...env, SENDER_LIMIT: { limit: async () => ({ success: false }) } };
+
+  const answer = await relayPush(push(), overLimit);
+
+  expect(answer.status).toBe(429);
   expect(tokens).toEqual([]);
 });

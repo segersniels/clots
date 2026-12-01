@@ -6,4 +6,13 @@ workers_dev = false
 # Every released Clots server sends to this address, so it must not change.
 routes = [{ pattern = "push.clots.app", custom_domain = true }]
 
+# Each sender, by its IP address, can make this many requests in a minute.
+[[ratelimits]]
+name = "SENDER_LIMIT"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 60
+period = 60
+
 # The secret EXPO_ACCESS_TOKEN is not in this file. Set it with `wrangler secret put EXPO_ACCESS_TOKEN`.
