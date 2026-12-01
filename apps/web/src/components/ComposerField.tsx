@@ -209,6 +209,46 @@ const toContent = (text: string, known: KnownNames): JSONContent => {
   return restore(parsed, false)[0]!;
 };
 
+/**
+ * Turns the known references of the open document into chips, one by one. The caret, the scroll
+ * position and the undo history stay as they are, because the rest of the document does not change.
+ */
+const chipKnownReferences = (editor: Editor, known: KnownNames) => {
+  const { doc, schema, tr } = editor.state;
+
+  doc.descendants((block, blockPosition) => {
+    if (!block.isTextblock || block.type.spec.code) {
+      return;
+    }
+
+    const text = block.textBetween(0, block.content.size, undefined, (leaf) =>
+      leaf.type.name === "hardBreak" ? "\n" : CHIP_CHARACTER,
+    );
+    let from = blockPosition + 1;
+
+    for (const part of splitReferences(text, known)) {
+      const to = from + part.text.length;
+      const marks = doc.nodeAt(from)?.marks ?? [];
+      const startsMark = marks.length > 0 && doc.resolve(from).textOffset === 0;
+
+      // In markdown the sign of a mark, such as `**`, stands before this reference, so it starts no word. Code takes text only.
+      const readsAsText = startsMark || marks.some((mark) => mark.type.spec.code);
+
+      if (part.reference !== null && !readsAsText) {
+        tr.replaceWith(
+          tr.mapping.map(from),
+          tr.mapping.map(to),
+          schema.node("reference", part.reference),
+        );
+      }
+
+      from = to;
+    }
+  });
+
+  editor.view.dispatch(tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
+};
+
 /** Finds the reference that the operator types at the caret, with its range in the document. */
 const queryAt = (editor: Editor) => {
   const { $from, empty } = editor.state.selection;
@@ -245,6 +285,8 @@ export function ComposerField({
   onBlur,
   onEscape,
   autoFocus = true,
+  readOnly = false,
+  caretMargin,
   className = "max-h-40 min-h-8 min-w-0 flex-1 overflow-y-auto",
   pickerClassName,
   ref,
@@ -261,7 +303,12 @@ export function ComposerField({
   onBlur?: () => void;
   /** Runs on Escape when the picker is closed. The editor uses Escape itself otherwise. */
   onEscape?: () => void;
-  autoFocus?: boolean;
+  /** Puts the caret at the end of the text when the field opens, or at its start for a long text that the operator reads first. */
+  autoFocus?: boolean | "start";
+  /** Shows the text with its formats and chips, but takes no input. The keyboard can still reach the text to scroll it. */
+  readOnly?: boolean;
+  /** The room in px that the editor keeps above and below the caret when it scrolls. The editor does not read CSS scroll padding. */
+  caretMargin?: { readonly top: number; readonly bottom: number };
   className?: string;
   pickerClassName?: string;
   ref?: Ref<ComposerFieldHandle>;
@@ -280,7 +327,7 @@ export function ComposerField({
   const [activeItem, setActiveItem] = useState(0);
   // Escape closes the picker for the reference that is open, not for the next one.
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
-  const pickerOpen = query !== null && query.from !== dismissedAt;
+  const pickerOpen = !readOnly && query !== null && query.from !== dismissedAt;
 
   const skillItems = skills.map((skill) => ({
     ...skill,
@@ -295,6 +342,10 @@ export function ComposerField({
   const matchingItems = pickerOpen
     ? matchItems(pickerSource, query.query).slice(0, MAX_LISTED_ITEMS)
     : [];
+
+  // Opening a bot is to talk to it. A touch screen would open its keyboard over the thread, so it waits for a tap there.
+  const opensFocused = !readOnly && autoFocus !== false && !matchMedia("(pointer: coarse)").matches;
+  const openingCaret = autoFocus === "start" ? "start" : "end";
 
   // The editor takes the handlers and attributes of each render, but keeps its first extensions.
   const editor = useEditor({
@@ -312,12 +363,17 @@ export function ComposerField({
       ReferenceNode,
     ],
     content: toContent(initialText, known),
-    // Opening a bot is to talk to it. A touch screen would open its keyboard over the thread, so it waits for a tap there.
-    autofocus: !autoFocus || matchMedia("(pointer: coarse)").matches ? false : "end",
+    autofocus: opensFocused && openingCaret,
+    editable: !readOnly,
     editorProps: {
+      ...(caretMargin !== undefined && {
+        scrollMargin: { ...caretMargin, left: 5, right: 5 },
+        scrollThreshold: { ...caretMargin, left: 0, right: 0 },
+      }),
       attributes: {
         "aria-label": label,
         "aria-multiline": "true",
+        ...(readOnly && { "aria-readonly": "true", tabindex: "0" }),
         "data-placeholder": placeholder,
         role: "textbox",
         class:
@@ -510,14 +566,36 @@ export function ComposerField({
         className={pickerClassName}
       />
       <EditorContent editor={editor} className={className} />
-      {editor !== null && <KnownReferences key={knownKey} editor={editor} known={known} />}
+      {editor !== null && (
+        <KnownReferences
+          key={knownKey}
+          editor={editor}
+          known={known}
+          keepsCaret={readOnly || autoFocus === "start"}
+        />
+      )}
     </>
   );
 }
 
 /** Turns the known references in the text into chips. The field keys it by the known names, so it runs again when they change. */
-function KnownReferences({ editor, known }: { editor: Editor; known: KnownNames }) {
+function KnownReferences({
+  editor,
+  known,
+  keepsCaret,
+}: {
+  editor: Editor;
+  known: KnownNames;
+  keepsCaret: boolean;
+}) {
   useMountEffect(() => {
+    // A field that opens at its start, or that only shows its text, must not move, so only the references change there.
+    if (keepsCaret) {
+      chipKnownReferences(editor, known);
+
+      return;
+    }
+
     // The field is focused when it opens. A caret inside the text means the operator edits it, so the text stays as it is.
     const atEnd = editor.state.selection.to === editor.state.doc.content.size - 1;
     if (editor.isFocused && !atEnd) {
