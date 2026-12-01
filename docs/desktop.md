@@ -1,9 +1,9 @@
 # Desktop app
 
-The desktop app (`apps/desktop`) is an Electron window around the web client. It holds no copy of the client: it shows the client that your clots server serves. A server update therefore also updates the app.
+The Clots desktop app (`apps/desktop`) is a lightweight Electron wrapper around the web client served by your clots server. Because it loads the UI directly from the server, updating your server automatically updates the interface inside the app.
 
 > [!NOTE]
-> The app is for Apple Silicon Macs. Releases are signed with a Developer ID and notarized by Apple.
+> The desktop app is built for Apple Silicon Macs (`darwin-arm64`). Official releases are signed with an Apple Developer ID and notarized.
 
 ## Install
 
@@ -11,63 +11,64 @@ The desktop app (`apps/desktop`) is an Electron window around the web client. It
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersniels/clots/main/scripts/install.sh | sh -s -- --app
 ```
 
-The script copies Clots from the latest release's disk image to Applications. A file that `curl` downloads has no quarantine flag, so macOS opens the app without a warning.
+This downloads the latest disk image, verifies its checksum, and copies `Clots.app` to `/Applications`.
 
-To install by hand, download [Clots.dmg](https://github.com/segersniels/clots/releases/latest/download/Clots.dmg) and drag Clots to Applications.
+To install manually, download [Clots.dmg](https://github.com/segersniels/clots/releases/latest/download/Clots.dmg) and drag **Clots** into **Applications**.
 
-## First start
+## First launch
 
-The app asks where clots runs:
+When you first open Clots, it asks where your server should run:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-choose-dark.png" />
   <img src="./assets/setup-choose-light.png" alt="The first start of the Clots app: choose On this machine or On another machine" width="70%" />
 </picture>
 
-- **On this machine:** the app checks that Claude Code is installed and logged in with a subscription. Then it installs the `clots` command that ships inside the app, downloads a browser for the bots when the Mac has no Chrome, and starts the server. The server runs while the app runs, and it needs no Tailscale. When you quit the app, the server and its bots stop.
+- **On this machine**: The app checks that Claude Code is installed and logged in with a Claude subscription, installs the bundled `clots` server binary, downloads Chrome for the bots if needed, and starts the server locally—no Tailscale required. The server keeps running if you close the window, and stops when you quit the app (`⌘Q`) or your Mac sleeps.
 
-  To reach the server from your other devices, turn on **Expose over Tailscale** under **Preferences** in the account menu. See [remote access](./remote-access.md#turn-it-on-in-the-app).
+  Want to reach this local server from your phone or another computer? Open the account menu at the bottom of the sidebar, choose **Preferences**, and turn on **Expose over Tailscale**. See [Remote access](./remote-access.md#turn-it-on-in-the-app).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-local-dark.png" />
   <img src="./assets/setup-local-light.png" alt="The setup on this machine: Claude Code, the Claude login, the browser and the clots server are all checked and ready" width="70%" />
 </picture>
 
-- **On another machine:** enter the address that `clots up` printed on that machine, for example `clots.your-tailnet.ts.net`. [Installing & building](./install.md) explains how to set up that server.
+- **On another machine**: Enter the Tailscale address that `clots up` printed on your server (for example `clots.your-tailnet.ts.net`). See [Installing & building](./install.md) to set up a remote server.
 
-To change this later, use the menu **Server → Change Server…**.
+You can switch servers at any time from the menu bar via **Server → Change Server…**.
+
+## Notifications
+
+The desktop app sends macOS notifications when a bot finishes a reply or needs your attention (unless that conversation is currently focused). Toggle them on or off from the account menu at the bottom of the sidebar.
 
 ## Updates
 
-The sidebar shows new versions:
+The sidebar notifies you when new versions are available:
 
-- **The server** updates itself when you click **Update**. This works for a server on this machine and for one on another machine.
-- **The app** checks GitHub for a new release when it starts and every hour, and shows **Clots app** with the new version. Click **Update** to download it in the background, then **Restart** to open the new version. An update that you do not install with **Restart** installs when you quit the app. With **On this machine**, the new app also brings the new server: it installs it on the next start.
+- **Server updates**: Click **Update** to update the clots server in place (works for both local and remote servers).
+- **App updates**: The desktop app checks GitHub on launch and every hour. When a new version is out, click **Update** next to **Clots app** to download it in the background, then click **Restart** (or let it install automatically the next time you quit). In **On this machine** mode, updating the app also updates its bundled server on the next launch.
 
-An app with an ad-hoc signature, such as one that you build yourself or one from before the first signed release, cannot update itself, because macOS replaces only an app with a Developer ID signature. Its **Clots app** row opens the release page instead. Run the install command again, or download the new DMG and replace the app in Applications.
+> [!NOTE]
+> Self-built or ad-hoc signed apps cannot auto-update because macOS requires a Developer ID signature to replace an app in place. Those builds link to the GitHub release page instead—re-run the install command or replace the app from the new DMG.
 
 ## Run from source
 
 ```shell
-bun run build:cli                     # the app installs this build for "On this machine"
+bun run build:cli                     # required for "On this machine" mode
 bun run --cwd apps/desktop start
 ```
 
-## Build for macOS
-
-On a Mac:
+## Package for macOS
 
 ```shell
 bun run --cwd apps/desktop package:mac
 ```
 
-This builds the `clots` command, the app and `apps/desktop/release/Clots.dmg` for your Mac's processor, and opens the DMG. Drag Clots to Applications.
+This builds the `clots` CLI, packages `apps/desktop/release/Clots.dmg` for your Mac's architecture with an ad-hoc signature (no Apple Developer account needed), and opens the DMG.
 
-The build has an ad-hoc signature and no notarization, so it needs no Apple account. A DMG that you build on your own Mac opens without a warning, because macOS only checks apps that come from the internet.
+## Security notes
 
-## What the app does
-
-- It stores your choice and the server address in the app's user data directory (`config.json`).
-- It shows only the clots server and its own setup page. Other links open in your default browser.
-- Only its setup page can ask it to run programs on your Mac. The web client of a server gets no access.
-- It adds `clots-desktop/<platform>` to the user agent, so the web client can make room for the window buttons on macOS.
+- Your server choice and address are stored in Electron's user data directory (`config.json`).
+- The app window only renders its own setup screen and your configured clots server; external links open in your default browser.
+- Only the built-in setup screen can invoke local Mac commands via Electron IPC—the web client served by a clots server has no access to local machine commands.
+- The app appends `clots-desktop/<platform>` to its user agent so the web client can adjust window chrome padding on macOS.

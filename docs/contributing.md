@@ -1,14 +1,14 @@
 # Contributing
 
-Thank you for your interest in clots. This page explains how to run the project on your machine and what a change must pass.
+Thanks for your interest in contributing to clots! This guide covers local development, required checks, coding conventions, and releases.
 
 ## Issues
 
-[Open an issue](https://github.com/segersniels/clots/issues/new/choose) to report a bug or to suggest a feature. For a bug, add the output of `clots --version` and the steps to reproduce it. For a large change, open an issue before you start, so that we can agree on the approach.
+[Open an issue](https://github.com/segersniels/clots/issues/new/choose) to report a bug or propose a feature. For bug reports, include the output of `clots --version` and steps to reproduce. For large changes, open an issue first to align on the design.
 
-## Set up
+## Setup
 
-Install the tools from [Installing & building](./install.md#requirements) and log in to Claude (`claude auth login`). Then:
+Install the prerequisites from [Installing & building](./install.md#requirements) and log in to Claude (`claude auth login`). Then:
 
 ```shell
 git clone https://github.com/segersniels/clots.git
@@ -16,52 +16,52 @@ cd clots
 bun install
 ```
 
-## Run it locally
+## Running locally
+
+From the repository root:
 
 ```shell
 bun run dev
 ```
 
-This starts two processes:
+This starts both processes with live reload:
 
-- The server with reload on `http://127.0.0.1:4587`.
-- Vite with hot reload on `http://127.0.0.1:5173`. Open this one. It forwards `/rpc`, `/browser` and `/attachments` to the server.
+- **Server**: `http://127.0.0.1:4587`
+- **Vite dev server**: `http://127.0.0.1:5173` — open this URL while developing. Vite proxies `/rpc`, `/browser`, `/attachments`, and `/files` to the server.
 
-In this mode the sidecar forwards to Vite, not to the server. Your tailnet address (`https://clots.<your-tailnet>.ts.net`) and a desktop app that points at it therefore also get hot reload. The address `http://127.0.0.1:4587` keeps serving the last build from `apps/web/dist`, so do not use it while you develop.
+In dev mode, the Tailscale sidecar forwards to Vite as well, so remote devices and the desktop app also get hot reload. Note that `http://127.0.0.1:4587` serves the last static build in `apps/web/dist`, not live Vite assets—always run `bun run dev` from the repository root rather than `apps/server` alone.
 
-Run `bun run dev` in the repository root. The `dev` script of `apps/server` alone starts no Vite, and then serves the last build.
+### Isolating dev data
 
-A change in the server code restarts the server and the sidecar. The bots' sessions stop and resume with the next message.
-
-Use a separate data directory while you develop, so that your test bots stay away from your real ones:
+Bots created during development are real Claude Code sessions using your Claude subscription and connectors (Gmail, Calendar, Slack, etc.). Always use a separate data directory so test bots stay away from your real ones:
 
 ```shell
 CLOTS_HOME=/tmp/clots-dev bun run dev
 ```
 
-The bots you create are real Claude Code sessions. They use your Claude subscription.
-
-To run the built client the way a user does:
+If you are doing UI-only work and don't want bots to touch your Claude login or connectors, also point `HOME` to an empty temporary directory. If a real clots server is already running on port `4587`, run your dev build on another port instead of stopping it:
 
 ```shell
 bun run build
-bun run start
+CLOTS_HOME=/tmp/clots-dev CLOTS_PORT=4599 CLOTS_TAILNET=off bun run start
 ```
 
-To work on the desktop app, start the server, then:
+### Running the desktop app from source
 
 ```shell
-bun run build:cli    # "On this machine" installs this build
+bun run build:cli                   # needed for "On this machine" mode
 bun run --cwd apps/desktop start
 ```
 
-The app's setup page is a second Vite entry of the web client (`apps/web/setup.html`). `bun run --cwd apps/desktop build` builds it into `apps/desktop/resources/setup`. Delete the app's `config.json` in its user data directory to see the first start again.
+The desktop setup screen is a second Vite entry (`apps/web/setup.html`). Run `bun run --cwd apps/desktop build` to rebuild it into `apps/desktop/resources/setup`. Delete `config.json` in Electron's user data directory to test the first-run flow again.
 
-The sidecar starts with the server when its binary is built and remote access is on. Remote access is on until you turn it off in **Preferences**, or start the server with `CLOTS_TAILNET=off`. It prints a Tailscale login link and waits. You can ignore it for work that does not touch remote access.
+### Tailscale sidecar in dev
+
+When the sidecar binary is built and remote access is enabled, the server starts it automatically. Pass `CLOTS_TAILNET=off` (or disable it in **Preferences**) if you don't need remote access while developing.
 
 ## Checks
 
-Run these before you open a pull request. All of them must pass. The CI workflow runs them on each pull request.
+All four checks must pass before opening a pull request (CI runs the same suite):
 
 ```shell
 bun run lint
@@ -70,90 +70,94 @@ bun run test
 bun run build
 ```
 
-| Task | Tool |
+| Script | What it runs |
 | --- | --- |
-| `lint` | `oxlint` for TypeScript, `go vet` for the sidecar |
-| `typecheck` | `tsc --noEmit` in each package |
+| `lint` | `oxlint` and `bun fmt --check` for TypeScript, `go vet` for the sidecar |
+| `typecheck` | `tsc --noEmit` in every package |
 | `test` | `bun test` |
-| `build` | Vite for the web client, `go build` for the sidecar |
+| `build` | Turborepo workspace builds (Vite for web, `go build` for sidecar, etc.) |
+
+To format code, run `bun fmt .` inside the app or package you changed (not at the repository root), or run `bun run lint:fix`.
 
 ## End-to-end scripts
 
-`spikes/e2e` has scripts that drive a running server through the client runtime. They use real Claude sessions.
+`spikes/e2e` contains scripts that exercise a running server through `@clots/client-runtime` using real Claude sessions:
 
 ```shell
 cd spikes/e2e
 bun chat.ts create "Scout" "Say hello."    # create a bot and chat
 bun chat.ts send <botId> "And again."      # continue the thread
-bun routine.ts <botId>                     # add a routine and wait for its run
-bun browser.ts <botId>                     # browser, stream and handoff
-bun model.ts <botId> haiku                 # switch the model
-bun seed.ts                                # fill a new server with sample bots
+bun routine.ts <botId>                     # add a routine and wait for it to run
+bun browser.ts <botId>                     # browser stream and handoff
+bun model.ts <botId> haiku                 # switch models
+bun seed.ts                                # populate a fresh server with sample bots
 ```
 
-## Where to make a change
+## Where changes go
 
-| Change | Place |
+| Change | Location |
 | --- | --- |
-| A new field or RPC | `packages/contracts`, then the server handler and `packages/client-runtime` |
+| New field or RPC | `packages/contracts`, then `apps/server/src/rpc/Handlers.ts` and `packages/client-runtime` |
 | Server behavior | `apps/server/src` |
-| A database change | A new migration in `apps/server/src/persistence/Migrations.ts`. Do not edit a migration that is already released. |
-| Client state and connection | `packages/client-runtime` |
-| The interface | `apps/web/src` |
+| Database schema change | Add a new migration in `apps/server/src/persistence/Migrations.ts` (never edit a released migration) |
+| Client connection & state | `packages/client-runtime` |
+| Web interface | `apps/web/src` |
+| Mobile interface | `apps/mobile/src` |
 
-See [Architecture](./architecture.md) for how the parts fit.
+See [Architecture](./architecture.md) for how these pieces fit together.
 
 ## Conventions
 
-- **Runtime:** Bun is the runtime and the package manager. Do not add another one.
-- **Effect:** use Effect 4 for services, errors, SQL and RPC. Define a service with `Context.Service` and a static `layer`.
-- **Interface:** use shadcn components for each control. Add one with `bunx shadcn@latest add <name>` in `apps/web`. Prefer the composition of compound parts over one large component with many props.
-- **Motion:** animate only `transform` and `opacity`, use the `ease-out` token, stay under 300 ms, and respect `prefers-reduced-motion`.
-- **Comments:** write why, not what. Use JSDoc above functions, types and module constants.
-- **Tests:** add a test with each behavior change that a test can prove. Keep it in the same commit.
-- **Claude login only:** do not add API key support. clots never reads or stores Claude tokens.
+- **Runtime**: Bun is the runtime and package manager. Don't introduce another runtime or package manager.
+- **Effect 4**: Use Effect 4 for services, errors, SQL, and RPC. Define services with `Context.Service` and a static `layer`.
+- **UI components (`apps/web`)**: Use shadcn components for all controls (`bunx shadcn@latest add <name>` inside `apps/web`). Avoid raw `<button>` or `<input>` elements, and prefer composing compound components over giant prop-heavy components.
+- **React hooks (`apps/web` and `apps/mobile`)**: Lint bans `useEffect`, `useLayoutEffect`, `useMemo`, `useCallback`, and `memo`. Use `useMountEffect`, reactive stores, or keyed components instead.
+- **Motion**: Animate only `transform` and `opacity`, use the `ease-out` token, keep transitions under 300 ms, and respect `prefers-reduced-motion`.
+- **Comments**: Explain *why*, not *what*. Add JSDoc above functions, types, and module constants.
+- **Tests**: Add a test with every behavior change that a test can verify, in the same commit.
+- **Claude login only**: Never add API key support. clots never reads or stores Claude tokens.
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description`, in lowercase imperative mood. The scopes are the package names: `server`, `web`, `desktop`, `sidecar`, `relay`, `contracts`, `client-runtime`, `character`.
-- Keep one change per commit, so that a reviewer can read and revert it alone.
-- In the pull request, say what changed and why. Keep the change small and complete.
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description` in lowercase imperative mood. Valid scopes are package names: `server`, `web`, `desktop`, `mobile`, `sidecar`, `relay`, `website`, `contracts`, `client-runtime`, `character`, `oxlint`.
+- Keep one logical change per commit so it is easy to review and revert.
+- Describe *what* changed and *why* in your pull request.
 
 ## Releases
 
-Run the **Release** workflow from the Actions tab on `main`, and enter the version, such as `0.2.0`. The workflow:
+Run the **Release** GitHub Actions workflow on `main` and enter the target version (for example `0.7.3`). The workflow:
 
-1. commits the version to the root `package.json` and tags `v0.2.0`,
-2. builds the `clots` archives for macOS (Apple Silicon) and Linux (x64 and arm64), `Clots.dmg`, and the zip and `latest-mac.yml` that the app updates itself from,
-3. publishes a GitHub release with them, `checksums.txt` and generated notes.
+1. Bumps the version in root `package.json` and tags `v<version>`.
+2. Builds the `clots` archives for macOS (Apple Silicon) and Linux (`x64` and `arm64`), `Clots.dmg`, and the zip + `latest-mac.yml` auto-update artifacts.
+3. Publishes a GitHub release with those artifacts, `checksums.txt`, and generated release notes.
 
-Servers and apps see the new release within an hour. Each server can then update itself from its sidebar, and so can the app.
+Installed servers and desktop apps pick up the new release within an hour.
 
-### Signing the app
+### Signing the desktop app
 
-The workflow signs the app with a Developer ID and notarizes it when the repository has these Actions secrets:
+The release workflow signs and notarizes the macOS app when these GitHub Actions secrets are configured:
 
 | Secret | Value |
 | --- | --- |
-| `CSC_LINK` | The Developer ID Application certificate and its private key, exported as a `.p12` file and encoded with `base64 -i Certificate.p12`. |
-| `CSC_KEY_PASSWORD` | The password of the `.p12` file. |
-| `APPLE_API_KEY` | The contents of the App Store Connect API key file, `AuthKey_<id>.p8`. |
-| `APPLE_API_KEY_ID` | The ID of that key. |
-| `APPLE_API_ISSUER` | The issuer ID of the App Store Connect team. |
+| `CSC_LINK` | Base64-encoded `.p12` Developer ID Application certificate (`base64 -i Certificate.p12`) |
+| `CSC_KEY_PASSWORD` | Password for the `.p12` file |
+| `APPLE_API_KEY` | Contents of the App Store Connect API key (`AuthKey_<id>.p8`) |
+| `APPLE_API_KEY_ID` | Key ID |
+| `APPLE_API_ISSUER` | App Store Connect team Issuer ID |
 
-Without all five, such as in a fork, the app gets an ad-hoc signature and no notarization, as `package:mac` does. Such an app works, but it cannot update itself.
+Without all five secrets (for example, in a fork), the workflow produces an ad-hoc signed, unnotarized DMG—it runs locally, but cannot auto-update.
 
-### The push relay
+### Deploying the push relay
 
-The phone app gets its notifications through the worker in `apps/relay`, which runs on Cloudflare at `push.clots.app`. It is not part of a release. Deploy a change to it by hand:
+Mobile push notifications route through the Cloudflare Worker in `apps/relay` at `push.clots.app`. It is deployed separately from app releases:
 
-```sh
+```shell
 bunx wrangler login
 bun run --cwd apps/relay deploy
 ```
 
-The worker reads the Expo access token from its secret `EXPO_ACCESS_TOKEN`. A deploy keeps the secret. Set a new token with `bunx wrangler secret put EXPO_ACCESS_TOKEN` in `apps/relay`.
+The worker reads its Expo access token from the `EXPO_ACCESS_TOKEN` secret (preserved across deploys). Update it with `bunx wrangler secret put EXPO_ACCESS_TOKEN` inside `apps/relay`.
 
 ## Copied code
 
-If you copy code or a file from another project nearly unchanged, credit the project in a comment. When its license requires the notice to travel with the copy, put the license file next to the copy, as `apps/web/public/licenses/Allo-OFL.txt` does for the Allo font in the built app.
+If you copy code or assets from another project largely unchanged, credit the source in a comment. When the license requires the notice to ship with the copy, place the license file alongside it (for example, `apps/web/public/licenses/Allo-OFL.txt` for the Allo font).

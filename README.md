@@ -10,33 +10,33 @@
 
 <p align="center">
   <picture>
-    <img src="./docs/assets/intro-light.png" alt="The clots app: bots grouped by project in the sidebar, each a small clot character with its status, and a new bot named Reviewer that asks what it should do, with instructions that mention a skill and another bot" width="100%" />
+    <img src="./docs/assets/intro-light.png" alt="The clots app: bots grouped by project in the sidebar, each with a small clot character showing its status, and a new bot named Reviewer ready for instructions" width="100%" />
   </picture>
 </p>
 
-clots runs Claude bots that never stop: each one has its own instructions, memory, browser and routines, and keeps working while you are away. You talk to them from the Mac app, a browser or your phone, over your Tailscale network.
+clots runs always-on Claude bots on hardware you control. Each bot has its own instructions, memory, skills, browser, and scheduled routines, and keeps working while you are away. Talk to your bots from the Mac app, a web browser, or your phone over your Tailscale network.
 
-Each bot is [Claude Code](https://code.claude.com/docs/en/overview), run through the Claude Agent SDK with your Claude subscription login. clots has no hosted service, no accounts and no API key support.
+Every bot is a real [Claude Code](https://code.claude.com/docs/en/overview) session running through the Claude Agent SDK with your Claude subscription login. clots has no hosted bot service, no accounts, and no API key support.
 
 ---
 
 ## Quickstart
 
-You need [Claude Code](https://code.claude.com/docs/en/setup) with a Claude subscription login.
+You need [Claude Code](https://code.claude.com/docs/en/setup) logged in to a Claude subscription (Pro, Max, Team, or Enterprise).
 
-### 1. Install the app
+### 1. Install the Mac app
 
-On a Mac with Apple Silicon:
+On an Apple Silicon Mac:
 
 ```shell
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersniels/clots/main/scripts/install.sh | sh -s -- --app
 ```
 
-Open Clots and choose **On this Mac**. The app sets up everything else, and your bots run on your Mac. The [desktop app docs](./docs/desktop.md) explain each step.
+Open Clots and choose **On this machine**. The app checks your Claude login, sets up a browser for your bots, and starts the local server automatically. See the [desktop app guide](./docs/desktop.md) for details.
 
-### 2. Optional: an always-on server
+### 2. Optional: run an always-on server
 
-Your bots stop when your Mac sleeps. To keep them working, run the server on a machine that stays on, such as a home server or a VPS, and connect to it over Tailscale from the app, a browser or your phone.
+Bots running on your Mac pause when your Mac sleeps or when you quit the app. To keep them working around the clock, run the clots server on a Linux or macOS machine that stays on (a home server, Mac mini, or VPS) and connect to it over Tailscale from the Mac app, a browser, or your phone.
 
 On that machine:
 
@@ -45,25 +45,27 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersni
 clots up
 ```
 
-`clots up` prints a Tailscale login link and then the address of your server. In the app, choose **On another machine** and enter that address. [Remote access with Tailscale](./docs/remote-access.md) explains how this works, and [Installing & building](./docs/install.md) has the details.
+`clots up` prints a Tailscale sign-in link, followed by your server's private tailnet URL. In the Clots app, choose **On another machine** and paste that address. See [Remote access with Tailscale](./docs/remote-access.md) and [Installing & building](./docs/install.md) for the full setup.
 
-clots tells you about new versions in its sidebar. One click updates the server.
+clots checks for new releases automatically and lets you update the server with one click from the sidebar.
 
-### What a bot is
+## What a bot can do
 
-A bot has a name, a character, instructions, a model and its own working directory. Its character is a small clot with a face that shows what the bot does: it breathes when idle, rolls a droplet while it works, and hops when it needs you. It has one ongoing thread that never ends: clots resumes the same Claude Code session after each restart. A bot keeps its durable memory in files in its working directory.
+Each bot has a name, a clot character (it breathes when idle, rolls a droplet while working, and hops when it needs you), instructions, a Claude model, and its own working directory. It keeps one continuous conversation that survives restarts, and stores durable memory in files on disk.
 
-- **Routines** send a prompt on a schedule, such as "Morning briefing, every day at 9:00".
-- **Approvals** ask you before a bot runs a risky tool.
-- **The bot's screen** shows its browser live. You can take over for a login or a captcha.
-- **Teamwork**: a bot can message the other bots of its project, and clone a bot to split a task.
+- **Templates & skills**: Start from a ready-made template or create a bot from scratch. Give each bot its own custom skills alongside your Claude Code skills, MCP servers, and connectors.
+- **Routines**: Schedule recurring prompts (for example, "Morning briefing" every day at 9:00), either in the bot's main thread or in a dedicated clone thread.
+- **Approvals**: Bots run in Claude Code's `auto` permission mode and ask you in chat before running anything the classifier isn't sure about.
+- **Live browser**: Every bot has its own Chrome profile with persistent logins. Watch its screen live, take over for logins or captchas, or share a site login from another bot in the same project.
+- **Teamwork**: Bots in the same project can message each other, read each other's threads, and spin up clones to split work in parallel.
+- **Notifications & search**: Get desktop or mobile notifications when a bot replies or needs you, and search across all bots and message history with `⌘K` / `Ctrl+K`.
 
-## Docs
+## Documentation
 
-- [**Installing & building**](./docs/install.md)
-- [**Getting started**](./docs/getting-started.md)
-- [**Remote access with Tailscale**](./docs/remote-access.md)
-- [**Desktop app**](./docs/desktop.md)
-- [**Configuration**](./docs/config.md)
-- [**Architecture**](./docs/architecture.md)
-- [**Contributing**](./docs/contributing.md)
+- [**Getting started**](./docs/getting-started.md) — creating bots, projects, skills, routines, browser take-over, and shortcuts
+- [**Installing & building**](./docs/install.md) — server requirements, CLI commands, background service, and building from source
+- [**Desktop app**](./docs/desktop.md) — installing the Mac app, first-run setup, and updates
+- [**Remote access with Tailscale**](./docs/remote-access.md) — connecting from other devices over your private tailnet
+- [**Configuration**](./docs/config.md) — environment variables, data directory layout, and permissions
+- [**Architecture**](./docs/architecture.md) — how the server, sidecar, clients, and push relay fit together
+- [**Contributing**](./docs/contributing.md) — local development, checks, conventions, and releases

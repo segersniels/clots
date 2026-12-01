@@ -1,27 +1,25 @@
 # Remote access with Tailscale
 
-The clots server listens on loopback only. To reach it from your phone or your laptop, clots puts a small sidecar on your [Tailscale](https://tailscale.com) network. There is no hosted relay, no clots account and no port to open on your router.
+The clots server binds strictly to loopback (`127.0.0.1`). To reach your bots from your phone, laptop, or another desktop, clots runs a lightweight sidecar on your [Tailscale](https://tailscale.com) network. There is no hosted server, no clots account, and no router ports to open.
 
 ## How it works
 
-The sidecar (`apps/sidecar`) is a Go program that uses [tsnet](https://tailscale.com/kb/1244/tsnet). It:
+The sidecar (`apps/sidecar`) is a small Go binary built on [tsnet](https://tailscale.com/kb/1244/tsnet). When remote access is enabled, the server launches it automatically:
 
-1. Joins your tailnet as its own node, named `clots`.
-2. Serves HTTPS on `https://clots.<your-tailnet>.ts.net` with a Tailscale certificate.
-3. Asks Tailscale who each caller is (`WhoIs`), and admits or rejects the caller.
-4. Forwards admitted requests to the clots server on `127.0.0.1:4587`.
+1. Joins your tailnet as its own node named `clots`.
+2. Serves HTTPS at `https://clots.<your-tailnet>.ts.net` using an automatic Tailscale certificate.
+3. Identifies each incoming caller via Tailscale `WhoIs` and admits or rejects the request.
+4. Proxies admitted traffic to the clots server on `127.0.0.1:4587`.
 
-The server starts the sidecar itself when the sidecar binary is built. You do not run it by hand.
+You never need to run or configure the sidecar manually.
 
-## Set up
+## Set up on a standalone server
 
-Run `clots up` (see [Installing & building](./install.md)). It prints a login link and a QR code. Open the link and approve the node `clots`.
+Run `clots up` on your server (see [Installing & building](./install.md)). It prints a Tailscale sign-in link and QR code—open the link and approve the `clots` node.
 
-Your tailnet must have HTTPS certificates enabled. If it does not, `clots up` tells you. Enable them in the Tailscale admin console under **DNS → HTTPS Certificates**: <https://login.tailscale.com/admin/dns>.
+Your tailnet must have HTTPS certificates enabled. If they aren't enabled yet, `clots up` will let you know. Turn them on in the Tailscale admin console under **DNS → HTTPS Certificates**: <https://login.tailscale.com/admin/dns>.
 
-When the node is ready, `clots up` prints the address. Open it on any device that is on your tailnet.
-
-In the [Clots app](./desktop.md), choose **On another machine** and enter the address:
+Once ready, `clots up` prints your server's URL and a QR code. Open that URL in a browser on any device connected to your tailnet, connect to it from the mobile app, or enter it in the [Clots desktop app](./desktop.md) under **On another machine**:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-remote-dark.png" />
@@ -30,34 +28,33 @@ In the [Clots app](./desktop.md), choose **On another machine** and enter the ad
 
 ## Turn it on in the app
 
-The server that the Clots app sets up with **On this machine** stays off the tailnet. To reach it from another device, use the app on that machine:
+When you set up the desktop app with **On this machine**, remote access starts off. To enable it from that Mac:
 
-1. Open the account menu at the bottom of the sidebar and choose **Preferences**.
+1. Click the account icon at the bottom of the sidebar and open **Preferences**.
 2. Turn on **Expose over Tailscale**.
-3. Choose **Sign in**, sign in to Tailscale in your browser, and approve the node `clots`. You sign in only the first time.
+3. Click **Sign in**, log in to Tailscale in your browser, and approve the `clots` node (only needed the first time).
 
-The dialog then shows the address of the server. The QR code button next to it shows the address as a QR code for your phone. The server keeps the choice in `~/.clots/remote-access`, so it also applies after a restart or an update.
+Once connected, **Preferences** displays your server URL along with a QR code button for your phone. Your choice is saved in `~/.clots/remote-access` and persists across restarts and updates.
 
-The address works while the app runs. When you quit the app, the server stops.
+> [!NOTE]
+> The URL stays reachable only while the Clots app is running and your Mac is awake. Also, you can only turn remote access off from the host machine itself so a remote client cannot accidentally lock itself out.
 
-You can turn remote access off only on the machine that runs clots. A device that connects over the tailnet would cut its own connection.
+## Access control
 
-## Who can connect
+By default, the sidecar uses `tailscale_owner` admission mode: only the Tailscale user who authenticated the `clots` node is allowed to connect. Other users on the tailnet and tagged devices receive `403 Forbidden`.
 
-The default admission mode is `tailscale_owner`: only the Tailscale user who logged the `clots` node in can connect. Tagged devices and other users of the tailnet get a 403 response.
+The sidecar also supports `--admission tailscale_identified` to allow any authenticated user on the tailnet, though the clots server does not expose a setting for this yet.
 
-The sidecar also has the mode `tailscale_identified`, which admits each user of the tailnet. The sidecar flag is `--admission`. The server does not expose a setting for it yet.
+For every admitted request, the sidecar sets the `Clots-User-Login` header to the caller's Tailscale login (stripping any client-supplied value).
 
-The sidecar sets the header `Clots-User-Login` to the caller's Tailscale login and removes any value that the caller sent.
+## Sidecar state and cleanup
 
-## State
-
-The sidecar keeps its Tailscale state in `~/.clots/tailscale`. It writes `status.json` there, which `clots up` and `clots status` read:
+The sidecar stores its Tailscale state in `~/.clots/tailscale/` and writes `status.json`, which `clots up`, `clots status`, and **Preferences** read:
 
 | `state` | Meaning |
 | --- | --- |
-| `needs_login` | Open the `authUrl` to log the node in |
-| `needs_https` | Enable HTTPS certificates for the tailnet |
+| `needs_login` | Open `authUrl` to authenticate the `clots` node |
+| `needs_https` | Enable HTTPS certificates in your Tailscale DNS settings |
 | `ready` | The server is reachable at `url` |
 
-To remove the node, delete it in the Tailscale admin console and delete `~/.clots/tailscale`.
+To remove the node completely, delete it in the Tailscale admin console and delete `~/.clots/tailscale/`.

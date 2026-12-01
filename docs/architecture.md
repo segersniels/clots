@@ -1,64 +1,80 @@
 # Architecture
 
-clots is a Bun and Turborepo monorepo. It uses [Effect](https://effect.website) 4 throughout: RPC, SQL, HTTP and sockets.
+clots is a Bun and Turborepo monorepo built with [Effect](https://effect.website) 4 end-to-end across RPC, SQL, HTTP, and WebSockets.
 
-```
+## Monorepo layout
+
+```text
 apps/
-  server/      Bun + Effect + Claude Agent SDK + SQLite, and the clots CLI
-  web/         React client (Vite, TanStack Router, Tailwind, shadcn)
-  desktop/     Electron window around the web client, with its own setup page
-  mobile/      Expo app for iOS and Android, with its own React Native screens
-  sidecar/     Go tsnet proxy
+  server/          Bun + Effect + Claude Agent SDK + SQLite, and the `clots` CLI
+  web/             React client (Vite, TanStack Router, Tailwind, shadcn)
+  desktop/         Electron window around the web client, with its own first-run setup UI
+  mobile/          Expo (React Native) app for iOS and Android
+  sidecar/         Go tsnet reverse proxy for Tailscale remote access
+  relay/           Cloudflare Worker that forwards mobile push notifications to Expo
+  website/         Marketing site (clots.app) and llms.txt
 packages/
-  contracts/       Effect Schema types and the RPC group
-  client-runtime/  connection, stream resume and client state
-  character/       the clot characters that bots wear, and their shapes and colors
-spikes/        throwaway scripts and end-to-end scripts
+  contracts/       Shared Effect Schema domain types and the RPC group
+  client-runtime/  WebSocket connection, stream resume, and reactive client stores
+  character/       Clot character shapes, colors, and rendering
+  oxlint/          Workspace-specific lint rules
+spikes/            Throwaway and end-to-end scripts
 ```
 
 ## Data flow
 
+```text
+client ──WebSocket /rpc──────────────────▶ server ──Agent SDK──▶ claude (one process per active bot)
+client ──WebSocket /browser/<bot>────────▶ server ──▶ agent-browser stream for that bot
+client ──HTTP /attachments/<bot>/<file>──▶ server ──▶ bot's attachments/ folder
+client ──HTTP /files/<bot>?path=...──────▶ server ──▶ files referenced in a bot's reply
+device ──HTTPS on Tailscale──────────────▶ sidecar ──▶ server on 127.0.0.1
+server ──HTTPS───────────────────────────▶ push relay (apps/relay) ──▶ Expo push service ──▶ phone
 ```
-client ──WebSocket /rpc──▶ server ──Agent SDK──▶ claude (one process per active bot)
-client ──WebSocket /browser/<bot>──▶ server ──▶ agent-browser stream of that bot
-client ──HTTP /attachments/<bot>/<file>──▶ server ──▶ the bot's attachments/ folder
-phone  ──HTTPS on the tailnet──▶ sidecar ──▶ server on 127.0.0.1
-```
 
-## Contracts
+## Contracts (`packages/contracts`)
 
-`packages/contracts` defines the domain types (`Bot`, `Message`, `Schedule`, `ThreadEvent`) and one RPC group, `ClotsRpcs`. The server and each client import the same definitions, so a change in a payload is a type error on both sides.
+`packages/contracts` defines the shared Effect Schema types (`Bot`, `Message`, `Schedule`, `ThreadEvent`, `Project`, `BotSkill`, etc.) and a single RPC group, `ClotsRpcs`. Both the server and every client import these definitions directly, so payload changes are type-checked across the boundary.
 
-## Server
+Because servers and clients can update independently, new fields are added as optional and clients tolerate servers that do not yet implement a newer RPC.
 
-- **Persistence** (`persistence/`, `bots/BotRepository.ts`, `schedules/ScheduleRepository.ts`): SQLite through `@effect/sql-sqlite-bun`, with the Effect migrator. The tables are `bots`, `threads`, `messages`, `schedules` and `projects`.
-- **Bot sessions** (`bots/BotSessions.ts`): one long-lived `query()` per active bot. A queue feeds the prompts as streaming input, so a new message steers the running session. The session id goes to the `threads` table, and the next start resumes it. A session starts with the first message, not with the server.
-- **Approvals**: sessions run in the `auto` permission mode. When its classifier cannot decide, the SDK's `canUseTool` callback puts a request in the live state of the thread and waits for the operator's decision.
-- **clots tools**: each session gets an in-process MCP server, `clots`. `request_handoff` pauses the bot until the operator is done in the browser. `list_bots`, `read_bot_thread` and `send_bot_message` let a bot see and message the other bots of its project. `clone_bot` and `delete_bot` let a bot make clones for a task and remove them.
-- **Scheduler** (`schedules/Scheduler.ts`): checks each 15 seconds for due routines and sends their prompts.
-- **Browser** (`browser/`): each bot gets its own agent-browser session, profile and stream port through environment variables. clots starts each bot's Chrome itself (`BotChrome.ts`), headless and without the automation switch, so sites see a normal browser. The `bin/agent-browser` wrapper comes first in a bot's PATH: it starts that Chrome before a command, and the real agent-browser attaches to it over its DevTools port. The host's Chromium or Chrome comes first. Without one, clots uses a Chrome for Testing that `agent-browser install` downloads into `~/.clots/tools` (`BrowserInstall.ts`): `clots up` and the Mac app download it during setup, and the server downloads it in the background when it starts without one. `BrowserProxy.ts` relays the stream WebSocket, because agent-browser accepts loopback clients only.
-- **Claude environment** (`bots/ClaudeEnvironment.ts`): removes API credentials and the variables of a parent Claude Code session, and sets `CLAUDE_CODE_ENTRYPOINT=clots`.
+## Server (`apps/server`)
+
+- **Persistence** (`persistence/`, `bots/BotRepository.ts`, `schedules/ScheduleRepository.ts`, `projects/ProjectRepository.ts`, `push/PushDevices.ts`): SQLite via `@effect/sql-sqlite-bun` with the Effect migrator. Tables: `bots`, `threads`, `messages`, `message_search` (FTS5 full-text index), `schedules`, `projects`, `settings`, and `push_devices`.
+- **Bot sessions** (`bots/BotSessions.ts`): Maintains one long-lived Agent SDK `query()` per active bot, fed by a streaming input queue so follow-up messages can steer an active turn. Sessions start lazily on the first message, store their `sdk_session_id` in `threads`, and resume across restarts (including reattaching to in-flight Claude sessions via PID and transcript sync). Active subagents and background shell commands are tracked in live thread state.
+- **Approvals**: Sessions run in `auto` permission mode. When Claude Code's classifier cannot decide on a tool call, the SDK's `canUseTool` callback publishes a pending approval to the thread's live state and waits for the operator's decision.
+- **In-process `clots` MCP tools** (`bots/BotSessions.ts`): Every session receives a local MCP server exposing:
+  - Browser interaction: `request_handoff` (pause for manual browser takeover) and `request_login` (ask to copy another bot's site login).
+  - Teamwork (scoped to the bot's project): `list_bots`, `read_bot_thread`, `send_bot_message`, `clone_bot`, `delete_bot`.
+  - Self-management: `update_bot`, `save_bot_skill`, `create_routine`, `list_routines`, `update_routine`, `delete_routine`.
+- **Bot skills** (`bots/BotPlugin.ts`): Stores a bot's private skills as a local Claude Code plugin in `~/.clots/bots/<bot id>/plugin/skills/<name>/SKILL.md` so only that bot (and its clones) loads them.
+- **Scheduler** (`schedules/Scheduler.ts`): Polls every 15 seconds for due routines and dispatches them either into the bot's main thread or into a dedicated routine clone.
+- **Browser** (`browser/`): Each bot gets its own `agent-browser` session, persistent Chrome profile, and stream port via environment variables. `BotChrome.ts` launches headless Chrome without the automation flag so sites see a normal browser, invoked via the `bin/agent-browser` wrapper on the bot's `PATH`. System Chrome/Chromium is preferred; otherwise clots downloads Chrome for Testing into `~/.clots/tools` (`BrowserInstall.ts`). `BrowserProxy.ts` relays the browser stream WebSocket since `agent-browser` only accepts loopback connections, and `Logins.ts` handles domain-scoped cookie/storage sharing between bots.
+- **Push notifications** (`push/PushNotifications.ts`): Sends notifications through `apps/relay` (`https://push.clots.app`) to registered Expo push tokens when a bot finishes or needs attention, suppressing pushes if the operator is actively viewing that conversation.
+- **Claude environment** (`bots/ClaudeEnvironment.ts`): Strips API credentials and parent Claude Code session variables before spawning `claude`, and sets `CLAUDE_CODE_ENTRYPOINT=clots`.
 
 ## Thread streams and resume
 
-A client subscribes with `SubscribeThread({ botId, afterSequence })`. The server:
+Clients subscribe with `SubscribeThread({ botId, afterSequence })`. The server:
 
-1. Subscribes to the live events of the bot.
-2. Replays the stored messages with a sequence after `afterSequence`.
-3. Sends the live state (status, running tool calls, approvals, handoff).
-4. Sends live events: `Message` (stored, with a sequence) and `Live` (a new live state). A reply arrives whole, as a `Message`, when the bot finishes it.
+1. Subscribes to live events for the bot.
+2. Replays stored messages with `sequence > afterSequence` (or the latest page when `afterSequence` is `0`; older history is paged via `GetMessages`).
+3. Emits the current `Live` state (status, running tool steps, pending approvals, handoff, login request, and background tasks).
+4. Streams new `Message` (durable, sequenced) and `Live` (ephemeral) events.
 
-Stored messages are the durable log. The live state is in memory only. After a dropped connection, the client subscribes again with its last sequence and gets only what it missed.
+Stored messages form the durable log while live state stays in memory. After a disconnect, the client resubscribes from its last sequence and receives only what it missed.
 
-## Client runtime
+## Client runtime (`packages/client-runtime`)
 
-`packages/client-runtime` owns the connection and the state. It uses only the global `WebSocket`, so the same package serves the web client and a future React Native app.
+`packages/client-runtime` owns the WebSocket connection, reconnection/resume logic, shared formatting/templates, and reactive state. It relies only on the standard global `WebSocket`, allowing the web client and mobile app to share the same runtime.
 
-- `makeClotsClient(origin)` returns stores (`bots`, `thread(botId)`, `schedules(botId)`, `connection`) and commands.
-- A store has `get()` and `subscribe()`, which fits React's `useSyncExternalStore`.
-- A store runs its server stream only while a view observes it, and keeps its value and its resume cursor when the view goes away.
-- `applyThreadEvent` is the pure reducer for a thread.
+- `makeClotsClient(origin)` returns stores (`bots`, `projects`, `thread(botId)`, `schedules(botId)`, `skills(botId)`, `botSkills(botId)`, `remoteAccess`, `connection`) and RPC command helpers.
+- Each store exposes `get()` and `subscribe()`, plugging directly into React's `useSyncExternalStore`.
+- Stores open their underlying server stream only while at least one view subscribes, retaining cached state and resume cursors when unsubscribed.
+- `applyThreadEvent` is the pure reducer for thread events.
 
-## Web client
+## Clients
 
-`apps/web` is a Vite app with file-based TanStack Router routes. All controls are [shadcn](https://ui.shadcn.com) components (Base UI variant) in `src/components/ui`. The thread uses the shadcn chat parts: `MessageScroller`, `Message`, `Bubble` and `InputGroup`. The message field is a [TipTap](https://tiptap.dev) editor, so skills and bot mentions show as chips. The theme is the set of shadcn CSS variables in `src/styles.css`.
+- **Web client (`apps/web`)**: Vite + TanStack Router (file-based routes) + Tailwind CSS + [shadcn](https://ui.shadcn.com) (Base UI) components in `src/components/ui`. The chat composer uses [TipTap](https://tiptap.dev) for inline skill and bot-mention chips. Theme tokens live in `src/styles.css`.
+- **Desktop app (`apps/desktop`)**: Electron shell that loads either the local/remote web client or its bundled setup page (`apps/web/setup.html`).
+- **Mobile app (`apps/mobile`)**: Expo / React Native app with Expo Router, NativeWind, Skia-rendered clot characters, native markdown rendering, file/image attachments, and Expo push notifications.

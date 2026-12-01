@@ -1,46 +1,57 @@
 # Configuration
 
-clots needs no configuration file. A few environment variables change where it keeps data and which port it uses.
+clots doesn't require a configuration file. A small set of environment variables controls where data is stored, which port the server listens on, and which Claude account it uses.
 
 ## Environment variables
 
-| Variable | Default | Meaning |
+| Variable | Default | Purpose |
 | --- | --- | --- |
-| `CLOTS_HOME` | `~/.clots` | The data directory |
-| `CLOTS_PORT` | `4587` | The loopback port of the server |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | The Claude Code account that the bots use |
-| `AGENT_BROWSER_EXECUTABLE_PATH` | the system Chromium or Chrome, else the Chrome for Testing in `~/.clots/tools` | The browser that the bots start |
-| `CLOTS_TAILNET` | `on` | `off` keeps the server off the tailnet. `clots up --local` sets it. A choice in **Preferences** in the app replaces it |
+| `CLOTS_HOME` | `~/.clots` | Data directory for the database, bot folders, and Tailscale state |
+| `CLOTS_PORT` | `4587` | Loopback port the server binds to |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code config directory (determines which Claude account bots use) |
+| `CLOTS_TAILNET` | `on` | Set to `off` to keep the server off Tailscale. `clots up --local` sets this; toggling **Expose over Tailscale** in **Preferences** overrides it |
+| `AGENT_BROWSER_EXECUTABLE_PATH` | System Chrome/Chromium, or Chrome for Testing in `~/.clots/tools` | Override the Chrome/Chromium binary used by bot browsers |
 
-`clots up` copies `PATH` and these variables from your shell into the background service. Run `clots up` again after you change one.
+`clots up` captures `PATH`, `CLOTS_HOME`, `CLOTS_PORT`, `CLOTS_TAILNET`, and `CLAUDE_CONFIG_DIR` from your shell into the background service. Re-run `clots up` after changing any of those variables.
 
-To use a second Claude account, log in with another config directory and start clots with it:
+### Running a second instance or Claude account
+
+To run a separate clots server with a different Claude account, log in using another `CLAUDE_CONFIG_DIR` and pass a separate data directory and port:
 
 ```shell
 CLAUDE_CONFIG_DIR=~/.claude-work claude auth login
 CLAUDE_CONFIG_DIR=~/.claude-work CLOTS_HOME=~/.clots-work CLOTS_PORT=4588 clots serve
 ```
 
-## The data directory
+## Data directory layout
 
-```
+```text
 ~/.clots/
-  clots.db            SQLite: bots, threads, messages, schedules, projects
-  bots/<bot id>/      The working directory of one bot
-    memory/           The bot's own memory (Claude Code's automatic memory)
-    CLAUDE.md         Optional notes that load into each session
-    attachments/      The files that you sent to the bot
-    .browser-profile/ The bot's browser profile, with its logins
-  tailscale/          The state of the sidecar, and status.json
-  tools/              The Chrome for Testing of the bots, when the host has no Chrome
+  clots.db                  SQLite database (bots, threads, messages, schedules, projects, push devices)
+  remote-access             Saved toggle choice for Tailscale remote access
+  bots/<bot id>/            Per-bot directory
+    memory/                 Bot's automatic Claude Code memory
+    CLAUDE.md               Optional instructions/notes loaded into every session
+    plugin/skills/          Bot's own private skills (one folder with SKILL.md per skill)
+    attachments/            Files uploaded to the bot in chat
+    .browser-profile/       Persistent Chrome profile and logins for this bot
+  tailscale/                Tailscale sidecar state and status.json
+  tools/                    Downloaded Chrome for Testing (when no system Chrome is present)
+  logs/                     Rotating client diagnostics logs (diagnostics.log)
 ```
 
-Back up the whole directory to keep your bots. The Claude Code session files are in the Claude config directory (`~/.claude/projects`), not in `~/.clots`.
+Back up `~/.clots` to preserve your bots, chat history, routines, skills, and browser profiles. Note that Claude Code's underlying session transcripts are stored in your Claude config directory (`~/.claude/projects/`), not inside `~/.clots`.
 
-## What the bots load
+## What bots inherit from Claude Code
 
-clots starts Claude Code with the setting sources `user`, `project` and `local`. Your bots therefore get your Claude Code skills, plugins, MCP servers and claude.ai connectors, and your permission rules from `~/.claude/settings.json`.
+clots starts each Claude Code session with the `user`, `project`, and `local` setting sources enabled. Bots automatically have access to your Claude Code skills, plugins, MCP servers, claude.ai connectors, and permission rules from `~/.claude/settings.json`.
+
+If a bot belongs to a project with a directory, it also loads that directory's `CLAUDE.md`, project skills, and `.claude` settings.
 
 ## Permissions
 
-Bots run in the permission mode `auto`. A classifier in Claude Code allows or denies each tool call. Only when it cannot decide, the call goes to you as an approval in the thread. The `AskUserQuestion` tool is off, so a bot asks its questions in plain chat.
+Bots run in Claude Code's `auto` permission mode:
+
+- Claude Code's built-in classifier automatically allows safe tool calls and blocks dangerous ones.
+- When the classifier cannot decide, the tool call pauses and appears as an approval card in the chat thread.
+- The `AskUserQuestion` tool is disabled so bots ask clarifying questions directly in chat instead of blocking on a CLI prompt.
