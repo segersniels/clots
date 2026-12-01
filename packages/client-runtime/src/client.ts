@@ -62,8 +62,11 @@ export interface ClotsClient {
     place: { beforeSequence: number } | { afterSequence: number },
     limit: number,
   ): Promise<ReadonlyArray<Message>>;
-  /** Counts the operator as a viewer of the bot's conversation until the returned function runs. A viewed bot does not turn unread. */
-  viewBot(botId: BotId): () => void;
+  /**
+   * Counts the operator as a viewer of the bot's conversation until the returned function runs. A
+   * viewed bot does not turn unread. While `focused` holds, the phones stay quiet about the bot.
+   */
+  viewBot(botId: BotId, focused: Store<boolean>): () => void;
   schedules(botId: BotId): Store<ReadonlyArray<Schedule>>;
   skills(botId: BotId): Store<ReadonlyArray<Skill>>;
   /** Follows the skills that only this bot has, from its files. It holds `null` until the first list arrives. */
@@ -335,17 +338,43 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     readMessages: (botId, place, limit) =>
       call((rpc) => rpc.GetMessages({ botId, ...place, limit })),
 
-    viewBot: (botId) => {
-      // A dropped connection ends the view, so the client views the bot again.
-      const fiber = runtime.runFork(
-        Effect.service(Rpc).pipe(
-          Effect.flatMap((rpc) => Stream.runDrain(rpc.ViewBot({ botId }))),
-          Effect.ignore,
-          Effect.repeat(RetrySchedule.spaced("1 second")),
-        ),
-      );
+    viewBot: (botId, focused) => {
+      const openView = (isFocused: boolean) => {
+        // A dropped connection ends the view, so the client views the bot again.
+        const fiber = runtime.runFork(
+          Effect.service(Rpc).pipe(
+            Effect.flatMap((rpc) => Stream.runDrain(rpc.ViewBot({ botId, focused: isFocused }))),
+            Effect.ignore,
+            Effect.repeat(RetrySchedule.spaced("1 second")),
+          ),
+        );
 
-      return () => void runtime.runFork(Fiber.interrupt(fiber));
+        return () => void runtime.runFork(Fiber.interrupt(fiber));
+      };
+
+      // The focused view comes next to the plain one, so the bot has a viewer at each moment.
+      const closeView = openView(false);
+      let closeFocusedView: (() => void) | undefined;
+
+      const followFocus = () => {
+        if (!focused.get()) {
+          closeFocusedView?.();
+          closeFocusedView = undefined;
+
+          return;
+        }
+
+        closeFocusedView ??= openView(true);
+      };
+
+      const stopFollowing = focused.subscribe(followFocus);
+      followFocus();
+
+      return () => {
+        stopFollowing();
+        closeFocusedView?.();
+        closeView();
+      };
     },
 
     schedules: (botId) => {

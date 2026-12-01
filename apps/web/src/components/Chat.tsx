@@ -60,6 +60,7 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
+import { windowFocused } from "../lib/window-focus.ts";
 import { releasePreview, sentMessages, type SentMessage } from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
@@ -583,7 +584,7 @@ export function Chat({
   onJumped?: () => void;
 }) {
   // The open conversation is read, even while the window is in the background, so the bot does not turn unread.
-  useMountEffect(() => client.viewBot(botId));
+  useMountEffect(() => client.viewBot(botId, windowFocused));
   const thread = useStore(client.thread(botId));
   // After the app starts again, the thread shows its last messages from before, until the server sends the history.
   const [cached] = useState(() => (thread.synced ? null : readCachedThread(botId)));

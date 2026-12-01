@@ -297,6 +297,8 @@ interface BotRuntime {
   restart: { readonly prompts: Array<SDKUserMessage> } | null;
   /** The open conversation views of the bot, on any device. A turn that ends while nobody views it marks the bot unread. */
   viewers: number;
+  /** The views of the bot's conversation that the operator looks at now, on any device. */
+  focusedViewers: number;
   /** Whether the operator pressed Stop during the running turn. The SDK ends that turn as a failure. */
   stopping: boolean;
   /** When the last turn ended, in Unix milliseconds. */
@@ -455,8 +457,10 @@ export class BotSessions extends Context.Service<
     /** Tells when the bot's last turn ended, or `undefined` when none ended since the server started. */
     turnEndedAt(botId: BotId): number | undefined;
     events(botId: BotId): PubSub.PubSub<ThreadEvent>;
-    /** Counts the operator as a viewer of the bot's conversation until the scope closes. */
-    view(botId: BotId): Effect.Effect<void, never, Scope.Scope>;
+    /** Counts the operator as a viewer of the bot's conversation until the scope closes. A focused viewer looks at it now. */
+    view(botId: BotId, focused: boolean): Effect.Effect<void, never, Scope.Scope>;
+    /** Tells whether the operator looks at the bot's conversation now, on any device. */
+    hasFocus(botId: BotId): boolean;
     /** Counts a client as a watcher of the bot's browser until the scope closes. A watched browser stays open. */
     watchBrowser(botId: BotId): Effect.Effect<void, never, Scope.Scope>;
     /** Fires when the status of a bot changes. */
@@ -512,6 +516,7 @@ export class BotSessions extends Context.Service<
           leftover: null,
           restart: null,
           viewers: 0,
+          focusedViewers: 0,
           stopping: false,
           turnEndedAt: undefined,
           browserWatchers: 0,
@@ -2405,11 +2410,20 @@ export class BotSessions extends Context.Service<
         live: (botId) => runtimeFor(botId).live,
         turnEndedAt: (botId) => runtimeFor(botId).turnEndedAt,
         events: (botId) => runtimeFor(botId).events,
-        view: (botId) =>
-          Effect.acquireRelease(
-            Effect.sync(() => void (runtimeFor(botId).viewers += 1)),
-            () => Effect.sync(() => void (runtimeFor(botId).viewers -= 1)),
-          ),
+        view: (botId, focused) => {
+          const count = (change: 1 | -1) =>
+            Effect.sync(() => {
+              const runtime = runtimeFor(botId);
+              runtime.viewers += change;
+
+              if (focused) {
+                runtime.focusedViewers += change;
+              }
+            });
+
+          return Effect.acquireRelease(count(1), () => count(-1));
+        },
+        hasFocus: (botId) => runtimeFor(botId).focusedViewers > 0,
         watchBrowser: (botId) =>
           Effect.acquireRelease(
             Effect.sync(() => void (runtimeFor(botId).browserWatchers += 1)),

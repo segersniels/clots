@@ -1,7 +1,7 @@
 import { ClotsRpcs } from "@clots/contracts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { expect, test } from "bun:test";
-import { Effect, Layer } from "effect";
+import { Effect, Fiber, Layer, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,8 @@ import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { Sidecar } from "../sidecar/Sidecar.ts";
 import { HandlersLayer } from "./Handlers.ts";
 
-test("a clone does not move on its own, and the move of its bot takes it along", async () => {
+/** Builds the services of a server with an empty database. */
+const makeServices = () => {
   const config = Layer.succeed(ClotsConfig, {
     home: mkdtempSync(join(tmpdir(), "clots-test-")),
     port: 0,
@@ -26,7 +27,8 @@ test("a clone does not move on its own, and the move of its bot takes it along",
     webDevPort: undefined,
     tailnet: false,
   });
-  const services = BotSessions.layer.pipe(
+
+  return BotSessions.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         BotRepository.layer,
@@ -40,7 +42,9 @@ test("a clone does not move on its own, and the move of its bot takes it along",
     Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
     Layer.provideMerge(config),
   );
+};
 
+test("a clone does not move on its own, and the move of its bot takes it along", async () => {
   const program = Effect.gen(function* () {
     const bots = yield* BotRepository;
     const projects = yield* ProjectRepository;
@@ -64,10 +68,52 @@ test("a clone does not move on its own, and the move of its bot takes it along",
   });
 
   const { siteId, refusal, afterRefusal, afterMove } = await Effect.runPromise(
-    program.pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(services)))),
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+    ),
   );
 
   expect(refusal._tag).toBe("CloneIsReadOnly");
   expect(afterRefusal).toEqual([null, null]);
   expect(afterMove).toEqual([siteId, siteId]);
+});
+
+test("only a focused view counts as the operator who looks at the conversation", async () => {
+  const program = Effect.gen(function* () {
+    const bots = yield* BotRepository;
+    const sessions = yield* BotSessions;
+    const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+    const scout = yield* bots.create({
+      name: "Scout",
+      instructions: "",
+      color: "blue",
+      shape: "drop",
+    });
+    const view = (focused?: boolean) =>
+      Effect.forkScoped(Stream.runDrain(rpc.ViewBot({ botId: scout.id, focused })));
+
+    yield* view();
+    yield* Effect.sleep("20 millis");
+    const inBackground = sessions.hasFocus(scout.id);
+
+    const focusedView = yield* view(true);
+    yield* Effect.sleep("20 millis");
+    const inFront = sessions.hasFocus(scout.id);
+
+    yield* Fiber.interrupt(focusedView);
+    yield* Effect.sleep("20 millis");
+    const afterBlur = sessions.hasFocus(scout.id);
+
+    return { inBackground, inFront, afterBlur };
+  });
+
+  const focus = await Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+    ),
+  );
+
+  expect(focus).toEqual({ inBackground: false, inFront: true, afterBlur: false });
 });

@@ -291,8 +291,15 @@ export class ClotsRpcs extends RpcGroup.make(
     success: Schema.Array(Message),
     error: BotNotFound,
   }),
-  /** Counts the operator as a viewer of the bot's conversation while the stream is open. A bot turns unread only while nobody views it. */
-  Rpc.make("ViewBot", { payload: { botId: BotId }, error: BotNotFound, stream: true }),
+  /**
+   * Counts the operator as a viewer of the bot's conversation while the stream is open. A bot turns
+   * unread only while nobody views it. A `focused` view also keeps the phones quiet about the bot.
+   */
+  Rpc.make("ViewBot", {
+    payload: { botId: BotId, focused: Schema.optional(Schema.Boolean) },
+    error: BotNotFound,
+    stream: true,
+  }),
   /** Stores the operator's message under `messageId`, which the client makes, so it can match the stored copy to the one it shows while sending. */
   Rpc.make("SendMessage", {
     payload: {

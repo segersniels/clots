@@ -26,6 +26,7 @@ import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import { showOpenBot } from "@/components/bot-notifications";
+import { appFocused } from "@/utils/app-focus";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -154,7 +155,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const hasOlder = thread.synced && (thread.messages[0]?.sequence ?? 1) > 1;
 
   // The open conversation is read, so the bot does not turn unread while the operator looks at it.
-  useMountEffect(() => client.viewBot(bot.id));
+  useMountEffect(() => client.viewBot(bot.id, appFocused));
 
   /**
    * Reads the open bot, as the web client does: when it opens, and when a turn ends while it is

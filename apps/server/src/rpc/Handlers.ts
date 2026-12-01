@@ -118,7 +118,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
     yield* Stream.fromPubSub(sessions.statusChanges).pipe(
       Stream.mapEffect(() => summaries),
       Stream.runForEach((list) => {
-        const changed = botsToNotify(before, list);
+        // The operator reads the conversation that they look at on any device, so it needs no push.
+        const changed = botsToNotify(before, list).filter((bot) => !sessions.hasFocus(bot.id));
         before = list;
         const unreadCount = list.filter((bot) => bot.unread).length;
 
@@ -306,11 +307,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         ),
 
       // The stream sends nothing. It lives as long as the conversation is on screen, so the operator views the bot until it ends.
-      ViewBot: ({ botId }) =>
+      ViewBot: ({ botId, focused = false }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             yield* requireBot(botId);
-            yield* sessions.view(botId);
+            yield* sessions.view(botId, focused);
 
             return Stream.never;
           }),
