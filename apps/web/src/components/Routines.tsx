@@ -424,7 +424,7 @@ export function Routines({ bot }: { bot: BotSummary }) {
     }, CLOSE_MS);
   };
 
-  if (isClone && schedules.length === 0) {
+  if (isClone && (schedules === null || schedules.length === 0)) {
     return null;
   }
 
@@ -445,9 +445,11 @@ export function Routines({ bot }: { bot: BotSummary }) {
         )}
       </div>
 
-      {schedules.length === 0 && <p className={PANE_EMPTY}>No routines yet.</p>}
+      {schedules !== null && schedules.length === 0 && (
+        <p className={PANE_EMPTY}>No routines yet.</p>
+      )}
 
-      {schedules.length > 0 && (
+      {schedules !== null && schedules.length > 0 && (
         <div className="-mb-1">
           {schedules.map((schedule) => (
             <RoutineRow

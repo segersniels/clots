@@ -25,7 +25,7 @@ export function Routines({ server: { client }, bot }: { server: Server; bot: Bot
     });
 
   // A clone with no routine has nothing to show, and cannot add one.
-  if (isClone && schedules.length === 0) {
+  if (isClone && (schedules === null || schedules.length === 0)) {
     return null;
   }
 
@@ -38,11 +38,11 @@ export function Routines({ server: { client }, bot }: { server: Server; bot: Bot
         )
       }
     >
-      {schedules.length === 0 && (
+      {schedules !== null && schedules.length === 0 && (
         <Text className="px-1 text-sm text-muted-foreground">No routines yet.</Text>
       )}
 
-      {schedules.length > 0 && (
+      {schedules !== null && schedules.length > 0 && (
         <View className="gap-1">
           {schedules.map((schedule) => (
             <RoutineRow

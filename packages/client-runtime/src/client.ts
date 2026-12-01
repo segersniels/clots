@@ -67,7 +67,8 @@ export interface ClotsClient {
    * viewed bot does not turn unread. While `focused` holds, the phones stay quiet about the bot.
    */
   viewBot(botId: BotId, focused: Store<boolean>): () => void;
-  schedules(botId: BotId): Store<ReadonlyArray<Schedule>>;
+  /** Follows the routines of a bot. It holds `null` until the first list arrives. */
+  schedules(botId: BotId): Store<ReadonlyArray<Schedule> | null>;
   skills(botId: BotId): Store<ReadonlyArray<Skill>>;
   /** Follows the skills that only this bot has, from its files. It holds `null` until the first list arrives. */
   botSkills(botId: BotId): Store<ReadonlyArray<BotSkill> | null>;
@@ -302,7 +303,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
   };
 
   const threads = new Map<BotId, ReturnType<typeof makeThreadStore>>();
-  const schedules = new Map<BotId, Store<ReadonlyArray<Schedule>>>();
+  const schedules = new Map<BotId, Store<ReadonlyArray<Schedule> | null>>();
   const skills = new Map<BotId, Store<ReadonlyArray<Skill>>>();
   const botSkills = new Map<BotId, Store<ReadonlyArray<BotSkill> | null>>();
 
@@ -383,9 +384,9 @@ export const makeClotsClient = (origin: string): ClotsClient => {
         return existing;
       }
 
-      const store = makeStreamStore<ReadonlyArray<Schedule>, ReadonlyArray<Schedule>>(
+      const store = makeStreamStore<ReadonlyArray<Schedule> | null, ReadonlyArray<Schedule>>(
         "schedules",
-        [],
+        null,
         (rpc) => rpc.WatchSchedules({ botId }),
         (_, list) => list,
       );

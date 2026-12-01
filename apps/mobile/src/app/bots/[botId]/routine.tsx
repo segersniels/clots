@@ -17,7 +17,7 @@ function RoutineSheet({
   id: string | undefined;
 }) {
   const schedules = useStore(client.schedules(bot.id));
-  const schedule = schedules.find((other) => other.id === id);
+  const schedule = schedules?.find((other) => other.id === id);
   if (id !== undefined && schedule === undefined) {
     return null;
   }
