@@ -56,7 +56,7 @@ A bot has a name, a character, instructions, a model and its own working directo
 - **Routines** send a prompt on a schedule, such as "Morning briefing, every day at 9:00".
 - **Approvals** ask you before a bot runs a risky tool.
 - **The bot's screen** shows its browser live. You can take over for a login or a captcha.
-- **Teamwork**: a bot can message other bots, and clone a bot to split a task.
+- **Teamwork**: a bot can message the other bots of its project, and clone a bot to split a task.
 
 ## Docs
 

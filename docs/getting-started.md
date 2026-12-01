@@ -45,9 +45,9 @@ When you start the app, it opens the bot that was open last.
 
 ## Bots that work together
 
-Each bot can list the other bots, read their threads and send them a message. Mention a bot with `@` to tell your bot which one you mean. A message from a bot starts a turn of the other bot, and the answer stays in that bot's own thread.
+Each bot can list the other bots of its project, read their threads and send them a message. The bots without a project are a group of their own. A bot cannot reach a bot of another project. Mention a bot with `@` to tell your bot which one you mean. A message from a bot starts a turn of the other bot, and the answer stays in that bot's own thread.
 
-A bot can also clone a bot and give the clone a task, for example one clone per pull request. The clone works in its own thread and reports back to the bot that made it.
+A bot can also clone a bot of its project and give the clone a task, for example one clone per pull request. The clone works in its own thread and reports back to the bot that made it.
 
 - The sidebar shows clones under the bot that made them.
 - A bot can have 10 clones at most. A clone cannot make clones.

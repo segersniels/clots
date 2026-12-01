@@ -63,6 +63,7 @@ import {
   makeBrowserEnvironment,
 } from "../browser/BrowserEnvironment.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
+import { botsInProjectOf, lookUpBot } from "./BotLookup.ts";
 import {
   botPlugins,
   botSkillsSignature,
@@ -634,17 +635,9 @@ export class BotSessions extends Context.Service<
             });
           });
 
-      /** Finds a bot by its id or by its name, which the operator writes as `@Name`. */
-      const findBot = (reference: string) =>
-        repository.list.pipe(
-          Effect.map((bots) =>
-            bots.find(
-              (bot) =>
-                bot.id === reference ||
-                bot.name.toLowerCase() === reference.replace(/^@/, "").toLowerCase(),
-            ),
-          ),
-        );
+      /** Finds a bot for a clots tool. The list is read anew, because the caller's project can have changed since its session started. */
+      const findBot = (callerId: BotId, reference: string) =>
+        repository.list.pipe(Effect.map((bots) => lookUpBot(bots, callerId, reference)));
 
       /** Counts the clones that a bot made, which it reports to and deletes. */
       const clonesMadeBy = (bots: ReadonlyArray<StoredBot>, self: StoredBot) =>
@@ -756,11 +749,14 @@ export class BotSessions extends Context.Service<
       /** Lists the bots of the target's project that are logged in on the site of a page. Without its own Chrome, a bot cannot copy logins. */
       const loginSourcesFor = (target: StoredBot, url: string) =>
         repository.list.pipe(
-          Effect.flatMap((bots) =>
-            botChrome(target) === undefined
+          Effect.flatMap((bots) => {
+            // A session keeps the bot as it was at its start, and its project can have changed since.
+            const current = bots.find((bot) => bot.id === target.id) ?? target;
+
+            return botChrome(target) === undefined
               ? Effect.succeed([])
-              : Effect.promise(() => findLoginSources(target, bots, url)),
-          ),
+              : Effect.promise(() => findLoginSources(current, bots, url));
+          }),
         );
 
       const toLoginSource = ({
@@ -903,7 +899,7 @@ export class BotSessions extends Context.Service<
           tools: [
             tool(
               "clone_bot",
-              "Make a clone of a clots bot and give it a task. The clone works in its own thread and reports back to you with send_bot_message. Use it to split work, for example one clone per pull request.",
+              "Make a clone of a clots bot of your project and give it a task. The clone works in its own thread and reports back to you with send_bot_message. Use it to split work, for example one clone per pull request.",
               {
                 task: z
                   .string()
@@ -933,11 +929,9 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
-                const source =
-                  reference === undefined ? self : await Effect.runPromise(findBot(reference));
-
-                if (source === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
+                const source = await Effect.runPromise(findBot(self.id, reference ?? self.id));
+                if (typeof source === "string") {
+                  return toolText(source);
                 }
 
                 if (source.clonedFrom !== null) {
@@ -982,9 +976,9 @@ export class BotSessions extends Context.Service<
               "Delete a clone: a clone that you made, or yourself when you are a clone and the operator asked you to in their message. Never do it on your own after a task. It deletes the clone's thread, notes and browser. A bot that the operator made cannot be deleted this way.",
               { bot: z.string().describe("The clone's id or name, or your own.") },
               async ({ bot: reference }) => {
-                const target = await Effect.runPromise(findBot(reference));
-                if (target === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
+                const target = await Effect.runPromise(findBot(self.id, reference));
+                if (typeof target === "string") {
+                  return toolText(target);
                 }
 
                 // Only clones can go this way: the clone itself, or its orchestrator. The operator's own bots stay.
@@ -1167,11 +1161,11 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               "list_bots",
-              "List the other clots bots with their id, status, project and Claude Code session.",
+              "List the other clots bots of your project with their id, status, project and Claude Code session.",
               {},
               async () => {
                 const bots = await Effect.runPromise(repository.list);
-                const lines = bots
+                const lines = botsInProjectOf(bots, self.id)
                   .filter((bot) => bot.id !== self.id)
                   .map((bot) =>
                     [
@@ -1183,12 +1177,12 @@ export class BotSessions extends Context.Service<
                     ].join(" | "),
                   );
 
-                return toolText(lines.join("\n") || "There are no other bots.");
+                return toolText(lines.join("\n") || "There are no other bots in your project.");
               },
             ),
             tool(
               "read_bot_thread",
-              "Read the recent messages and the live status of another clots bot, to see what it works on.",
+              "Read the recent messages and the live status of another clots bot of your project, to see what it works on.",
               {
                 bot: z.string().describe("The bot's id, or its name such as @Engineer."),
                 count: z
@@ -1200,9 +1194,9 @@ export class BotSessions extends Context.Service<
                   .describe("How many recent messages. The default is 20."),
               },
               async ({ bot: reference, count = 20 }) => {
-                const bot = await Effect.runPromise(findBot(reference));
-                if (bot === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
+                const bot = await Effect.runPromise(findBot(self.id, reference));
+                if (typeof bot === "string") {
+                  return toolText(bot);
                 }
 
                 const messages = (
@@ -1227,7 +1221,7 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               "send_bot_message",
-              "Send a message to another clots bot. It arrives in that bot's thread and starts its turn. Its answer stays in its own thread: read it later with read_bot_thread.",
+              "Send a message to another clots bot of your project. It arrives in that bot's thread and starts its turn. Its answer stays in its own thread: read it later with read_bot_thread.",
               {
                 bot: z.string().describe("The bot's id, or its name such as @Engineer."),
                 text: z
@@ -1237,9 +1231,9 @@ export class BotSessions extends Context.Service<
                   ),
               },
               async ({ bot: reference, text }) => {
-                const bot = await Effect.runPromise(findBot(reference));
-                if (bot === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
+                const bot = await Effect.runPromise(findBot(self.id, reference));
+                if (typeof bot === "string") {
+                  return toolText(bot);
                 }
 
                 if (bot.id === self.id) {
@@ -1270,17 +1264,9 @@ export class BotSessions extends Context.Service<
                   ),
               },
               async ({ bot: reference, name, instructions }) => {
-                const target =
-                  reference === undefined ? self : await Effect.runPromise(findBot(reference));
-
-                if (target === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
-                }
-
-                if (target.projectId !== self.projectId) {
-                  return toolText(
-                    `@${target.name} is not in your project, so only the operator can change it.`,
-                  );
+                const target = await Effect.runPromise(findBot(self.id, reference ?? self.id));
+                if (typeof target === "string") {
+                  return toolText(target);
                 }
 
                 if (instructions !== undefined && target.clonedFrom !== null) {
@@ -1289,16 +1275,18 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
-                // Bots find each other by name, so two bots must not share one.
+                // Bots find the bots of their project by name, so two of them must not share one.
                 const bots = await Effect.runPromise(repository.list);
                 const nameTaken =
                   name !== undefined &&
-                  bots.some(
+                  botsInProjectOf(bots, target.id).some(
                     (bot) => bot.id !== target.id && bot.name.toLowerCase() === name.toLowerCase(),
                   );
 
                 if (nameTaken) {
-                  return toolText(`Another bot is called ${name} already. Pick another name.`);
+                  return toolText(
+                    `Another bot in your project is called ${name} already. Pick another name.`,
+                  );
                 }
 
                 const changes = { name, instructions };
@@ -1343,17 +1331,9 @@ export class BotSessions extends Context.Service<
                   ),
               },
               async ({ bot: reference, name, description, body, previous_name }) => {
-                const target =
-                  reference === undefined ? self : await Effect.runPromise(findBot(reference));
-
-                if (target === undefined) {
-                  return toolText(`No bot is called ${reference}. list_bots shows the bots.`);
-                }
-
-                if (target.projectId !== self.projectId) {
-                  return toolText(
-                    `@${target.name} is not in your project, so only the operator can change it.`,
-                  );
+                const target = await Effect.runPromise(findBot(self.id, reference ?? self.id));
+                if (typeof target === "string") {
+                  return toolText(target);
                 }
 
                 if (target.clonedFrom !== null) {
@@ -1429,12 +1409,16 @@ export class BotSessions extends Context.Service<
                 }
 
                 const sources = await Effect.runPromise(loginSourcesFor(self, url));
-                const named =
-                  reference === undefined ? undefined : await Effect.runPromise(findBot(reference));
-                const source =
-                  reference === undefined
-                    ? sources[0]
-                    : sources.find((each) => each.bot.id === named?.id);
+                let source = sources[0];
+
+                if (reference !== undefined) {
+                  const named = await Effect.runPromise(findBot(self.id, reference));
+                  if (typeof named === "string") {
+                    return toolText(named);
+                  }
+
+                  source = sources.find((each) => each.bot.id === named.id);
+                }
 
                 if (source === undefined) {
                   return toolText(
@@ -1953,9 +1937,13 @@ export class BotSessions extends Context.Service<
             const input = block.input as Readonly<Record<string, unknown>>;
             const messagedBot =
               shownToolName(block.name) === "send_bot_message" && typeof input.bot === "string"
-                ? yield* findBot(input.bot)
+                ? yield* findBot(botId, input.bot)
                 : undefined;
-            const title = stepTitle(block.name, input, messagedBot?.name);
+            const title = stepTitle(
+              block.name,
+              input,
+              typeof messagedBot === "object" ? messagedBot.name : undefined,
+            );
             const kind = stepKind(block.name, input);
 
             // A transcript has no stream events, so after a restart the step starts here.
