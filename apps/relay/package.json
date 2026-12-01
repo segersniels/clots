@@ -6,7 +6,8 @@
     "lint": "oxlint . && bun fmt --check .",
     "lint:fix": "oxlint . --fix && bun fmt .",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "deploy": "bunx wrangler deploy"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
