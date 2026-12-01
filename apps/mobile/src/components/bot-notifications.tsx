@@ -1,10 +1,18 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import "expo-sqlite/localStorage/install";
+
+import { makeStore, type ClotsClient } from "@clots/client-runtime";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
+import { Linking } from "react-native";
 
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { server } from "@/utils/server";
+
+const STORAGE_KEY = "clots.notifications";
+
+/** Holds whether the operator wants notifications on this phone. They are on until the operator turns them off. */
+export const notificationsWanted = makeStore(localStorage.getItem(STORAGE_KEY) !== "off");
 
 /** The bot whose conversation is on the screen, or `undefined` when no conversation is open. */
 let openBotId: string | undefined;
@@ -38,12 +46,26 @@ Notifications.setNotificationHandler({
   },
 });
 
+/** Reads the address that reaches this phone through the Expo push service. */
+const readPushToken = async () => {
+  const { data: token } = await Notifications.getExpoPushTokenAsync({
+    projectId: Constants.expoConfig?.extra?.eas?.projectId,
+  });
+
+  return token;
+};
+
 /**
- * Gives the server the address that reaches this phone, when the operator allows notifications.
- * It asks the operator only with `ask`, which is right after they connect to a server. iOS wants
- * the question at a moment that the operator started, not when the app starts.
+ * Gives the server the address that reaches this phone, when the operator wants notifications and
+ * the phone allows them. It asks the operator only with `ask`, which is right after they connect
+ * to a server or turn notifications on. iOS wants the question at a moment that the operator
+ * started, not when the app starts.
  */
 export async function registerPhone(client: ClotsClient, ask: boolean) {
+  if (!notificationsWanted.get()) {
+    return;
+  }
+
   // Android shows its question only when the app has a channel.
   if (process.env.EXPO_OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {
@@ -52,18 +74,41 @@ export async function registerPhone(client: ClotsClient, ask: boolean) {
     });
   }
 
-  const { granted } = ask
+  const permission = ask
     ? await Notifications.requestPermissionsAsync()
     : await Notifications.getPermissionsAsync();
 
-  if (!granted) {
+  if (permission.granted) {
+    await client.registerPushDevice(await readPushToken());
+
     return;
   }
 
-  const { data: token } = await Notifications.getExpoPushTokenAsync({
-    projectId: Constants.expoConfig?.extra?.eas?.projectId,
-  });
-  await client.registerPushDevice(token);
+  // The phone asks only once. After a "no", the operator allows notifications in the settings of the phone.
+  if (ask && !permission.canAskAgain) {
+    await Linking.openSettings();
+  }
+}
+
+/**
+ * Turns the notifications of this phone on or off and keeps the choice for the next start. Off
+ * takes the phone out of the devices of the server, so the server stops sending to it.
+ */
+export async function setNotificationsWanted(client: ClotsClient, wanted: boolean) {
+  localStorage.setItem(STORAGE_KEY, wanted ? "on" : "off");
+  notificationsWanted.set(() => wanted);
+
+  if (wanted) {
+    await registerPhone(client, true);
+
+    return;
+  }
+
+  // A phone that never allowed notifications has no address at the server.
+  const { granted } = await Notifications.getPermissionsAsync();
+  if (granted) {
+    await client.unregisterPushDevice(await readPushToken());
+  }
 }
 
 /** Opens the bot of a notification that the operator tapped. Each tap mounts it again. */

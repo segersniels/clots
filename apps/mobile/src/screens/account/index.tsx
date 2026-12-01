@@ -1,10 +1,13 @@
 import type { Account as ClaudeAccount } from "@clots/contracts";
 import { useRouter } from "expo-router";
-import { ChevronRight, Contrast, Server as ServerIcon } from "lucide-react-native";
+import * as Notifications from "expo-notifications";
+import { Bell, ChevronRight, Contrast, Server as ServerIcon } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
+import { notificationsWanted, setNotificationsWanted } from "@/components/bot-notifications";
 import { SheetRow, SheetRowLabel, SheetRowValue, SheetRows } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -66,12 +69,27 @@ export function Account({ server: { origin, client } }: { server: Server }) {
   const router = useRouter();
   const account = useAccount(client);
   const connection = useStore(client.connection);
+  const wanted = useStore(notificationsWanted);
+  const [allowed, setAllowed] = useState(false);
   const foreground = useCssVariable("--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   let secondLine = account?.name == null ? null : account.email;
   if (connection !== "connected") {
     secondLine = "Connecting…";
   }
+
+  const readAllowed = async () => {
+    const { granted } = await Notifications.getPermissionsAsync();
+    setAllowed(granted);
+  };
+
+  useMountEffect(() => void readAllowed());
+
+  const turnNotifications = async (on: boolean) => {
+    // A server from before this switch cannot take the phone out. The choice stays on the phone.
+    await setNotificationsWanted(client, on).catch(() => undefined);
+    await readAllowed();
+  };
 
   return (
     <SheetRows>
@@ -95,6 +113,18 @@ export function Account({ server: { origin, client } }: { server: Server }) {
       />
 
       <PlanRow account={account} />
+      <SheetRow>
+        <Bell size={18} color={mutedForeground} />
+        <SheetRowLabel>Notifications</SheetRowLabel>
+        <View className="ml-auto">
+          <Switch
+            accessibilityLabel="Notifications"
+            // The switch is on only when the phone also allows the notifications.
+            value={wanted && allowed}
+            onValueChange={(on) => void turnNotifications(on)}
+          />
+        </View>
+      </SheetRow>
       <SheetRow>
         <Contrast size={18} color={mutedForeground} />
         <SheetRowLabel>Theme</SheetRowLabel>
