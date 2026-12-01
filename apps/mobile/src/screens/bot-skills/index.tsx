@@ -44,9 +44,7 @@ export function BotSkills({ server: { client }, bot }: { server: Server; bot: Bo
       }
     >
       {own !== null && own.length === 0 && (
-        <Text className="px-1 text-sm text-muted-foreground">
-          No skills yet. Add one, or ask {bot.name} to write one.
-        </Text>
+        <Text className="px-1 text-sm text-muted-foreground">No skills yet.</Text>
       )}
 
       {own !== null && own.length > 0 && (

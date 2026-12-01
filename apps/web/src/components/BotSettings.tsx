@@ -18,7 +18,7 @@ export const CHIP_FIELD_CLASSES =
 export const PANE_LABEL = "flex h-7 items-center px-1 text-[0.8125rem] text-muted-foreground";
 
 /** The line that a section in the details pane shows while it has no rows. It sits on the label line. */
-export const PANE_EMPTY = "px-1 text-sm text-muted-foreground";
+export const PANE_EMPTY = "px-1 text-[0.8125rem] leading-5 text-muted-foreground";
 
 /** Caps the picker of a pane field at about six rows, so it covers at most the row above and never its label. */
 export const CHIP_PICKER_CLASSES = "max-h-[13.5rem]";

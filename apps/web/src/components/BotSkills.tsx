@@ -427,9 +427,7 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
         )}
       </div>
 
-      {own !== null && own.length === 0 && (
-        <p className={PANE_EMPTY}>No skills yet. Add one, or ask {bot.name} to write one.</p>
-      )}
+      {own !== null && own.length === 0 && <p className={PANE_EMPTY}>No skills yet.</p>}
 
       {own !== null && own.length > 0 && (
         <div className="-mb-1">
