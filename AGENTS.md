@@ -55,6 +55,13 @@ Bots are real Claude Code sessions on your subscription. Use a separate data dir
 CLOTS_HOME=/tmp/clots-dev bun run dev
 ```
 
+`CLOTS_HOME` separates only the data. Test bots still use the Claude login and the connectors of the logged-in user, such as Gmail, Calendar and Slack. When you start a development or demo server:
+
+- Never let a bot archive, delete, send or change anything through a connector of the logged-in user.
+- Delete the rows of `schedules` in copied data before the server starts. Overdue routines run at once.
+- For UI work, also set `HOME` to an empty directory, so that bots have no login and no connectors.
+- Stop the server, by its process id, when you are done.
+
 If a real server already runs on port 4587, do not stop it. Build the client and start a second server on another port:
 
 ```shell
