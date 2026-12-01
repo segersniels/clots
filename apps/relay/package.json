@@ -1,0 +1,15 @@
+{
+  "name": "@clots/relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint . && bun fmt --check .",
+    "lint:fix": "oxlint . --fix && bun fmt .",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

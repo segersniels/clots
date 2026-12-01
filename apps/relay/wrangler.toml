@@ -1,0 +1,9 @@
+name = "clots-push-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+# Every released Clots server sends to this address, so it must not change.
+routes = [{ pattern = "push.clots.app", custom_domain = true }]
+
+# The secret EXPO_ACCESS_TOKEN is not in this file. Set it with `wrangler secret put EXPO_ACCESS_TOKEN`.

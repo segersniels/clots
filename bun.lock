@@ -76,6 +76,13 @@
         "typescript": "catalog:",
       },
     },
+    "apps/relay": {
+      "name": "@clots/relay",
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "apps/server": {
       "name": "@clots/server",
       "bin": {
@@ -433,6 +440,8 @@
     "@clots/mobile": ["@clots/mobile@workspace:apps/mobile"],
 
     "@clots/oxlint": ["@clots/oxlint@workspace:packages/oxlint"],
+
+    "@clots/relay": ["@clots/relay@workspace:apps/relay"],
 
     "@clots/server": ["@clots/server@workspace:apps/server"],
 
