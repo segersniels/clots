@@ -115,7 +115,7 @@ See [Architecture](./architecture.md) for how the parts fit.
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description`, in lowercase imperative mood. The scopes are the package names: `server`, `web`, `desktop`, `sidecar`, `contracts`, `client-runtime`, `character`.
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description`, in lowercase imperative mood. The scopes are the package names: `server`, `web`, `desktop`, `sidecar`, `relay`, `contracts`, `client-runtime`, `character`.
 - Keep one change per commit, so that a reviewer can read and revert it alone.
 - In the pull request, say what changed and why. Keep the change small and complete.
 
@@ -142,6 +142,17 @@ The workflow signs the app with a Developer ID and notarizes it when the reposit
 | `APPLE_API_ISSUER` | The issuer ID of the App Store Connect team. |
 
 Without all five, such as in a fork, the app gets an ad-hoc signature and no notarization, as `package:mac` does. Such an app works, but it cannot update itself.
+
+### The push relay
+
+The phone app gets its notifications through the worker in `apps/relay`, which runs on Cloudflare at `push.clots.app`. It is not part of a release. Deploy a change to it by hand:
+
+```sh
+bunx wrangler login
+bun run --cwd apps/relay deploy
+```
+
+The worker reads the Expo access token from its secret `EXPO_ACCESS_TOKEN`. A deploy keeps the secret. Set a new token with `bunx wrangler secret put EXPO_ACCESS_TOKEN` in `apps/relay`.
 
 ## Copied code
 
