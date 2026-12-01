@@ -1,20 +1,27 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { useGlobalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 
 import { useStore } from "@/hooks/use-store";
 import { server } from "@/utils/server";
 
-/** The operator sees a bot finish in the open app, so a notification shows only while the app is away. */
+/** The bot whose conversation is on the screen, or `undefined` when no conversation is open. */
+let openBotId: string | undefined;
+
+/** The operator sees the change in the open conversation, so only another bot shows a banner in the open app. */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: false,
-    shouldShowList: false,
-    shouldPlaySound: false,
-    shouldSetBadge: true,
-  }),
+  handleNotification: async (notification) => {
+    const isOtherBot = notification.request.content.data?.botId !== openBotId;
+
+    return {
+      shouldShowBanner: isOtherBot,
+      shouldShowList: isOtherBot,
+      shouldPlaySound: isOtherBot,
+      shouldSetBadge: true,
+    };
+  },
 });
 
 /**
@@ -46,14 +53,20 @@ export async function registerPhone(client: ClotsClient, ask: boolean) {
 }
 
 /**
- * Tells the operator that a bot finished or waits while the app is away. The server
- * sends the notification. A tap opens that bot, and the app icon counts the unread bots.
+ * Tells the operator that a bot finished or waits. The server sends the notification, and the open
+ * app shows it for each bot except the one on the screen. A tap opens that bot, and the app icon
+ * counts the unread bots.
  */
 export function useBotNotifications() {
   const router = useRouter();
+  const { botId } = useGlobalSearchParams<{ botId?: string }>();
   const client = useStore(server)?.client;
   const tapped = Notifications.useLastNotificationResponse();
   const tappedBotId = tapped?.notification.request.content.data?.botId;
+
+  useEffect(() => {
+    openBotId = botId;
+  }, [botId]);
 
   useEffect(() => {
     if (client === undefined) {
