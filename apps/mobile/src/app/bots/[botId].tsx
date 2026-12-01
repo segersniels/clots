@@ -21,5 +21,5 @@ export default function ThreadRoute() {
     return null;
   }
 
-  return <Thread server={current!} bot={bot} />;
+  return <Thread key={`${current!.origin}:${bot.id}`} server={current!} bot={bot} />;
 }

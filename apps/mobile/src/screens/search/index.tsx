@@ -1,7 +1,7 @@
 import type { BotSummary, MessageHit } from "@clots/contracts";
 import { Stack, useNavigation, useRouter, type NativeStackNavigationProp } from "expo-router";
 import { CircleX, Search as SearchIcon, X } from "lucide-react-native";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Character } from "@/components/character";
@@ -9,6 +9,7 @@ import { GlassSurface } from "@/components/ui/glass-surface";
 import { TopFade } from "@/components/ui/scroll-fade";
 import { SheetControl } from "@/components/ui/sheet";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 
@@ -29,6 +30,39 @@ const byRecent = (bots: ReadonlyArray<BotSummary>) =>
   [...bots].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
 const IOS = process.env.EXPO_OS === "ios";
+
+/**
+ * Asks the server for thread messages that match the query once the typing pauses. Each query
+ * mounts it again, so the answer to an older query does not arrive.
+ */
+function MessageSearch({
+  client,
+  query,
+  onFound,
+}: {
+  client: Server["client"];
+  query: string;
+  onFound: (hits: ReadonlyArray<MessageHit>) => void;
+}) {
+  useMountEffect(() => {
+    let current = true;
+    const timer = setTimeout(
+      () =>
+        void client.searchMessages(query, THREAD_HITS).then(
+          (found) => current && onFound(found),
+          () => undefined,
+        ),
+      THREAD_SEARCH_DELAY_MS,
+    );
+
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  });
+
+  return null;
+}
 
 /** Closes the search on Android. On iOS, the close button is a glass control next to the field. */
 function CloseButton({ onPress }: { onPress: () => void }) {
@@ -89,33 +123,8 @@ export function Search({ server: { client } }: { server: Server }) {
   });
   const empty = foundBots.length === 0 && foundMessages.length === 0;
 
-  // The search waits for the typing to pause, and the answer to an older query does not arrive.
-  useEffect(() => {
-    if (!searchable) {
-      return;
-    }
-
-    let current = true;
-    const timer = setTimeout(
-      () =>
-        void client.searchMessages(needle, THREAD_HITS).then(
-          (found) => current && setHits(found),
-          () => undefined,
-        ),
-      THREAD_SEARCH_DELAY_MS,
-    );
-
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [client, needle, searchable]);
-
   // On Android, a field in the header does not take the focus by itself.
-  useEffect(
-    () => navigation.addListener("transitionEnd", () => field.current?.focus()),
-    [navigation],
-  );
+  useMountEffect(() => navigation.addListener("transitionEnd", () => field.current?.focus()));
 
   const searchField = (
     <TextInput
@@ -138,6 +147,9 @@ export function Search({ server: { client } }: { server: Server }) {
 
   return (
     <>
+      {searchable && (
+        <MessageSearch key={needle} client={client} query={needle} onFound={setHits} />
+      )}
       {IOS ? (
         // A field in the native header can stay away on iOS, so the screen draws its own header there.
         <View className="flex-row items-center gap-2 bg-background px-4 pt-4 pb-2">

@@ -10,5 +10,5 @@ export default function AccountRoute() {
     return <Redirect href="/connect" />;
   }
 
-  return <Account server={current} />;
+  return <Account key={current.origin} server={current} />;
 }

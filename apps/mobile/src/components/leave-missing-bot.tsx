@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
-import { useEffect } from "react";
+
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 /** Goes home from the screen of a bot that is gone, for example deleted on another device. */
 export function LeaveMissingBot() {
   const router = useRouter();
 
-  useEffect(() => router.dismissTo("/"), [router]);
+  useMountEffect(() => router.dismissTo("/"));
 
   return null;
 }

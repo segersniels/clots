@@ -2,12 +2,13 @@ import "expo-sqlite/localStorage/install";
 
 import { needsOperator, type BotRow as Row, type ClotsClient } from "@clots/client-runtime";
 import type { Project } from "@clots/contracts";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { Chevron } from "@/components/chevron";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { BOT_ROWS, BotRow, CloneGroup } from "./bot-row";
 import { ProjectMenu } from "./project-menu";
@@ -51,11 +52,11 @@ function RenameField({
   const field = useRef<ComponentRef<typeof TextInput>>(null);
 
   // The menu of Android still closes when the field shows, and a focus at once brings no keyboard.
-  useEffect(() => {
+  useMountEffect(() => {
     const timer = setTimeout(() => field.current?.focus(), 150);
 
     return () => clearTimeout(timer);
-  }, []);
+  });
 
   return (
     // The field is higher than the header, and it lies over the edges of the row so no row moves.

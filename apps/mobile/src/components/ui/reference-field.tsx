@@ -1,6 +1,7 @@
 import { splitReferences, type KnownNames } from "@clots/client-runtime";
 import { requireNativeView } from "expo";
 import { TextInputWrapper } from "expo-paste-input";
+// oxlint-disable-next-line no-restricted-imports -- The two effects keep the event count protocol of the native editor, which must see each committed text.
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { NativeSyntheticEvent, ViewProps } from "react-native";
 

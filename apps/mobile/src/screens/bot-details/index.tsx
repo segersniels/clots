@@ -32,7 +32,7 @@ export function BotDetails({ server, bot }: { server: Server; bot: BotSummary })
       <SheetBody keyboardRoom={instructions.picker.open ? PICKER_ROOM : 16}>
         <BotIdentity client={client} bot={bot} />
         <ModelSelect client={client} bot={bot} />
-        <ComputerCard server={server} bot={bot} inline />
+        <ComputerCard key={`${server.origin}:${bot.id}`} server={server} bot={bot} inline />
 
         {!isClone && (
           <SheetField label="Instructions">

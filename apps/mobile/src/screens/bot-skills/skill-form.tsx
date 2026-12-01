@@ -1,14 +1,14 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import type { BotSkill, BotSummary } from "@clots/contracts";
-import { useRouter } from "expo-router";
 import { Box } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "react-native";
 
 import {
   Sheet,
   SheetAction,
   SheetBody,
+  SheetClose,
   SheetDestructive,
   SheetField,
   SheetHeader,
@@ -71,7 +71,6 @@ export function SkillForm({
   bot: BotSummary;
   skill: BotSkill | undefined;
 }) {
-  const router = useRouter();
   const own = useStore(client.botSkills(bot.id));
   const listed = useStore(client.skills(bot.id));
   const [name, setName] = useState(skill?.name ?? "");
@@ -105,13 +104,6 @@ export function SkillForm({
     !saving;
 
   useDiscardGuard(changed && !closing);
-
-  // The sheet closes after the guard knows that the changes are saved or deleted.
-  useEffect(() => {
-    if (closing) {
-      router.back();
-    }
-  }, [closing, router]);
 
   const save = async () => {
     setSaving(true);
@@ -147,6 +139,8 @@ export function SkillForm({
 
   return (
     <Sheet form>
+      {/* The sheet closes after the guard knows that the changes are saved or deleted. */}
+      {closing && <SheetClose />}
       <SheetHeader
         right={
           <SheetAction disabled={!canSave} onPress={() => void save()}>

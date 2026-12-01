@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { Check, Copy } from "lucide-react-native";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text as ReactNativeText, useColorScheme, View } from "react-native";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -49,20 +49,11 @@ function CodeBlockCopyButton({ value }: { value: string }) {
   const mutedForeground = useCssVariable("--muted-foreground");
   const Icon = copied ? Check : Copy;
 
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-
-    const timeout = setTimeout(() => setCopied(false), 2000);
-
-    return () => clearTimeout(timeout);
-  }, [copied]);
-
   const copy = async () => {
     void Haptics.selectionAsync();
     await Clipboard.setStringAsync(value);
     setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (

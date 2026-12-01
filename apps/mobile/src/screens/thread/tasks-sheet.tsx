@@ -1,10 +1,9 @@
 import type { BotSummary } from "@clots/contracts";
-import { useRouter } from "expo-router";
 import { Bot, Terminal } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { SheetRow, SheetRows } from "@/components/ui/sheet";
+import { SheetClose, SheetRow, SheetRows } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
@@ -16,22 +15,16 @@ import type { Server } from "@/utils/server";
  * last task ends.
  */
 export function TasksSheet({ server: { client }, bot }: { server: Server; bot: BotSummary }) {
-  const router = useRouter();
   const { tasks } = useStore(client.thread(bot.id)).live;
   const [stopping, setStopping] = useState<ReadonlySet<string>>(new Set());
   const mutedForeground = useCssVariable("--muted-foreground");
   const foreground = useCssVariable("--foreground");
   const done = tasks.length === 0;
 
-  // The sheet has nothing left to show once the last task ends.
-  useEffect(() => {
-    if (done) {
-      router.back();
-    }
-  }, [done, router]);
-
   return (
     <SheetRows>
+      {/* The sheet has nothing left to show once the last task ends. */}
+      {done && <SheetClose />}
       {tasks.map((task) => {
         const TaskIcon = task.kind === "agent" ? Bot : Terminal;
 

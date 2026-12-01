@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import { Stack, useCanGoBack, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ArrowUpRight, Globe, RotateCw, X } from "lucide-react-native";
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, ScrollView, Text as ReactNativeText, View } from "react-native";
 import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { Easing, FadeIn, ReduceMotion } from "react-native-reanimated";
@@ -12,8 +12,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Character } from "@/components/character";
 import { Spinner } from "@/components/ui/spinner";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
-import { registerPhone } from "@/hooks/use-bot-notifications";
+import { registerPhone } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { connectToServer, server, toServerOrigin } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -105,7 +106,7 @@ export function Connect() {
   // An operator who changes the server has a server already. The keyboard takes the room of the help.
   const showsHelp = !pushed && !keyboardShown;
 
-  useEffect(() => {
+  useMountEffect(() => {
     const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
     const hides = KeyboardEvents.addListener("keyboardWillHide", () => setKeyboardShown(false));
 
@@ -113,7 +114,7 @@ export function Connect() {
       shows.remove();
       hides.remove();
     };
-  }, []);
+  });
 
   const connect = async () => {
     if (empty || connecting) {

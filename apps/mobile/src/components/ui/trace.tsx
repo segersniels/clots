@@ -9,7 +9,7 @@ import {
   useFonts,
   vec,
 } from "@shopify/react-native-skia";
-import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 import { Pressable, useColorScheme, View } from "react-native";
 import Animated, {
   Easing,
@@ -21,6 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { translucent } from "@/utils/translucent";
 import { FONT_FAMILY, Text } from "@/components/ui/text";
 
@@ -80,32 +81,27 @@ function ShimmerTitle({ children }: { children: string }) {
 
   const fonts = useFonts(TITLE_FONTS);
 
-  const { paragraph, fullWidth } = useMemo(() => {
-    const built = Skia.ParagraphBuilder.Make({ maxLines: 1, ellipsis: "…" }, fonts ?? undefined)
-      .pushStyle({
-        color: Skia.Color(mutedForeground),
-        fontFamilies: [FONT_FAMILY],
-        fontSize: 14,
-        // The optical size of the font size, as every text of the app has it.
-        fontVariations: [{ axis: "opsz", value: 14 }],
-      })
-      .addText(children)
-      .build();
+  const paragraph = Skia.ParagraphBuilder.Make({ maxLines: 1, ellipsis: "…" }, fonts ?? undefined)
+    .pushStyle({
+      color: Skia.Color(mutedForeground),
+      fontFamilies: [FONT_FAMILY],
+      fontSize: 14,
+      // The optical size of the font size, as every text of the app has it.
+      fontVariations: [{ axis: "opsz", value: 14 }],
+    })
+    .addText(children)
+    .build();
 
-    built.layout(Number.MAX_SAFE_INTEGER);
-    // One more than the letters need, so a rounded width does not cut the last letter.
-    const fullWidth = Math.ceil(built.getLongestLine()) + 1;
-    built.layout(Math.min(fullWidth, roomWidth ?? fullWidth));
-
-    return { paragraph: built, fullWidth };
-  }, [children, fonts, mutedForeground, roomWidth]);
-
+  paragraph.layout(Number.MAX_SAFE_INTEGER);
+  // One more than the letters need, so a rounded width does not cut the last letter.
+  const fullWidth = Math.ceil(paragraph.getLongestLine()) + 1;
   const shownWidth = Math.min(fullWidth, roomWidth ?? fullWidth);
+  paragraph.layout(shownWidth);
   const sweep = useSharedValue(0);
 
-  useEffect(() => {
+  useMountEffect(() => {
     sweep.set(withRepeat(withTiming(1, { duration: 2000, easing: Easing.linear }), -1));
-  }, [sweep]);
+  });
 
   // The band starts before the first letter and ends after the last one.
   const transform = useDerivedValue(() => [

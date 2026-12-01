@@ -6,8 +6,7 @@ import {
 } from "@clots/client-runtime";
 import type { ClotsClient } from "@clots/client-runtime";
 import type { BotSummary, RoutinePlace, Schedule } from "@clots/contracts";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "react-native";
 
 import { ReferencePickerDock } from "@/components/reference-picker";
@@ -22,6 +21,7 @@ import {
   Sheet,
   SheetAction,
   SheetBody,
+  SheetClose,
   SheetDestructive,
   SheetField,
   SheetHeader,
@@ -52,7 +52,6 @@ export function RoutineForm({
   bot: BotSummary;
   schedule: Schedule | undefined;
 }) {
-  const router = useRouter();
   const bots = useStore(client.bots);
   const skills = useStore(client.skills(bot.id));
   const muted = useCssVariable("--muted");
@@ -90,13 +89,6 @@ export function RoutineForm({
       : prompt.trim() !== schedule.prompt || cron !== schedule.cron || place !== schedule.place;
 
   useDiscardGuard(changed && !closing);
-
-  // The sheet closes after the guard knows that the changes are saved or deleted.
-  useEffect(() => {
-    if (closing) {
-      router.back();
-    }
-  }, [closing, router]);
 
   const canSave =
     prompt.trim() !== "" && cron !== "" && changed && !invalidCron && !tooManyClones && !saving;
@@ -149,6 +141,8 @@ export function RoutineForm({
 
   return (
     <Sheet form>
+      {/* The sheet closes after the guard knows that the changes are saved or deleted. */}
+      {closing && <SheetClose />}
       <SheetHeader
         right={
           <SheetAction disabled={!canSave} onPress={() => void save()}>

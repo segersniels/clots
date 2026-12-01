@@ -1,14 +1,7 @@
 import type { BotSummary } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { Bell, BellDot, Pin, PinOff } from "lucide-react-native";
-import {
-  createContext,
-  use,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, use, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -21,6 +14,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import { server } from "@/utils/server";
 
@@ -127,14 +121,11 @@ export function SwipeRow({ bot, children }: { bot: BotSummary; children: ReactNo
   };
 
   // A row that leaves the list is not the open row any more.
-  useEffect(
-    () => () => {
-      if (openRow?.botId === bot.id) {
-        setOpenRow(undefined);
-      }
-    },
-    [bot.id],
-  );
+  useMountEffect(() => () => {
+    if (openRow?.botId === bot.id) {
+      setOpenRow(undefined);
+    }
+  });
 
   const commit = (side: "unread" | "pin") => {
     close();

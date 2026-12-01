@@ -1,12 +1,13 @@
 import type { Account as ClaudeAccount } from "@clots/contracts";
 import { useRouter } from "expo-router";
 import { ChevronRight, Contrast, Server as ServerIcon } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { SheetRow, SheetRowLabel, SheetRowValue, SheetRows } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
@@ -20,21 +21,38 @@ const CHECK_INTERVAL_MS = 60_000;
 
 /** Keeps the Claude account of the server with the usage of its plan. */
 export function useAccount(client: Server["client"]) {
-  const connection = useStore(client.connection);
   const [account, setAccount] = useState<ClaudeAccount>();
 
   // The client asks again each minute while it is connected. Without a connection, the last numbers stay.
-  useEffect(() => {
-    if (connection !== "connected") {
-      return;
-    }
-
+  useMountEffect(() => {
+    let connected = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const request = () => void client.getAccount().then(setAccount, () => undefined);
-    request();
-    const timer = setInterval(request, CHECK_INTERVAL_MS);
 
-    return () => clearInterval(timer);
-  }, [client, connection]);
+    const follow = () => {
+      const now = client.connection.get() === "connected";
+      if (now === connected) {
+        return;
+      }
+
+      connected = now;
+      clearInterval(timer);
+      if (!connected) {
+        return;
+      }
+
+      request();
+      timer = setInterval(request, CHECK_INTERVAL_MS);
+    };
+
+    follow();
+    const stop = client.connection.subscribe(follow);
+
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  });
 
   return account;
 }

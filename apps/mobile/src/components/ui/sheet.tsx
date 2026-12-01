@@ -1,6 +1,7 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
-import { usePreventRemove, useNavigation } from "expo-router";
+import { usePreventRemove, useNavigation, useRouter } from "expo-router";
 import { Box, Plus, type LucideIcon } from "lucide-react-native";
+// oxlint-disable-next-line no-restricted-imports -- The discard guard must be off in a render before the sheet closes, and a hook cannot mount a component for that.
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ActionSheetIOS,
@@ -18,6 +19,7 @@ import { GlassSurface } from "@/components/ui/glass-surface";
 import { ReferenceField, type ReferenceFieldHandle } from "@/components/ui/reference-field";
 import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useReduceTransparency } from "@/hooks/use-reduce-transparency";
 import { translucent } from "@/utils/translucent";
 
@@ -43,6 +45,18 @@ export const FORM_SHEET_OPTIONS =
   process.env.EXPO_OS === "ios"
     ? SHEET_OPTIONS
     : ({ presentation: "modal", headerShown: false } as const);
+
+/**
+ * Closes the sheet when it mounts. A form shows it after its guard is off, so the guard does not
+ * ask about changes that are saved.
+ */
+export function SheetClose() {
+  const router = useRouter();
+
+  useMountEffect(() => router.back());
+
+  return null;
+}
 
 /**
  * Asks before a sheet with changes that are not saved closes. The operator closes a sheet with a

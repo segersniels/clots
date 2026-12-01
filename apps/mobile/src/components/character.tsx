@@ -24,9 +24,11 @@ import {
   Skia,
 } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffectEvent, useState, type ComponentProps } from "react";
 import { PixelRatio, View } from "react-native";
 import Animated, { useDerivedValue, useSharedValue } from "react-native-reanimated";
+
+import { useMountEffect } from "@/hooks/use-mount-effect";
 
 const EYE_COLOR = "#141416";
 
@@ -193,6 +195,16 @@ export async function drawCharacterPicture(shape: CharacterShape, color: Charact
 }
 
 /**
+ * Starts the loop of the motion when it mounts. The loop stops while no character moves, so the
+ * character mounts it again for each change that the motion has to show.
+ */
+function WakeMotion() {
+  useMountEffect(wake);
+
+  return null;
+}
+
+/**
  * Draws a clot: round lobes that melt together, with a sheen and a face. It breathes and blinks,
  * morphs when its shape changes and shows its mood with motion. The web character draws the same
  * poses, which come from `@clots/character`.
@@ -214,8 +226,6 @@ export function Character({
   /** Counts the hops that the character was asked for, such as one for each save. Each new count makes it hop once. */
   hops?: number;
 }) {
-  const props = useRef<MotionProps>({ shape, mood, gaze, fitted: true, hops });
-
   // React draws the first pose only. After that, the motion owns the pose, so a new shape can morph.
   const [firstPose] = useState(() => {
     const first: MotionProps = { shape, mood, gaze, fitted: true, hops };
@@ -225,17 +235,17 @@ export function Character({
   const pose = useSharedValue<Pose>(firstPose);
   const [breathes, setBreathes] = useState(mood === "idle");
 
-  useEffect(() => {
-    props.current = { shape, mood, gaze, fitted: true, hops };
-  });
+  // The motion reads the props of the last render on each frame.
+  const latestProps = useEffectEvent((): MotionProps => ({
+    shape,
+    mood,
+    gaze,
+    fitted: true,
+    hops,
+  }));
 
-  // The loop stops while no character moves, so a change that the motion has to show starts it.
-  useEffect(() => {
-    wake();
-  }, [mood, shape, hops, gaze?.x, gaze?.y]);
-
-  useEffect(() => {
-    const motion = new CharacterPose(() => props.current);
+  useMountEffect(() => {
+    const motion = new CharacterPose(() => latestProps());
 
     return animate({
       draw(now, focused) {
@@ -252,7 +262,7 @@ export function Character({
       pause() {},
       resume: () => motion.resume(),
     });
-  }, [pose]);
+  });
 
   const pad = size * OVERFLOW;
   const canvasSize = size + pad * 2;
@@ -266,6 +276,7 @@ export function Character({
 
   return (
     <View style={{ width: size, height: size }}>
+      <WakeMotion key={`${mood}:${shape}:${hops}:${gaze?.x}:${gaze?.y}`} />
       {/* The breath moves the whole picture from the ground, so the canvas does not draw again for it. */}
       <Animated.View
         pointerEvents="none"

@@ -1,14 +1,28 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { useGlobalSearchParams, useRouter } from "expo-router";
-import { useEffect } from "react";
+import { useRouter } from "expo-router";
 
-import { useStore } from "@/hooks/use-store";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { server } from "@/utils/server";
 
 /** The bot whose conversation is on the screen, or `undefined` when no conversation is open. */
 let openBotId: string | undefined;
+
+/**
+ * Marks the conversation of a bot as the one on the screen. It gives the way to end that mark, for
+ * when the conversation closes.
+ */
+export const showOpenBot = (botId: string) => {
+  openBotId = botId;
+
+  return () => {
+    // A conversation that opened meanwhile keeps its mark.
+    if (openBotId === botId) {
+      openBotId = undefined;
+    }
+  };
+};
 
 /** The operator sees the change in the open conversation, so only another bot shows a banner in the open app. */
 Notifications.setNotificationHandler({
@@ -52,43 +66,61 @@ export async function registerPhone(client: ClotsClient, ask: boolean) {
   await client.registerPushDevice(token);
 }
 
+/** Opens the bot of a notification that the operator tapped. Each tap mounts it again. */
+function OpenTappedBot({ botId }: { botId: string }) {
+  const router = useRouter();
+
+  useMountEffect(() => {
+    // The bot opens over the list, also when another bot or a sheet was open.
+    router.dismissTo("/");
+    router.push({ pathname: "/bots/[botId]", params: { botId } });
+  });
+
+  return null;
+}
+
 /**
  * Tells the operator that a bot finished or waits. The server sends the notification, and the open
  * app shows it for each bot except the one on the screen. A tap opens that bot, and the app icon
  * counts the unread bots.
  */
-export function useBotNotifications() {
-  const router = useRouter();
-  const { botId } = useGlobalSearchParams<{ botId?: string }>();
-  const client = useStore(server)?.client;
+export function BotNotifications() {
   const tapped = Notifications.useLastNotificationResponse();
   const tappedBotId = tapped?.notification.request.content.data?.botId;
 
-  useEffect(() => {
-    openBotId = botId;
-  }, [botId]);
+  useMountEffect(() => {
+    let stopBadge: (() => void) | undefined;
 
-  useEffect(() => {
-    if (client === undefined) {
-      return;
-    }
+    /** Registers the phone at the server of the app. The operator can change the server, and then the phone registers at the new one. */
+    const follow = () => {
+      stopBadge?.();
+      stopBadge = undefined;
+      const client = server.get()?.client;
+      if (client === undefined) {
+        return;
+      }
 
-    // Expo Go on Android and a server from before this call cannot register. The app works without notifications.
-    registerPhone(client, false).catch(() => undefined);
+      // Expo Go on Android and a server from before this call cannot register. The app works without notifications.
+      registerPhone(client, false).catch(() => undefined);
 
-    return client.bots.subscribe(() => {
-      const unread = client.bots.get().filter((bot) => bot.unread).length;
-      void Notifications.setBadgeCountAsync(unread);
-    });
-  }, [client]);
+      stopBadge = client.bots.subscribe(() => {
+        const unread = client.bots.get().filter((bot) => bot.unread).length;
+        void Notifications.setBadgeCountAsync(unread);
+      });
+    };
 
-  useEffect(() => {
-    if (typeof tappedBotId !== "string") {
-      return;
-    }
+    follow();
+    const stop = server.subscribe(follow);
 
-    // The bot opens over the list, also when another bot or a sheet was open.
-    router.dismissTo("/");
-    router.push({ pathname: "/bots/[botId]", params: { botId: tappedBotId } });
-  }, [router, tappedBotId]);
+    return () => {
+      stop();
+      stopBadge?.();
+    };
+  });
+
+  if (tapped == null || typeof tappedBotId !== "string") {
+    return null;
+  }
+
+  return <OpenTappedBot key={tapped.notification.request.identifier} botId={tappedBotId} />;
 }

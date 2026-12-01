@@ -1,37 +1,52 @@
 import type { BotSummary } from "@clots/contracts";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { drawCharacterPicture } from "@/components/character";
 
-/** The drawings of the characters, by shape and color. A character has one drawing for all messages. */
-const DRAWINGS = new Map<string, Promise<string>>();
+/** The characters whose drawing started, by shape and color. A character has one drawing for all messages. */
+const STARTED = new Set<string>();
+
+/** The finished drawings, by shape and color. A new drawing makes a new map, so React sees the change. */
+let drawings: ReadonlyMap<string, string> = new Map();
+
+/** The hooks that wait for a drawing. */
+const listeners = new Set<() => void>();
 
 /**
  * Draws the character of each bot as a picture. Gives the pictures by the name of the bot. A bot
  * has no picture until its drawing is ready.
  */
 export function useCharacterPictures(bots: ReadonlyArray<BotSummary>) {
-  const [pictures, setPictures] = useState<ReadonlyMap<string, string>>(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
+  const subscribe = (onDrawn: () => void) => {
+    listeners.add(onDrawn);
 
     for (const bot of bots) {
       const key = `${bot.shape}:${bot.color}`;
-      const drawing = DRAWINGS.get(key) ?? drawCharacterPicture(bot.shape, bot.color);
-      DRAWINGS.set(key, drawing);
+      if (STARTED.has(key)) {
+        continue;
+      }
 
-      void drawing.then((picture) => {
-        if (!cancelled) {
-          setPictures((drawn) => new Map(drawn).set(bot.name, picture));
-        }
+      STARTED.add(key);
+      void drawCharacterPicture(bot.shape, bot.color).then((picture) => {
+        drawings = new Map(drawings).set(key, picture);
+        listeners.forEach((listener) => listener());
       });
     }
 
     return () => {
-      cancelled = true;
+      listeners.delete(onDrawn);
     };
-  }, [bots]);
+  };
 
-  return pictures;
+  const drawn = useSyncExternalStore(subscribe, () => drawings);
+  const pictures = new Map<string, string>();
+
+  for (const bot of bots) {
+    const picture = drawn.get(`${bot.shape}:${bot.color}`);
+    if (picture !== undefined) {
+      pictures.set(bot.name, picture);
+    }
+  }
+
+  return pictures as ReadonlyMap<string, string>;
 }

@@ -3,7 +3,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowUp, Plus } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -11,6 +11,7 @@ import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimate
 import { ReferencePicker } from "@/components/reference-picker";
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { drafts, saveDraft } from "@/utils/drafts";
@@ -42,6 +43,17 @@ const BUTTON_ROOM = 42;
 
 /** The files of each draft. They wait here while the app runs, because a file cannot go in the storage. */
 const draftFiles = new Map<string, ReadonlyArray<DraftFile>>();
+
+/** Tells the thread that the picker is open while it is mounted, so the thread hides what the picker covers. */
+function PickerOpen({ onChange }: { onChange: (open: boolean) => void }) {
+  useMountEffect(() => {
+    onChange(true);
+
+    return () => onChange(false);
+  });
+
+  return null;
+}
 
 /**
  * The message field of a thread. Closed, it is one row that shows one line of the draft. With the
@@ -92,9 +104,6 @@ export function Composer({
     text: draft,
     onChangeText: (text) => keepDraft(text, files),
   });
-  const pickerOpen = picker.open;
-
-  useEffect(() => onPickerOpenChange(pickerOpen), [onPickerOpenChange, pickerOpen]);
   const dockStyle = useDockStyle();
   const field = useRef<ReferenceFieldHandle>(null);
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -105,7 +114,7 @@ export function Composer({
   const empty = !stops && !hasContent;
 
   // The field opens and closes on the frame the keyboard starts to move, so both are one motion.
-  useEffect(() => {
+  useMountEffect(() => {
     const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
     const hides = KeyboardEvents.addListener("keyboardWillHide", () => setKeyboardShown(false));
 
@@ -117,7 +126,7 @@ export function Composer({
       hides.remove();
       hidden.remove();
     };
-  }, []);
+  });
 
   const addFiles = (added: ReadonlyArray<DraftFile>) => {
     const accepted = added.filter((file) => file.size <= MAX_UPLOAD_BYTES);
@@ -198,6 +207,7 @@ export function Composer({
       <View pointerEvents="box-none" className="absolute right-0 bottom-full left-0 mb-2">
         <ReferencePicker picker={picker} />
       </View>
+      {picker.open && <PickerOpen onChange={onPickerOpenChange} />}
       <Animated.View layout={HEIGHT_SPRING} className={DOCK_SURFACE} style={dockStyle}>
         {files.length > 0 && (
           <DraftFiles

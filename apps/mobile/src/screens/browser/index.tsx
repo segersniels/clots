@@ -1,12 +1,13 @@
 import { BROWSER_STREAM_PATH, type BotSummary } from "@clots/contracts";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import * as Haptics from "expo-haptics";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Spinner } from "@/components/ui/spinner";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { translucent } from "@/utils/translucent";
 
 import type { Server } from "@/utils/server";
@@ -57,7 +58,7 @@ export function ComputerCard({
   const socket = useRef<WebSocket | null>(null);
   const muted = useCssVariable("--muted");
 
-  useEffect(() => {
+  useMountEffect(() => {
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -117,7 +118,7 @@ export function ComputerCard({
       clearTimeout(retry);
       socket.current?.close();
     };
-  }, [origin, bot.id]);
+  });
 
   const stop = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -203,7 +204,7 @@ export function Browser({ server, bot }: { server: Server; bot: BotSummary }) {
       className="bg-background"
       contentContainerClassName="px-3 pt-2 pb-6"
     >
-      <ComputerCard server={server} bot={bot} />
+      <ComputerCard key={`${server.origin}:${bot.id}`} server={server} bot={bot} />
     </ScrollView>
   );
 }

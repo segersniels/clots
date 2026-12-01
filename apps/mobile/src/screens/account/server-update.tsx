@@ -1,6 +1,6 @@
 import type { ClotsClient } from "@clots/client-runtime";
 import { isNewerVersion, type BotSummary, type UpdateInfo } from "@clots/contracts";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffectEvent, useState } from "react";
 import { ArrowUp, RotateCw, Server as ServerIcon, type LucideIcon } from "lucide-react-native";
 import { Pressable, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -9,6 +9,7 @@ import { Character } from "@/components/character";
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import { translucent } from "@/utils/translucent";
 
@@ -53,7 +54,7 @@ function useServerUpdate(client: ClotsClient) {
   });
 
   // A new connection can mean a new server version, so the client asks again on each one.
-  useEffect(() => {
+  useMountEffect(() => {
     let connected = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const check = () =>
@@ -88,7 +89,7 @@ function useServerUpdate(client: ClotsClient) {
       stop();
       clearInterval(timer);
     };
-  }, [client]);
+  });
 
   const updateServer = async () => {
     const latest = info?.latest;

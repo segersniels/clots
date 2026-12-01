@@ -2,13 +2,14 @@ import { knownNames, unconfirmedMessages } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
 import { ArrowDown } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, View, type FlatList } from "react-native";
 import { KeyboardAvoidingView, KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, {
   ReduceMotion,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
@@ -22,7 +23,9 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { TopFade } from "@/components/ui/scroll-fade";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
+import { showOpenBot } from "@/components/bot-notifications";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -78,21 +81,24 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
    * More room comes at once, so a card never shows over a message. Less room comes with the spring
    * of the message field, so the thread does not jump when a card leaves.
    */
-  useEffect(() => {
-    if (listInset > animatedInset.get()) {
-      animatedInset.set(listInset);
+  useAnimatedReaction(
+    () => listInset,
+    (inset) => {
+      if (inset > animatedInset.get()) {
+        animatedInset.set(inset);
 
-      return;
-    }
+        return;
+      }
 
-    animatedInset.set(
-      withSpring(listInset, {
-        duration: 300,
-        dampingRatio: 1,
-        reduceMotion: ReduceMotion.System,
-      }),
-    );
-  }, [animatedInset, listInset]);
+      animatedInset.set(
+        withSpring(inset, {
+          duration: 300,
+          dampingRatio: 1,
+          reduceMotion: ReduceMotion.System,
+        }),
+      );
+    },
+  );
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const background = useCssVariable("--background");
@@ -148,14 +154,30 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const hasOlder = thread.synced && (thread.messages[0]?.sequence ?? 1) > 1;
 
   // The open conversation is read, so the bot does not turn unread while the operator looks at it.
-  useEffect(() => client.viewBot(bot.id), [client, bot.id]);
+  useMountEffect(() => client.viewBot(bot.id));
 
-  const { unread } = bot;
-  useEffect(() => {
-    if (unread) {
-      void client.setBotUnread(bot.id, false);
-    }
-  }, [client, bot.id, unread]);
+  /**
+   * Reads the open bot, as the web client does: when it opens, and when a turn ends while it is
+   * open. A bot that the operator marks unread keeps the mark, because its status does not change.
+   */
+  useMountEffect(() => {
+    void client.setBotUnread(bot.id, false);
+
+    const openBot = () => client.bots.get().find((candidate) => candidate.id === bot.id);
+    let previousStatus = openBot()?.status;
+
+    return client.bots.subscribe(() => {
+      const current = openBot();
+      const turnEnded = previousStatus !== "idle" && current?.status === "idle";
+      previousStatus = current?.status;
+      if (turnEnded && current?.unread === true) {
+        void client.setBotUnread(bot.id, false);
+      }
+    });
+  });
+
+  // The open app shows no banner for the conversation on the screen.
+  useMountEffect(() => showOpenBot(bot.id));
 
   const send = async (text: string, files: ReadonlyArray<DraftFile>) => {
     const message = { id: Crypto.randomUUID(), text, createdAt: Date.now() };

@@ -10,5 +10,5 @@ export default function SearchRoute() {
     return <Redirect href="/connect" />;
   }
 
-  return <Search server={current} />;
+  return <Search key={current.origin} server={current} />;
 }
