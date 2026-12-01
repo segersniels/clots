@@ -1,7 +1,7 @@
 import { Character, type Gaze } from "@clots/character";
 import type { BotColor, BotId, BotShape } from "@clots/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
   useRef,
   useState,
@@ -13,37 +13,15 @@ import {
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
 import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
+import { Dialog, DialogFooter, DialogHeader, DialogTitle, FILLED_FIELD } from "./Dialog.tsx";
 import { ProjectSelect } from "./ProjectPicker.tsx";
 import { TemplateList, TemplatePage } from "./Templates.tsx";
-
-/** The filled look of a dialog field. It matches the instructions field in the details pane. */
-export const FILLED_FIELD =
-  "rounded-xl border-transparent bg-muted/60 transition-[background-color,box-shadow] duration-150 focus-visible:border-transparent focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/40 dark:bg-muted/60 dark:focus-visible:bg-muted";
-
-/** The filled look of a field in a dialog that edits an item of the details pane, such as a skill or a routine. */
-export const DIALOG_FIELD = `${FILLED_FIELD} bg-muted/45 dark:bg-muted/45 dark:focus-visible:bg-muted text-[14px] md:text-[14px]`;
-
-/** The look of DIALOG_FIELD for a field with chips. The focus sits in the editor inside it, so the field reacts to focus within. */
-export const DIALOG_CHIP_FIELD =
-  "rounded-xl bg-muted/45 text-[14px] transition-[background-color,box-shadow] duration-150 focus-within:bg-muted focus-within:ring-1 focus-within:ring-ring/40";
-
-/** A thin scrollbar thumb that stays inside the rounded corners of a dialog field, with no arrows and no track. */
-export const THIN_SCROLLBAR =
-  "[&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-[3px] [&::-webkit-scrollbar-thumb]:border-solid [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-foreground/25 [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-track]:my-2";
 
 /** The motion of the views of the New bot dialog: they slide 16 px and fade. Reduced motion keeps the fade. */
 const VIEW =
@@ -99,57 +77,6 @@ function gazeAtCaret(event: SyntheticEvent<HTMLInputElement>): Gaze {
   return { x: Math.max(-1, Math.min(1, offset / NAME_HALF_WIDTH)) * 0.9, y: 1 };
 }
 
-/**
- * Shows a compact dialog that creates a bot or a project. Its parts below keep both dialogs alike,
- * and the skill editor and Preferences use them too. Without a `title`, the children render the header themselves,
- * such as the views of New bot.
- */
-export function CreateDialog({
-  title,
-  open,
-  onOpenChange,
-  children,
-  className = "sm:max-w-[440px]",
-}: {
-  title?: string;
-  open: boolean;
-  onOpenChange: NonNullable<ComponentProps<typeof Dialog>["onOpenChange"]>;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* On a phone the dialog keeps 16 px on each side and scrolls when it does not fit. A hidden view waits 16 px to the side, so the sides clip. */}
-      <DialogContent
-        showCloseButton={false}
-        className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-x-hidden overflow-y-auto rounded-2xl px-6 py-5 ${className}`}
-      >
-        {title !== undefined && (
-          <CreateDialogHeader>
-            <DialogTitle className="mr-auto text-[15px] font-semibold">{title}</DialogTitle>
-          </CreateDialogHeader>
-        )}
-        {children}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** The header row of a create dialog. The close button sits in it, so it lines up with the title. */
-function CreateDialogHeader({ children }: { children: ReactNode }) {
-  return (
-    <DialogHeader className="relative z-10 h-7 flex-row items-center gap-2">
-      {children}
-      <DialogClose
-        render={<Button variant="ghost" size="icon-sm" className="-mr-1.5 text-muted-foreground" />}
-      >
-        <XIcon />
-        <span className="sr-only">Close</span>
-      </DialogClose>
-    </DialogHeader>
-  );
-}
-
 /** Holds the fields of a create dialog. Enter in a field submits it. */
 function CreateDialogForm({
   onSubmit,
@@ -186,38 +113,6 @@ function CreateDialogName(
       aria-label="Name"
       className={`h-10 text-center text-[15px] md:text-[15px] ${FILLED_FIELD} bg-muted/45 dark:bg-muted/45`}
     />
-  );
-}
-
-/**
- * Ends a create dialog with Cancel and the button that creates. `children`, such as a project select,
- * goes at the left. On a phone the footer stacks: the children, then the button that creates, then Cancel.
- */
-export function CreateDialogFooter({
-  submitLabel,
-  disabled,
-  children,
-  className = "mt-[30px]",
-}: {
-  submitLabel: string;
-  disabled: boolean;
-  children?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <DialogFooter
-      className={`mx-0 mb-0 ${className} flex-col rounded-none border-t-0 bg-transparent p-0 sm:flex-row`}
-    >
-      {children}
-      <DialogClose
-        render={<Button type="button" variant="ghost" className="order-2 sm:order-none" />}
-      >
-        Cancel
-      </DialogClose>
-      <Button type="submit" disabled={disabled} className="order-1 sm:order-none">
-        {submitLabel}
-      </Button>
-    </DialogFooter>
   );
 }
 
@@ -288,7 +183,7 @@ export function NewBotDialog({
   const goBack = useRef<(() => void) | null>(null);
 
   return (
-    <CreateDialog
+    <Dialog
       open={open}
       onOpenChange={(next, details) => {
         // In the templates, Escape goes back one view, like the back button.
@@ -309,7 +204,7 @@ export function NewBotDialog({
         goBackRef={goBack}
         onCreated={() => onOpenChange(false)}
       />
-    </CreateDialog>
+    </Dialog>
   );
 }
 
@@ -439,7 +334,7 @@ function NewBotForm({
 
   return (
     <>
-      <CreateDialogHeader>
+      <DialogHeader>
         {view !== "form" && (
           <Button
             type="button"
@@ -470,7 +365,7 @@ function NewBotForm({
             <ChevronRightIcon className="size-[13px] text-muted-foreground" />
           </button>
         )}
-      </CreateDialogHeader>
+      </DialogHeader>
 
       <div className="relative grid">
         <CreateDialogForm
@@ -524,13 +419,13 @@ function NewBotForm({
             />
           </div>
 
-          <CreateDialogFooter submitLabel="Create bot" disabled={creating || name.trim() === ""}>
+          <DialogFooter submitLabel="Create bot" disabled={creating || name.trim() === ""}>
             <ProjectSelect
               projectId={projectId}
               onChange={setProjectId}
               className="mb-2 w-full sm:mr-auto sm:mb-0 sm:w-fit"
             />
-          </CreateDialogFooter>
+          </DialogFooter>
         </CreateDialogForm>
 
         <div
@@ -568,9 +463,9 @@ export function NewProjectDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <CreateDialog title="New project" open={open} onOpenChange={onOpenChange}>
+    <Dialog title="New project" open={open} onOpenChange={onOpenChange}>
       <NewProjectForm onCreated={() => onOpenChange(false)} />
-    </CreateDialog>
+    </Dialog>
   );
 }
 
@@ -635,7 +530,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
         )}
       </div>
 
-      <CreateDialogFooter submitLabel="Create project" disabled={creating || name.trim() === ""} />
+      <DialogFooter submitLabel="Create project" disabled={creating || name.trim() === ""} />
     </CreateDialogForm>
   );
 }

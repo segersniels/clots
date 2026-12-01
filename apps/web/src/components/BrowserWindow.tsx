@@ -20,6 +20,8 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+
+// oxlint-disable-next-line no-restricted-imports -- The browser window has its own layout.
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { useCopy } from "@/hooks/use-copy";

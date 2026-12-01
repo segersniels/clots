@@ -58,12 +58,12 @@ import { CHIP_PICKER_CLASSES, PANE_EMPTY, PANE_LABEL } from "./BotSettings.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { ComposerField } from "./ComposerField.tsx";
 import {
-  CreateDialog,
-  CreateDialogFooter,
+  Dialog,
+  DialogFooter,
   DIALOG_CHIP_FIELD,
   DIALOG_FIELD,
   THIN_SCROLLBAR,
-} from "./CreateDialog.tsx";
+} from "./Dialog.tsx";
 import { FOOTER_SELECT_TRIGGER } from "./ProjectPicker.tsx";
 import { ReferenceText } from "./ReferenceText.tsx";
 
@@ -259,7 +259,7 @@ function RoutineForm({
         </p>
       )}
 
-      <CreateDialogFooter
+      <DialogFooter
         submitLabel={schedule === undefined ? "Add routine" : "Save"}
         disabled={!canSave}
         className="mt-5"
@@ -466,7 +466,7 @@ export function Routines({ bot }: { bot: BotSummary }) {
       )}
 
       {/* The dialog is short, so the reference picker can reach past its top edge. */}
-      <CreateDialog
+      <Dialog
         title={editing?.schedule === undefined ? "New routine" : "Edit routine"}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -480,7 +480,7 @@ export function Routines({ bot }: { bot: BotSummary }) {
             onDone={() => setDialogOpen(false)}
           />
         )}
-      </CreateDialog>
+      </Dialog>
 
       <AlertDialog
         open={confirmingDelete !== null}

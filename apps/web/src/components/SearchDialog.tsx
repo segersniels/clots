@@ -19,6 +19,8 @@ import {
 import { useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { client, useStore } from "@/client.ts";
+
+// oxlint-disable-next-line no-restricted-imports -- The search has its own layout.
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { setTheme } from "@/lib/color-scheme.ts";

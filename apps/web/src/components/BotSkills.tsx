@@ -27,7 +27,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { client, useStore } from "../client.ts";
 import { PANE_EMPTY, PANE_LABEL } from "./BotSettings.tsx";
 import { Collapse } from "./Collapse.tsx";
-import { CreateDialog, CreateDialogFooter, DIALOG_FIELD, THIN_SCROLLBAR } from "./CreateDialog.tsx";
+import { Dialog, DialogFooter, DIALOG_FIELD, THIN_SCROLLBAR } from "./Dialog.tsx";
 import { SkillPreview } from "./SkillPreview.tsx";
 
 /** How long a removed skill takes to close. It matches the Collapse transition. */
@@ -210,7 +210,7 @@ function SkillForm({
         </p>
       )}
 
-      <CreateDialogFooter
+      <DialogFooter
         submitLabel={skill === undefined ? "Add skill" : "Save"}
         disabled={!canSave}
         className="mt-1"
@@ -225,7 +225,7 @@ function SkillForm({
             Delete
           </Button>
         )}
-      </CreateDialogFooter>
+      </DialogFooter>
     </form>
   );
 }
@@ -446,7 +446,7 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
         </div>
       )}
 
-      <CreateDialog
+      <Dialog
         title={editing?.skill === undefined ? "New skill" : "Edit skill"}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
@@ -466,7 +466,7 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
             }}
           />
         )}
-      </CreateDialog>
+      </Dialog>
 
       <AlertDialog
         open={confirmingDelete !== null}

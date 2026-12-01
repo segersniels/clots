@@ -11,7 +11,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { client } from "../client.ts";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { ComposerField, type ComposerFieldHandle } from "./ComposerField.tsx";
-import { CreateDialog, DIALOG_CHIP_FIELD, THIN_SCROLLBAR } from "./CreateDialog.tsx";
+import { Dialog, DIALOG_CHIP_FIELD, THIN_SCROLLBAR } from "./Dialog.tsx";
 
 /**
  * The ground of a form field with skill and bot chips: the filled surface of the details pane. It
@@ -247,7 +247,7 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
       </div>
 
       {/* The reference picker reaches past the top edge of the dialog, so the dialog does not clip. The field caps its height, so the dialog always fits. */}
-      <CreateDialog
+      <Dialog
         title="Instructions"
         open={expanded}
         onOpenChange={changeExpanded}
@@ -271,7 +271,7 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
             pickerClassName="z-10 max-h-[min(13.5rem,calc((100dvh-min(60dvh,520px))/2+6px))]"
           />
         </div>
-      </CreateDialog>
+      </Dialog>
     </section>
   );
 }

@@ -74,6 +74,12 @@
                 "importNames": ["useMemo", "useCallback", "memo"],
                 "message": "The React Compiler memoizes components and hooks, so write the plain value or function."
               }
+            ],
+            "patterns": [
+              {
+                "group": ["**/ui/dialog", "**/ui/dialog.tsx"],
+                "message": "Use the Dialog of components/Dialog.tsx, which has the look of the app."
+              }
             ]
           }
         ]

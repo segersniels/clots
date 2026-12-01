@@ -10,6 +10,8 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from "@/components/ui/attachment";
+
+// oxlint-disable-next-line no-restricted-imports -- The attachment viewer has its own layout.
 import {
   Dialog,
   DialogClose,

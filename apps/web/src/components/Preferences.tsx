@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
 import { Collapse } from "./Collapse.tsx";
-import { CreateDialog } from "./CreateDialog.tsx";
+import { Dialog } from "./Dialog.tsx";
 
 /** The Tailscale page where the operator enables HTTPS certificates for the tailnet. */
 const HTTPS_SETTINGS_URL = "https://login.tailscale.com/admin/dns";
@@ -242,10 +242,10 @@ export function PreferencesDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <CreateDialog title="Preferences" open={open} onOpenChange={onOpenChange}>
+    <Dialog title="Preferences" open={open} onOpenChange={onOpenChange}>
       <div className="mt-4">
         <RemoteAccessSetting open={open} />
       </div>
-    </CreateDialog>
+    </Dialog>
   );
 }
