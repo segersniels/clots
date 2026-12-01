@@ -298,6 +298,8 @@ interface BotRuntime {
   viewers: number;
   /** Whether the operator pressed Stop during the running turn. The SDK ends that turn as a failure. */
   stopping: boolean;
+  /** When the last turn ended, in Unix milliseconds. */
+  turnEndedAt: number | undefined;
   /** The open take-over windows and browser previews of the bot, on any device. */
   browserWatchers: number;
   /** The last moment that the bot or a client used the browser. An idle browser closes. */
@@ -449,6 +451,8 @@ export class BotSessions extends Context.Service<
       decision: LoginDecision,
     ): Effect.Effect<void>;
     live(botId: BotId): ThreadLiveState;
+    /** Tells when the bot's last turn ended, or `undefined` when none ended since the server started. */
+    turnEndedAt(botId: BotId): number | undefined;
     events(botId: BotId): PubSub.PubSub<ThreadEvent>;
     /** Counts the operator as a viewer of the bot's conversation until the scope closes. */
     view(botId: BotId): Effect.Effect<void, never, Scope.Scope>;
@@ -508,6 +512,7 @@ export class BotSessions extends Context.Service<
           restart: null,
           viewers: 0,
           stopping: false,
+          turnEndedAt: undefined,
           browserWatchers: 0,
           browserUsedAt: Date.now(),
           measuringTempFiles: false,
@@ -531,6 +536,10 @@ export class BotSessions extends Context.Service<
         publish(runtime, { _tag: "Live", state: runtime.live });
 
         if (runtime.live.status !== previousStatus) {
+          if (runtime.live.status === "idle") {
+            runtime.turnEndedAt = Date.now();
+          }
+
           PubSub.publishUnsafe(statusChanges, undefined);
         }
       };
@@ -2406,6 +2415,7 @@ export class BotSessions extends Context.Service<
         ownSkillChanges,
         checkOwnSkills,
         live: (botId) => runtimeFor(botId).live,
+        turnEndedAt: (botId) => runtimeFor(botId).turnEndedAt,
         events: (botId) => runtimeFor(botId).events,
         view: (botId) =>
           Effect.acquireRelease(

@@ -1,4 +1,4 @@
-import type { BotId, BotSummary } from "@clots/contracts";
+import type { BotSummary } from "@clots/contracts";
 
 /** The address of the Expo push service, which passes a notification on to Apple or Google. */
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -9,16 +9,8 @@ interface PushTicket {
   readonly details?: { readonly error?: string };
 }
 
-/** Lists the ids of the bots that work now. */
-export const workingBotIds = (bots: ReadonlyArray<BotSummary>) =>
-  new Set(bots.filter((bot) => bot.status === "working").map((bot) => bot.id));
-
-/** Finds the bots that worked before and are idle now, as the desktop app does for its notifications. */
-export const finishedBots = (workedBefore: ReadonlySet<BotId>, bots: ReadonlyArray<BotSummary>) =>
-  bots.filter((bot) => workedBefore.has(bot.id) && bot.status === "idle");
-
 /**
- * Tells each phone that a bot finished, with the bot name and its status line. It returns the phones
+ * Tells each phone that a bot finished or waits, with the bot name and its status line. It returns the phones
  * that cannot get notifications anymore, so the server forgets them.
  */
 export async function sendBotNotification(

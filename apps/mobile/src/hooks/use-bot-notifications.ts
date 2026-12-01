@@ -46,7 +46,7 @@ export async function registerPhone(client: ClotsClient, ask: boolean) {
 }
 
 /**
- * Tells the operator that a bot finished while the app is away, as the desktop app does. The server
+ * Tells the operator that a bot finished or waits while the app is away. The server
  * sends the notification. A tap opens that bot, and the app icon counts the unread bots.
  */
 export function useBotNotifications() {

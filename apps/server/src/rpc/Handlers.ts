@@ -5,6 +5,7 @@ import {
   InvalidSkill,
   ProjectDirectoryNotFound,
   UpdateFailed,
+  botsToNotify,
   type BotId,
   type BotSummary,
 } from "@clots/contracts";
@@ -21,7 +22,7 @@ import { ClotsConfig } from "../config.ts";
 import { closeBrowser, navigateBrowser } from "../browser/BrowserEnvironment.ts";
 import { ProjectRepository } from "../projects/ProjectRepository.ts";
 import { PushDevices } from "../push/PushDevices.ts";
-import { finishedBots, sendBotNotification, workingBotIds } from "../push/PushNotifications.ts";
+import { sendBotNotification } from "../push/PushNotifications.ts";
 import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { appendDiagnostics } from "../service/DiagnosticsLog.ts";
 import { availableServerUpdate, installRelease, updateInfo } from "../service/Update.ts";
@@ -87,6 +88,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         // Work in the background, such as a subagent, keeps the bot working after its turn ends.
         status: live.status === "idle" && live.tasks.length > 0 ? "working" : live.status,
         statusLine,
+        turnEndedAt: sessions.turnEndedAt(bot.id),
       };
     };
 
@@ -111,16 +113,16 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         Effect.catchCause((cause) => Effect.logWarning("A push notification failed", cause)),
       );
 
-    // A phone in a pocket has no connection, so the server tells it that a bot finished.
-    let workedBefore = workingBotIds(yield* summaries);
+    // A phone in a pocket has no connection, so the server tells it that a bot finished or waits.
+    let before = yield* summaries;
     yield* Stream.fromPubSub(sessions.statusChanges).pipe(
       Stream.mapEffect(() => summaries),
       Stream.runForEach((list) => {
-        const finished = finishedBots(workedBefore, list);
-        workedBefore = workingBotIds(list);
+        const changed = botsToNotify(before, list);
+        before = list;
         const unreadCount = list.filter((bot) => bot.unread).length;
 
-        return Effect.forEach(finished, (bot) => notifyPhones(bot, unreadCount));
+        return Effect.forEach(changed, (bot) => notifyPhones(bot, unreadCount));
       }),
       Effect.forkScoped,
     );

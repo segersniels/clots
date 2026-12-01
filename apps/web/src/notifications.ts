@@ -1,4 +1,4 @@
-import type { BotId, DesktopAppBridge } from "@clots/contracts";
+import { botsToNotify, type BotId, type BotSummary, type DesktopAppBridge } from "@clots/contracts";
 
 import { client } from "./client.ts";
 
@@ -10,19 +10,22 @@ declare global {
 }
 
 /**
- * Shows a system notification when a bot finishes a turn while the Clots window is in the
- * background, as a chat app does for a new message. A click opens that bot. It also keeps the
- * number of unread bots on the app icon. Only the Clots app does this: a browser tab stays quiet.
+ * Shows a system notification when a bot finishes a turn or waits for the operator, as a chat app
+ * does for a new message. The conversation that the operator looks at stays quiet. A click opens
+ * the bot. It also keeps the number of unread bots on the app icon. Only the Clots app does this: a
+ * browser tab stays quiet.
  */
-export const startBotNotifications = (openBot: (botId: BotId) => void) => {
+export const startBotNotifications = (
+  isOpen: (botId: BotId) => boolean,
+  openBot: (botId: BotId) => void,
+) => {
   const app = window.clotsApp;
 
   if (app === undefined) {
     return;
   }
 
-  // The first list is the state at start, not a change, so it notifies nobody.
-  let working: Set<BotId> | undefined;
+  let before: ReadonlyArray<BotSummary> = [];
   let unreadCount: number | undefined;
 
   client.bots.subscribe(() => {
@@ -36,18 +39,12 @@ export const startBotNotifications = (openBot: (botId: BotId) => void) => {
 
     unreadCount = unread;
 
-    const before = working;
-    working = new Set(bots.filter((bot) => bot.status === "working").map((bot) => bot.id));
+    const changed = botsToNotify(before, bots);
+    before = bots;
 
-    // The operator sees the change in the window, so only a window in the background notifies.
-    const inBackground = !document.hasFocus();
-
-    if (before === undefined || !inBackground) {
-      return;
-    }
-
-    for (const bot of bots) {
-      if (!before.has(bot.id) || bot.status !== "idle") {
+    for (const bot of changed) {
+      // The operator looks at this conversation, so they see the change there.
+      if (document.hasFocus() && isOpen(bot.id)) {
         continue;
       }
 

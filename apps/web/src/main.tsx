@@ -25,7 +25,10 @@ if (desktop !== null) {
 }
 
 followSystemColorScheme();
-startBotNotifications((botId) => void router.navigate({ to: "/bots/$botId", params: { botId } }));
+startBotNotifications(
+  (botId) => router.matchRoute({ to: "/bots/$botId", params: { botId } }) !== false,
+  (botId) => void router.navigate({ to: "/bots/$botId", params: { botId } }),
+);
 keepWorkingThreadsCurrent();
 startDiagnostics();
 

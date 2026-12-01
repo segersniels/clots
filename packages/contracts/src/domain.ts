@@ -71,6 +71,8 @@ export const BotSummary = Schema.Struct({
   unread: Schema.Boolean,
   /** The operator pinned the bot to the top of the sidebar. It keeps its project. */
   pinned: Schema.Boolean,
+  /** When the bot's last turn ended, in Unix milliseconds. Its work in the background can run on after that. A server restart forgets it. */
+  turnEndedAt: Schema.optional(Schema.Number),
 });
 export type BotSummary = typeof BotSummary.Type;
 
