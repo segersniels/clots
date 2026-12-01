@@ -58,7 +58,7 @@ A bot can also clone a bot and give the clone a task, for example one clone per 
 Right-click a bot in the sidebar to:
 
 - **Mark as unread** or **Mark as read**. An unread bot shows a dot.
-- **Move to** another project, or to **Personal**.
+- **Move to** another project, or to **Personal**. The clones of the bot move with it, and a clone does not move on its own.
 - **Rename** the bot.
 - **Clone** the bot. The copy gets the same instructions, character, model and project, and an empty thread.
 - **Delete** the bot, with its thread, notes and browser profile.

@@ -748,7 +748,7 @@ function DragMirror({ bot, tile, shape }: { bot: BotSummary; tile: boolean; shap
  * Lets the operator drag a bot to another place in its group, or into another group. During the drag,
  * and until the store shows the new order, the list shows the dragged order instead of the store order.
  */
-function useBotDrag(storeGroups: Groups) {
+function useBotDrag(storeGroups: Groups, botsById: ReadonlyMap<BotId, BotSummary>) {
   const [dragged, setDragged] = useState<{ botId: BotId; from: string } | null>(null);
   const [override, setOverride] = useState<Groups | null>(null);
 
@@ -781,6 +781,18 @@ function useBotDrag(storeGroups: Groups) {
     }
 
     const group = groupOf(groups, zone.id);
+
+    // A clone stays in the project of its bot, so the other projects do not take it.
+    const bot = botsById.get(args.active.id as BotId);
+    if (
+      bot !== undefined &&
+      bot.clonedFrom !== null &&
+      group !== PINNED &&
+      group !== (bot.projectId ?? PERSONAL)
+    ) {
+      return [];
+    }
+
     const rows = args.droppableContainers.filter(
       (container) => group !== undefined && groups[group]?.includes(container.id as BotId),
     );
@@ -855,7 +867,11 @@ function useBotDrag(storeGroups: Groups) {
       if (joins && group === PINNED) {
         await client.setBotPinned(botId, true);
       } else if (joins) {
-        await client.setBotProject(botId, group === PERSONAL ? null : group);
+        // A clone only leaves the pinned bots here, for the project that it is in already.
+        if (botsById.get(botId)?.clonedFrom === null) {
+          await client.setBotProject(botId, group === PERSONAL ? null : group);
+        }
+
         if (dragged.from === PINNED) {
           await client.setBotPinned(botId, false);
         }
@@ -1118,7 +1134,7 @@ export function BotList() {
   const botsById = new Map(bots.map((bot) => [bot.id, bot]));
   const botIds = bots.map((bot) => bot.id).join();
   const storeGroups = groupBots(bots, projects);
-  const drag = useBotDrag(storeGroups);
+  const drag = useBotDrag(storeGroups, botsById);
   const draggedBot = drag.draggedBotId === undefined ? undefined : botsById.get(drag.draggedBotId);
   const [dragShapeOfBot, setDragShapeOfBot] = useState<DragShape | null>(null);
 

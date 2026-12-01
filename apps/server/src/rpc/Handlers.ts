@@ -54,7 +54,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           ),
         );
 
-    /** Refuses a change of a clone's settings or skills, which mirror the bot that it was cloned from. */
+    /** Refuses a change of a clone's settings, skills or project, which follow the bot that it was cloned from. */
     const requireNoClone = (bot: StoredBot) =>
       bot.clonedFrom === null ? Effect.void : Effect.fail(new CloneIsReadOnly({ botId: bot.id }));
 
@@ -171,7 +171,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       SetBotProject: ({ botId, projectId }) =>
         Effect.gen(function* () {
-          yield* requireBot(botId);
+          // A clone stays in the project of its bot, and a move of that bot takes the clone along.
+          yield* requireBot(botId).pipe(Effect.tap(requireNoClone));
           const clones = (yield* bots.list).filter((bot) => bot.clonedFrom === botId);
           yield* bots.setProject(botId, projectId);
 

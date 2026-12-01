@@ -116,17 +116,22 @@ function ServerBotMenu({
               title: bot.pinned ? "Unpin" : "Pin",
               image: bot.pinned ? "pin.slash" : "pin",
             },
-            {
-              id: "move",
-              title: "Move to",
-              image: "folder",
-              attributes: { disabled: projects.length === 0 },
-              subactions: places.map(({ id, title }) => ({
-                id: `${MOVE}${id}`,
-                title,
-                state: id === place ? "on" : "off",
-              })),
-            },
+            // A clone stays in the project of its bot.
+            ...(bot.clonedFrom === null
+              ? [
+                  {
+                    id: "move",
+                    title: "Move to",
+                    image: "folder" as const,
+                    attributes: { disabled: projects.length === 0 },
+                    subactions: places.map(({ id, title }) => ({
+                      id: `${MOVE}${id}`,
+                      title,
+                      state: id === place ? ("on" as const) : ("off" as const),
+                    })),
+                  },
+                ]
+              : []),
           ],
         },
         {

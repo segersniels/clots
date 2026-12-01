@@ -264,7 +264,7 @@ export class ClotsRpcs extends RpcGroup.make(
   /** Moves a bot and its clones to a project, or to no project. They then start new sessions in the new directory. */
   Rpc.make("SetBotProject", {
     payload: { botId: BotId, projectId: Schema.NullOr(Schema.String) },
-    error: BotNotFound,
+    error: Schema.Union([BotNotFound, CloneIsReadOnly]),
   }),
 
   /**

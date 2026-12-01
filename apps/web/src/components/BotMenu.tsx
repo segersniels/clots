@@ -102,27 +102,30 @@ export function BotMenu({
             {bot.pinned ? "Unpin" : "Pin"}
           </ContextMenuItem>
 
-          <ContextMenuSub>
-            <ContextMenuSubTrigger disabled={projects.length === 0}>
-              <FolderInputIcon className={ICON} />
-              Move to
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-44">
-              <ContextMenuRadioGroup
-                value={bot.projectId ?? PERSONAL}
-                onValueChange={(value: string) =>
-                  client.setBotProject(bot.id, value === PERSONAL ? null : value)
-                }
-              >
-                {projects.map((project) => (
-                  <ContextMenuRadioItem key={project.id} value={project.id}>
-                    <span className="truncate">{project.name}</span>
-                  </ContextMenuRadioItem>
-                ))}
-                <ContextMenuRadioItem value={PERSONAL}>Personal</ContextMenuRadioItem>
-              </ContextMenuRadioGroup>
-            </ContextMenuSubContent>
-          </ContextMenuSub>
+          {/* A clone stays in the project of its bot. */}
+          {bot.clonedFrom === null && (
+            <ContextMenuSub>
+              <ContextMenuSubTrigger disabled={projects.length === 0}>
+                <FolderInputIcon className={ICON} />
+                Move to
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent className="w-44">
+                <ContextMenuRadioGroup
+                  value={bot.projectId ?? PERSONAL}
+                  onValueChange={(value: string) =>
+                    client.setBotProject(bot.id, value === PERSONAL ? null : value)
+                  }
+                >
+                  {projects.map((project) => (
+                    <ContextMenuRadioItem key={project.id} value={project.id}>
+                      <span className="truncate">{project.name}</span>
+                    </ContextMenuRadioItem>
+                  ))}
+                  <ContextMenuRadioItem value={PERSONAL}>Personal</ContextMenuRadioItem>
+                </ContextMenuRadioGroup>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          )}
 
           <ContextMenuSeparator />
 
