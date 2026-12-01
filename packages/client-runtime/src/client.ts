@@ -139,6 +139,8 @@ export interface ClotsClient {
   reportDiagnostics(report: ClientDiagnostics): Promise<void>;
   /** Adds this phone to the devices that get a notification when a bot finishes. */
   registerPushDevice(token: string): Promise<void>;
+  /** Takes this phone out of the devices that get a notification. */
+  unregisterPushDevice(token: string): Promise<void>;
   /** Starts every open server stream again from where it is. A stream can stop without an error, for example after the computer sleeps. */
   resubscribe(): void;
   /** Installs the latest release on the server, which then restarts. */
@@ -461,6 +463,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     },
     reportDiagnostics: (report) => call((rpc) => rpc.ReportDiagnostics({ report })),
     registerPushDevice: (token) => call((rpc) => rpc.RegisterPushDevice({ token })),
+    unregisterPushDevice: (token) => call((rpc) => rpc.UnregisterPushDevice({ token })),
     updateServer: () => call((rpc) => rpc.UpdateServer()),
     dispose: () => runtime.dispose(),
   };

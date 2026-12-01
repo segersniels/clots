@@ -373,6 +373,8 @@ export class ClotsRpcs extends RpcGroup.make(
   }),
   /** Adds a phone, by its Expo push token, to the devices that get a notification when a bot finishes. */
   Rpc.make("RegisterPushDevice", { payload: { token: Schema.String } }),
+  /** Takes a phone out of the devices that get a notification, when the operator turns notifications off on it. */
+  Rpc.make("UnregisterPushDevice", { payload: { token: Schema.String } }),
   /** Installs the latest release and restarts the server. The connection drops, and the client connects again. */
   Rpc.make("UpdateServer", { error: UpdateFailed }),
 ) {}

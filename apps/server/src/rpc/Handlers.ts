@@ -443,6 +443,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       RegisterPushDevice: ({ token }) => pushDevices.register(token),
 
+      UnregisterPushDevice: ({ token }) => pushDevices.remove(token),
+
       // The sidecar reports its state in a file, so the server reads it again each second.
       WatchRemoteAccess: () =>
         Stream.tick("1 second").pipe(
