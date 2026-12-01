@@ -1,7 +1,11 @@
 import type { BotSummary } from "@clots/contracts";
 
-/** The address of the Expo push service, which passes a notification on to Apple or Google. */
-const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+/**
+ * The address of the Clots push relay (`apps/relay`). It passes a notification on to the Expo push
+ * service, which passes it on to Apple or Google. Expo accepts a push to the Clots app only with a
+ * token of its account, and the relay holds that token. The relay takes the format of Expo.
+ */
+const PUSH_RELAY_URL = "https://push.clots.app";
 
 /** The answer of the Expo push service for one notification. */
 interface PushTicket {
@@ -18,7 +22,7 @@ export async function sendBotNotification(
   bot: BotSummary,
   unreadCount: number,
 ): Promise<ReadonlyArray<string>> {
-  const response = await fetch(EXPO_PUSH_URL, {
+  const response = await fetch(PUSH_RELAY_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(
@@ -39,7 +43,7 @@ export async function sendBotNotification(
   });
 
   if (!response.ok) {
-    throw new Error(`The Expo push service answered ${response.status}`);
+    throw new Error(`The push relay answered ${response.status}`);
   }
 
   const { data: tickets } = (await response.json()) as { data: ReadonlyArray<PushTicket> };
