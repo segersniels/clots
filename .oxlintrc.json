@@ -58,7 +58,7 @@
       }
     },
     {
-      "files": ["apps/web/src/**"],
+      "files": ["apps/web/src/**", "apps/mobile/src/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -80,7 +80,11 @@
       }
     },
     {
-      "files": ["apps/web/src/components/ui/**", "apps/web/src/hooks/use-mount-effect.ts"],
+      "files": [
+        "apps/web/src/components/ui/**",
+        "apps/web/src/hooks/use-mount-effect.ts",
+        "apps/mobile/src/hooks/use-mount-effect.ts"
+      ],
       "rules": {
         "no-restricted-imports": "off"
       }
