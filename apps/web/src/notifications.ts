@@ -1,6 +1,7 @@
 import { botsToNotify, type BotId, type BotSummary, type DesktopAppBridge } from "@clots/contracts";
 
 import { client } from "./client.ts";
+import { notificationsWanted } from "./lib/notification-setting.ts";
 
 declare global {
   interface Window {
@@ -11,8 +12,8 @@ declare global {
 
 /**
  * Shows a system notification when a bot finishes a turn or waits for the operator, as a chat app
- * does for a new message. The conversation that the operator looks at stays quiet. A click opens
- * the bot. It also keeps the number of unread bots on the app icon. Only the Clots app does this: a
+ * does for a new message. The conversation that the operator looks at stays quiet, and the operator
+ * can turn the notifications of this device off. A click opens the bot. It also keeps the number of unread bots on the app icon. Only the Clots app does this: a
  * browser tab stays quiet.
  */
 export const startBotNotifications = (
@@ -41,6 +42,11 @@ export const startBotNotifications = (
 
     const changed = botsToNotify(before, bots);
     before = bots;
+
+    // The list above stays current, so a switch back on does not notify about the time before it.
+    if (!notificationsWanted()) {
+      return;
+    }
 
     for (const bot of changed) {
       // The operator looks at this conversation, so they see the change there.
