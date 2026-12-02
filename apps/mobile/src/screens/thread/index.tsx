@@ -170,7 +170,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
    * open. A bot that the operator marks unread keeps the mark, because its status does not change.
    */
   useMountEffect(() => {
-    void client.setBotUnread(bot.id, false);
+    void client.readBot(bot.id);
 
     const openBot = () => client.bots.get().find((candidate) => candidate.id === bot.id);
     let previousStatus = openBot()?.status;
@@ -180,7 +180,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       const turnEnded = previousStatus !== "idle" && current?.status === "idle";
       previousStatus = current?.status;
       if (turnEnded && current?.unread === true) {
-        void client.setBotUnread(bot.id, false);
+        void client.readBot(bot.id);
       }
     });
   });

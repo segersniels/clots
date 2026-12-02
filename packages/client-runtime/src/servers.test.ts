@@ -236,6 +236,25 @@ test("a rename goes to every online server of the group, and a move maps the gro
   ]);
 });
 
+test("a read of a bot on a lost server does not fail, and a read on a connected server still can", async () => {
+  const servers = titusWithMbp({
+    info: info("mbp"),
+    bots: [bot("m1", null)],
+    connected: false,
+    failing: ["setBotUnread"],
+  });
+
+  await servers.readBot("m1" as BotId);
+
+  const failing = titusWithMbp({
+    info: info("mbp"),
+    bots: [bot("m1", null)],
+    failing: ["setBotUnread"],
+  });
+
+  await expect(failing.readBot("m1" as BotId)).rejects.toThrow("timeout");
+});
+
 test("a lost server shows reconnecting, and cannot connect only after 20 seconds", () => {
   const start = Date.now();
   const servers = titusWithMbp({ info: null, connected: false });

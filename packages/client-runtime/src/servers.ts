@@ -326,6 +326,11 @@ export interface Servers extends ClotsClient {
   renameProject(groupId: string, name: string): Promise<void>;
   /** Deletes a group from the given servers, by default from all of its servers. */
   deleteProject(groupId: string, serverKeys?: ReadonlyArray<string>): Promise<void>;
+  /**
+   * Marks the open bot read. A server that is not connected cannot take the mark, so the bot stays
+   * unread there, and only a failure of a connected server rejects.
+   */
+  readBot(botId: BotId): Promise<void>;
 }
 
 /** The storage key of this device's order of the project groups, and of Personal's place among them. */
@@ -814,6 +819,15 @@ export const makeServers = (options: {
     updateBot: (botId, changes) => forBot(botId).updateBot(botId, changes),
     setBotModel: (botId, model) => forBot(botId).setBotModel(botId, model),
     setBotUnread: (botId, unread) => forBot(botId).setBotUnread(botId, unread),
+    readBot: (botId) =>
+      forBot(botId)
+        .setBotUnread(botId, false)
+        .catch((error: unknown) => {
+          // A call to a lost server fails with the reason of the lost connection, which is no error of the call.
+          if (forBot(botId).connection.get() === "connected") {
+            throw error;
+          }
+        }),
     setBotPinned: (botId, pinned) => forBot(botId).setBotPinned(botId, pinned),
 
     reorderBots: async (botIds) => {

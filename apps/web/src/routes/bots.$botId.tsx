@@ -55,7 +55,7 @@ const SLIDE_TRANSITIONS = ["translate", "opacity"];
 function ReadOpenBot({ botId }: { botId: BotId }) {
   useMountEffect(() => {
     saveLastBot(botId);
-    void client.setBotUnread(botId, false);
+    void client.readBot(botId);
 
     const openBot = () => client.bots.get().find((candidate) => candidate.id === botId);
     let previousStatus = openBot()?.status;
@@ -65,7 +65,7 @@ function ReadOpenBot({ botId }: { botId: BotId }) {
       const turnEnded = previousStatus !== "idle" && bot?.status === "idle";
       previousStatus = bot?.status;
       if (turnEnded && bot?.unread === true) {
-        void client.setBotUnread(botId, false);
+        void client.readBot(botId);
       }
     });
   });
