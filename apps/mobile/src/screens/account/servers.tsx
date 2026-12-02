@@ -1,6 +1,7 @@
 import {
   linkFailureText,
   serverPairs,
+  addFailureText,
   type AddServerFailure,
   type AppServer,
   type LinkFailure,
@@ -12,7 +13,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { registerPhone, unregisterPhone } from "@/components/bot-notifications";
+import { registerPhone } from "@/components/bot-notifications";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Text, TextInput } from "@/components/ui/text";
@@ -99,8 +100,7 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
           accessibilityRole="button"
           accessibilityLabel="Remove from this device"
           onPress={() => {
-            // The phone stops the notifications of a server that it no longer shows.
-            unregisterPhone(client.clientOf(server.key)).catch(() => undefined);
+            // Hiding also stops the server's notifications to this phone, when the server is connected.
             client.hide(server.key);
           }}
           hitSlop={8}
@@ -261,13 +261,7 @@ export function Servers({ client }: { client: Server["client"] }) {
         }
       })
       .catch((failure: AddServerFailure) =>
-        setAddLine({
-          kind: "error",
-          text:
-            failure === "outdated"
-              ? `Update ${target.trim()} first. It is older than this app.`
-              : "clots did not answer at this address.",
-        }),
+        setAddLine({ kind: "error", text: addFailureText(failure, target) }),
       )
       .finally(() => setBusy(false));
   };

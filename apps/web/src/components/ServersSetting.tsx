@@ -1,6 +1,7 @@
 import {
   linkFailureText,
   serverPairs,
+  addFailureText,
   type AddServerFailure,
   type AppServer,
   type LinkFailure,
@@ -258,13 +259,7 @@ function AddServerRow({
         }
       })
       .catch((failure: AddServerFailure) =>
-        onLine({
-          kind: "error",
-          text:
-            failure === "outdated"
-              ? `Update ${target.trim()} first. It is older than this app.`
-              : "clots did not answer at this address.",
-        }),
+        onLine({ kind: "error", text: addFailureText(failure, target) }),
       )
       .finally(() => setAdding(false));
   };

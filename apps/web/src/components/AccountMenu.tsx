@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { client, servers } from "@/client.ts";
+import { client, isDesktopLocal, servers } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -336,9 +336,11 @@ export function AccountMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const [account, setAccount] = useState<Account>();
-  // Onboarding opens clots with `?addServer=` when the operator connected a server of another machine there.
-  const [serverToAdd] = useState(
-    () => new URLSearchParams(location.search).get("addServer") ?? undefined,
+  // Onboarding opens the desktop app's own page with `?addServer=`. Other pages ignore it, so a link cannot add a server.
+  const [serverToAdd] = useState(() =>
+    isDesktopLocal()
+      ? (new URLSearchParams(location.search).get("addServer") ?? undefined)
+      : undefined,
   );
   const [preferencesOpen, setPreferencesOpen] = useState(serverToAdd !== undefined);
   const [addServerOpen, setAddServerOpen] = useState(false);

@@ -2,7 +2,7 @@ import { makeServers, type Store } from "@clots/client-runtime";
 import { useSyncExternalStore } from "react";
 
 /** Checks whether this page is the desktop app's own server, which the app calls "This device". */
-const isDesktopLocal = () =>
+export const isDesktopLocal = () =>
   "clotsApp" in window && ["127.0.0.1", "localhost"].includes(window.location.hostname);
 
 /**
