@@ -741,6 +741,13 @@ export const makeServers = (options: {
 
   /** Links two servers of this app. A failed call that still stored the link on both sides counts as linked. */
   const link = async (fromKey: string, toKey: string) => {
+    /** Checks whether a server reports its tailnet address. One that just started reports it only once Tailscale is up, so it gets the offline grace. */
+    const hasUrl = (info: ServerInfo | null) => info?.url !== undefined;
+    await Promise.all([
+      waitForStore(clientOf(fromKey).server, hasUrl, OFFLINE_AFTER_MS),
+      waitForStore(clientOf(toKey).server, hasUrl, OFFLINE_AFTER_MS),
+    ]);
+
     const from = clientOf(fromKey).server.get();
     const to = clientOf(toKey).server.get();
     if (from?.url === undefined) {
@@ -751,15 +758,21 @@ export const makeServers = (options: {
       throw { reason: "not_exposed", server: toKey } satisfies LinkFailure;
     }
 
-    try {
-      await clientOf(fromKey).linkServer(to.url);
-    } catch (error) {
-      // A slow answer can fail the call while both servers still keep the link, so the stored link decides.
-      const stored = await waitForStore(
+    const waitForStoredLink = () =>
+      waitForStore(
         clientOf(fromKey).server,
         (info) => info?.links.some((link) => link.url === to.url) === true,
         LINK_CHECK_MS,
       );
+
+    try {
+      await clientOf(fromKey).linkServer(to.url);
+
+      // The pair's switch shows the link from the server's list, so the link ends once the list holds it, and the switch does not flip back for a moment.
+      await waitForStoredLink();
+    } catch (error) {
+      // A slow answer can fail the call while both servers still keep the link, so the stored link decides.
+      const stored = await waitForStoredLink();
 
       if (stored) {
         return;

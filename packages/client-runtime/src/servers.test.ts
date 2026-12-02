@@ -137,6 +137,8 @@ const fakeClient = (
     readonly connected?: boolean;
     /** A connection that the test changes, such as a server that connects later. */
     readonly connection?: Store<"connected" | "connecting" | "disconnected">;
+    /** A description that the test changes, such as a server whose tailnet address comes later. */
+    readonly server?: Store<ServerInfo | null>;
     /** The calls that fail, as a slow server's call does. */
     readonly failing?: ReadonlyArray<string>;
   },
@@ -144,7 +146,7 @@ const fakeClient = (
   const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
   const stores: Partial<Record<keyof ClotsClient, unknown>> = {
     connection: lists.connection ?? fixed(lists.connected === false ? "disconnected" : "connected"),
-    server: fixed(lists.info),
+    server: lists.server ?? fixed(lists.info),
     bots: fixed(lists.bots ?? []),
     projects: fixed(lists.projects ?? []),
     personalIndex: fixed(0),
@@ -321,6 +323,26 @@ test("a link call that fails while the server still keeps the link counts as lin
     .catch((error) => error);
 
   expect(failure).toEqual({ reason: "unreachable", server: "https://mbp.ts.net" });
+});
+
+test("a link waits for a server's tailnet address after a restart, and fails as not exposed only after the offline grace", async () => {
+  const { url: _, ...withoutUrl } = info("mbp", ["titus"]);
+  const late = makeStore<ServerInfo | null>(withoutUrl);
+  const lateServers = titusWithMbp({ info: null, server: late });
+  const neverServers = titusWithMbp({ info: withoutUrl });
+
+  jest.useFakeTimers();
+  const lateLink = lateServers.link("https://mbp.ts.net", "https://titus.ts.net");
+  const neverLink = neverServers
+    .link("https://mbp.ts.net", "https://titus.ts.net")
+    .catch((error) => error);
+  jest.advanceTimersByTime(10_000);
+  late.set(() => info("mbp", ["titus"]));
+  jest.advanceTimersByTime(10_000);
+  jest.useRealTimers();
+
+  await lateLink;
+  expect(await neverLink).toEqual({ reason: "not_exposed", server: "https://mbp.ts.net" });
 });
 
 /** Builds a server of the app's list with only the fields that the pairs read. */
