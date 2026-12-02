@@ -410,11 +410,21 @@ function ScrollToMessage({ messageId, onScrolled }: { messageId: string; onScrol
   return null;
 }
 
-/** Draws a bot's reply. It renders again only when its text changes. */
-function BotReply({ message }: { message: ThreadMessage }) {
+/** Draws a bot's reply. Its chips name bots, so it renders again when the bots change. */
+function BotReply({
+  message,
+  known,
+  bots,
+}: {
+  message: ThreadMessage;
+  known: KnownNames;
+  bots: ReadonlyArray<BotSummary>;
+}) {
   return (
     <FromBot>
-      <Markdown botId={message.botId}>{message.text}</Markdown>
+      <Markdown botId={message.botId} references={{ known, bots }}>
+        {message.text}
+      </Markdown>
     </FromBot>
   );
 }
@@ -465,7 +475,7 @@ function OperatorMessage({
             <BubbleContent
               className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current`}
             >
-              <Markdown botId={message.botId} references={{ known, bots }}>
+              <Markdown botId={message.botId} references={{ known, bots }} typed>
                 {message.text}
               </Markdown>
             </BubbleContent>
@@ -550,7 +560,7 @@ function ThreadItem({
       )}
 
       {fromBot ? (
-        <BotReply message={message} />
+        <BotReply message={message} known={known} bots={bots} />
       ) : (
         <OperatorMessage
           message={message}
@@ -752,9 +762,9 @@ export function Chat({
   const bots = useStore(client.bots);
   const bot = bots.find((candidate) => candidate.id === botId);
   /**
-   * The names and characters that the chips in the operator's messages show. The bot summaries
-   * change with every message and status, so the references change only when a name or a character
-   * does. The operator's messages then stay as they are while a bot works.
+   * The names and characters that the chips in the messages show. The bot summaries change with
+   * every message and status, so the references change only when a name or a character does. The
+   * messages then stay as they are while a bot works.
    */
   const referencesKey = JSON.stringify([
     skills.map((skill) => skill.name),

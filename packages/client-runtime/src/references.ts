@@ -133,17 +133,18 @@ export const CHIP_MARK = "\uE000";
 const CODE = /```[\s\S]*?(?:```|$)|`[^`\n]*`/g;
 
 /**
- * Prepares what the operator wrote for the markdown parser. Each line break stays a line break, as
- * typed, and each reference outside code becomes inline code that names its chip: the chip mark and
- * the index of the chip in `chips`.
+ * Prepares a message for the markdown parser. Each reference outside code becomes inline code that
+ * names its chip: the chip mark and the index of the chip in `chips`. In what the operator `typed`,
+ * each line break stays a line break. A bot writes markdown, where a single line break joins the
+ * lines.
  */
-export const prepareTyped = (text: string, known: KnownNames) => {
+export const prepareReferences = (text: string, known: KnownNames, typed: boolean) => {
   const chips: Array<{ kind: ReferenceKind; name: string }> = [];
   const outsideCode = (part: string) =>
     splitReferences(part, known)
       .map(({ text: piece, reference }) => {
         if (reference === null) {
-          return piece.replaceAll(/(?<!\n)\n(?!\n)/g, "  \n");
+          return typed ? piece.replaceAll(/(?<!\n)\n(?!\n)/g, "  \n") : piece;
         }
 
         chips.push(reference);

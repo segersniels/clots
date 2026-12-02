@@ -1,4 +1,4 @@
-import { CHIP_MARK, prepareTyped, type KnownNames } from "@clots/client-runtime";
+import { CHIP_MARK, prepareReferences, type KnownNames } from "@clots/client-runtime";
 import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
 import * as WebBrowser from "expo-web-browser";
 import { Linking, Text as ReactNativeText, useColorScheme, View } from "react-native";
@@ -200,7 +200,8 @@ export function Markdown({
   files?: MessageFiles;
   references?: References;
 }) {
-  const typed = references === undefined ? undefined : prepareTyped(children, references.known);
+  const typed =
+    references === undefined ? undefined : prepareReferences(children, references.known, true);
   const foreground = useCssVariable(inverted ? "--primary-foreground" : "--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   const background = useCssVariable("--background");

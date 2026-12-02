@@ -1,4 +1,4 @@
-import { CHIP_MARK, prepareTyped, type KnownNames } from "@clots/client-runtime";
+import { CHIP_MARK, prepareReferences, type KnownNames } from "@clots/client-runtime";
 import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
 import type { ComponentProps } from "react";
 import { Streamdown, useIsCodeFenceIncomplete, type ExtraProps } from "streamdown";
@@ -68,8 +68,6 @@ function MarkdownCode({
   );
 }
 
-const components = { code: MarkdownCode };
-
 /** Undoes the percent encoding that the markdown parser gives a path, such as `%20` for a space. A broken escape keeps the path as written. */
 const decodePath = (path: string) => {
   try {
@@ -109,30 +107,22 @@ function MarkdownMedia({ botId, src, alt }: { botId: BotId; src: string; alt: st
 }
 
 /**
- * Renders a finished bot reply as markdown, with the images and videos that the bot embeds. With
- * references, it renders what the operator wrote, with its chips.
+ * Renders a message as markdown, with each reference to a known skill or bot as a chip. A bot reply
+ * also shows the images and videos that the bot embeds. A message that the operator `typed` keeps
+ * each line break.
  */
 export function Markdown({
   children,
   botId,
   references,
+  typed = false,
 }: {
   children: string;
   botId: BotId;
-  references?: References;
+  references: References;
+  typed?: boolean;
 }) {
-  if (references === undefined) {
-    const img = ({ src, alt }: ComponentProps<"img"> & ExtraProps) =>
-      typeof src === "string" && <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
-
-    return (
-      <Streamdown controls={false} components={{ ...components, img }}>
-        {children}
-      </Streamdown>
-    );
-  }
-
-  const { markdown, chips } = prepareTyped(children, references.known);
+  const { markdown, chips } = prepareReferences(children, references.known, typed);
 
   /** Draws the inline code that names a chip as that chip. All other code renders as code. */
   const ChipOrCode = (props: ComponentProps<"code"> & ExtraProps) => {
@@ -152,8 +142,14 @@ export function Markdown({
     return <ReferenceChip kind={chip.kind} name={chip.name} bot={bot} />;
   };
 
+  const img = ({ src, alt }: ComponentProps<"img"> & ExtraProps) =>
+    typeof src === "string" && <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
+
   return (
-    <Streamdown controls={false} components={{ code: ChipOrCode }}>
+    <Streamdown
+      controls={false}
+      components={typed ? { code: ChipOrCode } : { code: ChipOrCode, img }}
+    >
       {markdown}
     </Streamdown>
   );
