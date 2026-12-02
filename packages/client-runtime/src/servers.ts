@@ -112,7 +112,8 @@ export const mergeServerViews = (
     groups.set(root, [...(groups.get(root) ?? []), member]);
   }
 
-  const [first] = servers;
+  // A server without projects has no place for Personal among them, so the first server that has projects decides.
+  const first = servers.find((server) => server.projects.length > 0);
   let personalIndex = 0;
   const order: Array<string> = [];
   for (const { server, project } of members) {
@@ -122,7 +123,7 @@ export const mergeServerViews = (
     }
 
     // Personal sits where the first server puts it, among the groups of that server.
-    if (server === first && first.projects.indexOf(project) < first.personalIndex) {
+    if (server === first && server.projects.indexOf(project) < server.personalIndex) {
       personalIndex = order.length;
     }
   }
@@ -300,6 +301,44 @@ export const linkFailureText = (
       // A failed probe and a failed answer from the other side both end here, so the text names no direction.
       return `${from} could not link with ${to}.`;
   }
+};
+
+/** What the sidebar shows after a group's name: the names of its servers, and their hover. */
+export interface GroupServersLabel {
+  readonly text: string;
+  readonly title: string;
+}
+
+/**
+ * Names the servers of a group when two visible groups share its name, or when this device does not
+ * have the group. This device is the first server of the list: the desktop app's own server, or the
+ * page's server on the web. Otherwise it gives null.
+ */
+export const groupServersLabel = (
+  group: ProjectGroup,
+  list: ReadonlyArray<AppServer>,
+): GroupServersLabel | null => {
+  if (group.label !== null) {
+    return {
+      text: group.label,
+      title: `Another server. Let ${group.label} work with this device in Preferences to merge these projects.`,
+    };
+  }
+
+  const thisDevice = list[0]?.key;
+  if (group.members.some((member) => member.server === thisDevice)) {
+    return null;
+  }
+
+  const names = [
+    ...new Set(
+      group.members.map(
+        (member) => list.find((server) => server.key === member.server)?.name ?? member.server,
+      ),
+    ),
+  ];
+
+  return { text: names.join(", "), title: `Only on ${names.join(" and ")}` };
 };
 
 /** The part of `localStorage` that the server list uses. Mobile passes its own. */

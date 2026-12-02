@@ -49,14 +49,19 @@ export function ProjectSelect({
   );
 }
 
-/** Chooses the server of a new bot or project. Only an app with more than one server shows it. */
+/**
+ * Chooses the server of a new bot or project. Only an app with more than one server shows it. A server
+ * with a `missingNote` shows, but cannot be chosen, and the note says why after its name.
+ */
 export function ServerSelect({
   serverKey,
   choices,
+  missingNote,
   onChange,
 }: {
   serverKey: string;
   choices: ReadonlyArray<AppServer>;
+  missingNote?: (server: AppServer) => string | undefined;
   onChange: (serverKey: string) => void;
 }) {
   return (
@@ -67,11 +72,16 @@ export function ServerSelect({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {choices.map((server) => (
-            <SelectItem key={server.key} value={server.key}>
-              {server.name}
-            </SelectItem>
-          ))}
+          {choices.map((server) => {
+            const note = missingNote?.(server);
+
+            // The Android menu has no subtitle, so the note shares the one line with the name.
+            return (
+              <SelectItem key={server.key} value={server.key} disabled={note !== undefined}>
+                {note === undefined ? server.name : `${server.name} · ${note}`}
+              </SelectItem>
+            );
+          })}
         </SelectContent>
       </Select>
     </View>

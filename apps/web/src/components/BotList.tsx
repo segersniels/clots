@@ -6,6 +6,7 @@ import {
   formatRecent,
   groupBots,
   groupOrder,
+  groupServersLabel,
   hasContent,
   moodOf,
   needsOperator,
@@ -13,6 +14,7 @@ import {
   PINNED,
   type BotGroups as Groups,
   type BotRow as Row,
+  type GroupServersLabel,
   type ProjectGroup,
 } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
@@ -1061,14 +1063,17 @@ function GroupToggle({
   rows,
   title,
   servers,
+  labeled = false,
 }: {
   name: string;
   open: boolean;
   onToggle: () => void;
   rows: ReadonlyArray<Row>;
   title?: string;
-  /** Marks a group that more than one server holds, or the group of an unlinked server whose name another group has too. */
+  /** Marks a group that more than one server holds, or names the servers of a group that this device does not have. */
   servers?: ReactNode;
+  /** A label with server names follows the name. The name keeps most of the row, and the label truncates first. */
+  labeled?: boolean;
 }) {
   // A closed group hides the dots of its bots, so the header shows one for them.
   const dotShown =
@@ -1086,7 +1091,7 @@ function GroupToggle({
       <ChevronDownIcon
         className={`size-3.5 shrink-0 transition-[rotate] duration-200 ease-out motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
       />
-      <span className="truncate">{name}</span>
+      <span className={labeled ? "max-w-[60%] shrink-0 truncate" : "truncate"}>{name}</span>
       {servers}
       {dotShown && <span className="ml-auto size-2 shrink-0 rounded-full bg-attention" />}
     </button>
@@ -1094,18 +1099,19 @@ function GroupToggle({
 }
 
 /** Shows one project as a header that opens and closes the list of its bots. */
-/** Marks a group's servers after its name: an icon when it merges projects of linked servers, a label when an unlinked server has a group with the same name. */
-function GroupServers({ group }: { group: ProjectGroup }) {
+/**
+ * Marks a group's servers after its name. A group that this device does not have, or whose name
+ * another visible group has, shows the names of its servers. Otherwise a group on more than one server
+ * shows an icon. They never show together.
+ */
+function GroupServers({ group, label }: { group: ProjectGroup; label: GroupServersLabel | null }) {
   const list = useStore(servers.list);
   const nameOf = (key: string) => list.find((server) => server.key === key)?.name ?? key;
 
-  if (group.label !== null) {
+  if (label !== null) {
     return (
-      <span
-        className="shrink-0 opacity-70"
-        title={`Another server. Let ${group.label} work with this device in Preferences to merge these projects.`}
-      >
-        · {group.label}
+      <span className="min-w-0 truncate opacity-55" title={label.title}>
+        {label.text}
       </span>
     );
   }
@@ -1138,6 +1144,8 @@ function ProjectSection({
 }) {
   const [open, toggleOpen] = useGroupOpen(project.id);
   const [renaming, setRenaming] = useState(false);
+  const serverList = useStore(servers.list);
+  const serverLabel = groupServersLabel(project, serverList);
   const projectRename = useProjectRename(project);
   const renameField = useRef<HTMLInputElement>(null);
 
@@ -1170,7 +1178,8 @@ function ProjectSection({
                   onToggle={toggleOpen}
                   rows={rows}
                   {...(project.directory === null ? {} : { title: project.directory })}
-                  servers={<GroupServers group={project} />}
+                  servers={<GroupServers group={project} label={serverLabel} />}
+                  labeled={serverLabel !== null}
                 />
               )}
             </ProjectMenu>

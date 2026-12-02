@@ -16,6 +16,7 @@ import { Text } from "@/components/ui/text";
 interface SelectOption {
   value: string;
   label: string;
+  disabled: boolean;
 }
 
 interface SelectContextValue {
@@ -35,9 +36,9 @@ function collectOptions(children: ReactNode): SelectOption[] {
     }
 
     if (child.type === SelectItem) {
-      const { value, children: label } = (child as ReactElement<SelectItemProps>).props;
+      const { value, children: label, disabled } = (child as ReactElement<SelectItemProps>).props;
 
-      return [{ value, label }];
+      return [{ value, label, disabled: disabled === true }];
     }
 
     return collectOptions((child.props as { children?: ReactNode }).children);
@@ -119,6 +120,7 @@ function SelectTrigger({
         id: option.value,
         title: option.label,
         state: option.value === value ? "on" : "off",
+        attributes: { disabled: option.disabled },
       }))}
       onPressAction={(event) => onValueChange(event.nativeEvent.event)}
     >
@@ -140,6 +142,8 @@ function SelectContent(_props: { children: ReactNode }) {
 interface SelectItemProps {
   value: string;
   children: string;
+  /** Shows the option, but it cannot be chosen. */
+  disabled?: boolean;
 }
 
 /** Describes one option. The system menu draws it, so this draws nothing. */

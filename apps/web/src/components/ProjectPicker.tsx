@@ -68,19 +68,25 @@ export function ProjectSelect({
   );
 }
 
-/** Chooses the server of a new bot or project, for a dialog footer. Offline servers show but cannot be picked. */
+/**
+ * Chooses the server of a new bot or project, for a dialog footer. Offline servers show but cannot be
+ * picked, and so does a server with a `missingNote`, which says why after its name.
+ */
 export function ServerSelect({
   serverKey,
   onChange,
   choices,
+  missingNote,
   className = "",
 }: {
   serverKey: string;
   onChange: (serverKey: string) => void;
   choices: ReadonlyArray<AppServer>;
+  missingNote?: (server: AppServer) => string | undefined;
   className?: string;
 }) {
   const options = choices.map((server) => ({ label: server.name, value: server.key }));
+  const serverName = choices.find((server) => server.key === serverKey)?.name;
 
   return (
     <Select
@@ -90,19 +96,32 @@ export function ServerSelect({
     >
       <SelectTrigger
         aria-label="Server"
-        title="Server"
+        title={serverName ?? "Server"}
         className={`${FOOTER_SELECT_TRIGGER} ${className}`}
       >
         <ServerIcon className="text-muted-foreground" />
-        <SelectValue className="max-w-32 truncate" />
+        {/* The value is a flex box, which shows no ellipsis, so the name truncates in its own span. */}
+        <SelectValue className="max-w-16">
+          <span className="min-w-0 truncate">{serverName}</span>
+        </SelectValue>
       </SelectTrigger>
-      <SelectContent align="start">
+      {/* The menu grows to its longest server name, so a long name and its note are never cut. */}
+      <SelectContent align="start" className="w-auto min-w-(--anchor-width)">
         <SelectGroup>
-          {choices.map((server) => (
-            <SelectItem key={server.key} value={server.key} disabled={server.state !== "connected"}>
-              {server.name}
-            </SelectItem>
-          ))}
+          {choices.map((server) => {
+            const note = missingNote?.(server);
+
+            return (
+              <SelectItem
+                key={server.key}
+                value={server.key}
+                disabled={server.state !== "connected" || note !== undefined}
+              >
+                {server.name}
+                {note !== undefined && <span className="text-muted-foreground">{note}</span>}
+              </SelectItem>
+            );
+          })}
         </SelectGroup>
       </SelectContent>
     </Select>

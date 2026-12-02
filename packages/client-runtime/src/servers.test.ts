@@ -4,6 +4,7 @@ import { expect, jest, setSystemTime, test } from "bun:test";
 import { groupBots, PINNED } from "./bot-groups.ts";
 import type { ClotsClient } from "./client.ts";
 import {
+  groupServersLabel,
   makeServers,
   mergeServerViews,
   serverPairs,
@@ -565,4 +566,50 @@ test("a hidden server leaves the list at once, and only a connected one is asked
 
   expect(listed).toEqual(["titus"]);
   expect(calls).toEqual(['mbp unregisterPushDevice ["token"]', "pi dispose []", "mbp dispose []"]);
+});
+
+test("a group that this device does not have names its servers, and a group on this device has no label", () => {
+  const mbp = server("mbp", [project("m-site", "site")], [], ["titus", "yapper"]);
+  const titus = server(
+    "titus",
+    [project("t-clots", "clots"), project("t-site", "site")],
+    [],
+    ["mbp", "yapper"],
+  );
+  const yapper = server("yapper", [project("y-clots", "clots")], [], ["mbp"]);
+  const list = [appServer("mbp"), appServer("titus"), appServer("yapper")];
+  const merged = mergeServerViews([mbp, titus, yapper]);
+  const labelOf = (name: string) =>
+    groupServersLabel(
+      merged.projects.find((group) => group.name === name)!,
+      list,
+    );
+
+  expect(labelOf("site")).toBeNull();
+  expect(labelOf("clots")).toEqual({ text: "titus, yapper", title: "Only on titus and yapper" });
+});
+
+test("a group whose name another visible group has keeps the hint to link the servers", () => {
+  const mbp = server("mbp", [project("m-clots", "clots")], []);
+  const titus = server("titus", [project("t-clots", "clots")], []);
+  const merged = mergeServerViews([mbp, titus]);
+  const labels = merged.projects.map((group) =>
+    groupServersLabel(group, [appServer("mbp"), appServer("titus")]),
+  );
+
+  expect(labels).toEqual([
+    null,
+    {
+      text: "titus",
+      title:
+        "Another server. Let titus work with this device in Preferences to merge these projects.",
+    },
+  ]);
+});
+
+test("Personal takes its place from the first server that has projects, not from this device without any", () => {
+  const thisDevice = server("mbp", [], [], ["titus"], 0);
+  const titus = server("titus", [project("t-a", "a"), project("t-b", "b")], [], ["mbp"], 2);
+
+  expect(mergeServerViews([thisDevice, titus]).personalIndex).toBe(2);
 });

@@ -163,7 +163,7 @@ export function BotGroup({
   const others = project === undefined ? [] : otherServers(project, list);
   let suffix: ReactNode = null;
   if (project?.label != null) {
-    suffix = <Text className="text-sm text-muted-foreground opacity-70">· {project.label}</Text>;
+    suffix = <Text className="text-sm text-muted-foreground opacity-55">{project.label}</Text>;
   } else if (others.length > 0) {
     suffix = <ServerIcon size={12} color={muted} style={{ opacity: 0.7 }} />;
   }

@@ -18,7 +18,7 @@ import { useStore } from "@/hooks/use-store";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import type { Server } from "@/utils/server";
 
-import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
+import { TEMPLATES, type AppServer, type BotTemplate } from "@clots/client-runtime";
 import { ProjectSelect, ServerSelect } from "./project-select";
 import { TemplateList, TemplatePage } from "./templates";
 import { Text, TextInput } from "@/components/ui/text";
@@ -76,14 +76,17 @@ export function NewBot({
   const projects = useStore(client.projects);
 
   // Only servers that already have the project can hold the bot. New bot never creates a project.
-  const serverChoices = serverList.filter(
-    (server) =>
-      server.state === "connected" &&
-      (projectId === null ||
-        projects
-          .find((project) => project.id === projectId)
-          ?.members.some((member) => member.server === server.key) === true),
-  );
+  const chosenProject = projects.find((project) => project.id === projectId);
+  const shownServers = serverList.filter((server) => server.state === "connected");
+
+  /** Tells why a server cannot hold the bot: it does not have the chosen project. */
+  const missingNote = (server: AppServer) =>
+    chosenProject === undefined ||
+    chosenProject.members.some((member) => member.server === server.key)
+      ? undefined
+      : `No ${chosenProject.name} here`;
+
+  const serverChoices = shownServers.filter((server) => missingNote(server) === undefined);
   const [chosenServer, setChosenServer] = useState<string>();
   const serverKey = serverChoices.some((server) => server.key === chosenServer)
     ? chosenServer!
@@ -236,7 +239,12 @@ export function NewBot({
           }}
         />
         {serverList.length > 1 && (
-          <ServerSelect serverKey={serverKey} choices={serverChoices} onChange={setChosenServer} />
+          <ServerSelect
+            serverKey={serverKey}
+            choices={shownServers}
+            missingNote={missingNote}
+            onChange={setChosenServer}
+          />
         )}
       </SheetBody>
     </Sheet>
