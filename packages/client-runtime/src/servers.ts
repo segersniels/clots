@@ -89,6 +89,7 @@ export const mergeServerViews = (
     return parent === projectId ? projectId : rootOf(parent);
   };
 
+  const indexOf = new Map(members.map((member, index) => [member.project.id, index]));
   for (const [index, a] of members.entries()) {
     for (const b of members.slice(index + 1)) {
       if (
@@ -96,7 +97,11 @@ export const mergeServerViews = (
         a.project.name === b.project.name &&
         areLinked(a.server, b.server)
       ) {
-        groupOf.set(rootOf(b.project.id), rootOf(a.project.id));
+        // The earlier member's root stays, because the group takes the id of its first member.
+        const [kept, joined] = [rootOf(a.project.id), rootOf(b.project.id)].sort(
+          (x, y) => indexOf.get(x)! - indexOf.get(y)!,
+        );
+        groupOf.set(joined!, kept!);
       }
     }
   }
@@ -237,8 +242,21 @@ export const serverPairs = (list: ReadonlyArray<AppServer>): ReadonlyArray<Serve
   return pairs;
 };
 
-/** Why adding a server failed. */
-export type AddServerFailure = "unreachable" | "outdated";
+/** Why adding a server failed. `duplicate` is a server that the list holds already, at another address. */
+export type AddServerFailure = "unreachable" | "outdated" | "duplicate";
+
+/** Builds the line that the apps show when adding the server at `address` failed. */
+export const addFailureText = (failure: AddServerFailure, address: string) => {
+  if (failure === "outdated") {
+    return `Update ${address.trim()} first. It is older than this app.`;
+  }
+
+  if (failure === "duplicate") {
+    return "This server is in the list already.";
+  }
+
+  return "clots did not answer at this address.";
+};
 
 /** Why linking two servers failed, and which server is at fault. */
 export interface LinkFailure {
@@ -275,6 +293,9 @@ export const linkFailureText = (
     case "other_server":
       return `The address of ${to} answered as another server, ${failure.answeredAs ?? "unknown"}.`;
 
+    case "same_server":
+      return `${from} and ${to} are the same server.`;
+
     case "unreachable":
       // A failed probe and a failed answer from the other side both end here, so the text names no direction.
       return `${from} could not link with ${to}.`;
@@ -305,7 +326,7 @@ export interface Servers extends ClotsClient {
   canMoveTo(botId: BotId, groupId: string | null): boolean;
   /** Adds a server to this app only. It links nothing. Resolves with the servers that it is linked with and this app does not show yet. */
   add(address: string): Promise<ReadonlyArray<ServerLink>>;
-  /** Hides a server on this device. Its links stay. */
+  /** Hides a server on this device at once. Its links stay. A connected server stops sending this device's notifications. */
   hide(key: string): void;
   /** Links two servers of this app. Rejects with a `LinkFailure`. */
   link(fromKey: string, toKey: string): Promise<void>;
@@ -348,6 +369,9 @@ const rememberedKey = (key: string) => `clots.server.${key}`;
 /** How long an added server may take to describe itself. */
 const ADD_TIMEOUT_MS = 8000;
 
+/** Gives the lists of a client that a server's view reads, to tell whether they came. */
+const listsOf = (client: ClotsClient) => [client.bots.get(), client.projects.get()];
+
 /** Reads a stored value, or the fallback when it is missing or does not parse. */
 const readStored = <T>(storage: ServerStorage, key: string, fallback: T): T => {
   try {
@@ -358,6 +382,9 @@ const readStored = <T>(storage: ServerStorage, key: string, fallback: T): T => {
     return fallback;
   }
 };
+
+/** How long a hidden server gets to take this device's push token out before its connection closes. */
+const UNREGISTER_WAIT_MS = 3000;
 
 /** How long a failed link waits for the server's link list to show the link anyway. The server sends the list each second. */
 const LINK_CHECK_MS = 3000;
@@ -415,11 +442,23 @@ export const makeServers = (options: {
     }),
   );
 
+  /** The lists of each client before its streams answered, so an empty list that has not come yet is not taken as empty. */
+  const firstLists = new Map(keys().map((key) => [key, listsOf(clientOf(key))]));
+
+  /** Checks whether a server's bots and projects came since its client started. */
+  const hasLists = (key: string) => {
+    const first = firstLists.get(key);
+
+    return (
+      first === undefined || listsOf(clientOf(key)).every((list, index) => list !== first[index])
+    );
+  };
+
   const viewOf = (key: string): ServerView => {
     const client = clientOf(key);
     const info = client.server.get();
     const last = remembered.get(key);
-    if (client.connection.get() !== "connected" && last !== undefined) {
+    if ((client.connection.get() !== "connected" || !hasLists(key)) && last !== undefined) {
       return { key, ...last };
     }
 
@@ -436,6 +475,10 @@ export const makeServers = (options: {
 
   /** When each server lost its connection or failed its first attempt. */
   const lostAt = new Map<string, number>();
+  /** The servers that were connected at the last look, so a server that connects gets this device's push token. */
+  const connectedKeys = new Set<string>();
+  /** This device's push token, after the app registered it. */
+  let pushToken: string | null = null;
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Notes when each server lost its connection, and looks again when the next lost server turns offline. */
@@ -443,11 +486,24 @@ export const makeServers = (options: {
     const now = Date.now();
     for (const key of keys()) {
       const connection = clientOf(key).connection.get();
-      if (connection === "connected") {
-        lostAt.delete(key);
-      } else if (connection === "disconnected" && !lostAt.has(key)) {
-        lostAt.set(key, now);
+      if (connection !== "connected") {
+        connectedKeys.delete(key);
+        if (connection === "disconnected" && !lostAt.has(key)) {
+          lostAt.set(key, now);
+        }
+
+        continue;
       }
+
+      // A server that connects, also one that was offline when the app registered, gets this device's push token.
+      if (!connectedKeys.has(key) && pushToken !== null) {
+        clientOf(key)
+          .registerPushDevice(pushToken)
+          .catch(() => {});
+      }
+
+      connectedKeys.add(key);
+      lostAt.delete(key);
     }
 
     const turnsOffline = [...lostAt.values()]
@@ -487,12 +543,24 @@ export const makeServers = (options: {
     };
   };
 
+  /** The values of each server that its remembered lists were written from. */
+  const rememberedFrom = new Map<string, ReadonlyArray<unknown>>();
+
   /** Keeps a connected server's lists, so they show after a restart while it is offline. */
   const remember = (key: string) => {
-    if (clientOf(key).connection.get() !== "connected") {
+    const client = clientOf(key);
+    if (client.connection.get() !== "connected" || !hasLists(key)) {
       return;
     }
 
+    // Only a server whose own lists changed is written again.
+    const from = [client.server.get(), ...listsOf(client), client.personalIndex.get()];
+    const last = rememberedFrom.get(key);
+    if (last !== undefined && from.every((value, index) => value === last[index])) {
+      return;
+    }
+
+    rememberedFrom.set(key, from);
     const { key: _, ...view } = viewOf(key);
     remembered.set(key, view);
     try {
@@ -730,6 +798,7 @@ export const makeServers = (options: {
       }
 
       const client = connect(key);
+      const first = listsOf(client);
       const described = await waitForStore(client.server, (info) => info !== null, ADD_TIMEOUT_MS);
       if (!described) {
         const failure: AddServerFailure =
@@ -739,6 +808,15 @@ export const makeServers = (options: {
         throw failure;
       }
 
+      // The same server at another address, such as this device's own tailnet address, would show each bot twice.
+      const url = client.server.get()!.url;
+      if (url !== undefined && keys().some((each) => viewOf(each).tailnetUrl === url)) {
+        void client.dispose();
+
+        throw "duplicate" satisfies AddServerFailure;
+      }
+
+      firstLists.set(key, first);
       clients.set(key, client);
       changeList();
       const known = new Set(keys().map((each) => clientOf(each).server.get()?.url));
@@ -754,9 +832,28 @@ export const makeServers = (options: {
 
       clients.delete(key);
       remembered.delete(key);
+      connectedKeys.delete(key);
+      firstLists.delete(key);
+      rememberedFrom.delete(key);
+      scheduleStores.clear();
+      for (const [scheduleId, server] of scheduleServers) {
+        if (server === key) {
+          scheduleServers.delete(scheduleId);
+        }
+      }
+
       storage.removeItem(rememberedKey(key));
-      void client.dispose();
       changeList();
+
+      // The server stops notifying this device. An offline server would never answer, so only a connected one is asked, and the connection closes after its answer or a short wait.
+      const unregistered =
+        pushToken !== null && client.connection.get() === "connected"
+          ? client.unregisterPushDevice(pushToken).catch(() => {})
+          : undefined;
+      void Promise.race([
+        unregistered,
+        new Promise((resolve) => setTimeout(resolve, UNREGISTER_WAIT_MS)),
+      ]).then(() => client.dispose());
     },
 
     link,
@@ -785,7 +882,8 @@ export const makeServers = (options: {
         return existing;
       }
 
-      const key = keyOfBot(botId);
+      const known = current().botServer.get(botId);
+      const key = known ?? primaryKey;
       const store = clientOf(key).schedules(botId);
       const tracked: Store<ReadonlyArray<Schedule> | null> = {
         get: () => {
@@ -798,7 +896,11 @@ export const makeServers = (options: {
         },
         subscribe: store.subscribe,
       };
-      scheduleStores.set(botId, tracked);
+
+      // A bot that no list holds yet can be on a server whose list has not come. The next call looks again.
+      if (known !== undefined) {
+        scheduleStores.set(botId, tracked);
+      }
 
       return tracked;
     },
@@ -944,9 +1046,17 @@ export const makeServers = (options: {
     reportDiagnostics: (report) => primary.reportDiagnostics(report),
 
     registerPushDevice: async (token) => {
-      await Promise.all([...clients.values()].map((client) => client.registerPushDevice(token)));
+      // The servers that are connected now get the token below, so the next look does not send it again.
+      trackLost();
+      pushToken = token;
+
+      // A server that is offline now gets the token when it connects.
+      await Promise.all(
+        [...clients.values()].map((client) => client.registerPushDevice(token).catch(() => {})),
+      );
     },
     unregisterPushDevice: async (token) => {
+      pushToken = null;
       await Promise.all(
         [...clients.values()].map((client) => client.unregisterPushDevice(token).catch(() => {})),
       );

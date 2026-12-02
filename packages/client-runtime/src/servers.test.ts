@@ -1,5 +1,5 @@
 import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
-import { expect, setSystemTime, test } from "bun:test";
+import { expect, jest, setSystemTime, test } from "bun:test";
 
 import { groupBots, PINNED } from "./bot-groups.ts";
 import type { ClotsClient } from "./client.ts";
@@ -11,7 +11,7 @@ import {
   type ServerStorage,
   type ServerView,
 } from "./servers.ts";
-import type { Store } from "./store.ts";
+import { makeStore, type Store } from "./store.ts";
 
 /** Builds a bot with only the fields that the merge reads. */
 const bot = (id: string, projectId: string | null) =>
@@ -104,6 +104,18 @@ test("a server linked with two others merges their groups through it", () => {
   expect(merged.projects[0]!.members.map((member) => member.projectId)).toEqual(["t", "m", "s"]);
 });
 
+test("a group linked only through a later server keeps its first member's id, its bots and its place", () => {
+  const a = server("a", [project("p-a", "clots")], [bot("a1", "p-a")]);
+  const b = server("b", [project("p-b", "clots")], [bot("b1", "p-b")]);
+  const c = server("c", [project("p-c", "clots")], [bot("c1", "p-c")], ["a", "b"]);
+
+  const merged = mergeServerViews([a, b, c], { groups: ["p-a"], personalIndex: 1 });
+
+  expect(merged.projects.map((group) => group.id)).toEqual(["p-a"]);
+  expect(merged.bots.map((each) => each.projectId)).toEqual(["p-a", "p-a", "p-a"]);
+  expect(merged.personalIndex).toBe(1);
+});
+
 test("a link that only one side reports still merges, so a half-done unlink does not split a group on one device only", () => {
   const titus = server("titus", [project("t", "clots")], [], ["mbp"]);
   const mbp = server("mbp", [project("m", "clots")], []);
@@ -122,13 +134,15 @@ const fakeClient = (
     readonly bots?: ReadonlyArray<BotSummary>;
     readonly projects?: ReadonlyArray<Project>;
     readonly connected?: boolean;
+    /** A connection that the test changes, such as a server that connects later. */
+    readonly connection?: Store<"connected" | "connecting" | "disconnected">;
     /** The calls that fail, as a slow server's call does. */
     readonly failing?: ReadonlyArray<string>;
   },
 ): ClotsClient => {
   const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
   const stores: Partial<Record<keyof ClotsClient, unknown>> = {
-    connection: fixed(lists.connected === false ? "disconnected" : "connected"),
+    connection: lists.connection ?? fixed(lists.connected === false ? "disconnected" : "connected"),
     server: fixed(lists.info),
     bots: fixed(lists.bots ?? []),
     projects: fixed(lists.projects ?? []),
@@ -273,11 +287,12 @@ test("a lost server shows reconnecting, and cannot connect only after 20 seconds
   }
 });
 
-test("a hidden server leaves this device's list, and the page's server cannot be hidden", () => {
+test("a hidden server leaves this device's list, and the page's server cannot be hidden", async () => {
   const servers = titusWithMbp({ info: info("mbp") });
 
   servers.hide("https://titus.ts.net");
   servers.hide("https://mbp.ts.net");
+  await new Promise((resolve) => setTimeout(resolve, 0));
 
   expect(servers.list.get().map((server) => server.name)).toEqual(["titus"]);
   expect(calls).toEqual(["mbp dispose []"]);
@@ -446,4 +461,108 @@ test("the pinned bots of two servers mix in this device's order", async () => {
   await servers.reorderBots(botIds("t2", "m1", "t1", "m2"));
 
   expect(pinnedOf()).toEqual(botIds("t2", "m1", "t1", "m2"));
+});
+
+/** Adds a server to an app on titus, and gives the failure. The added server answers with `lists`. */
+const failedAdd = (
+  address: string,
+  lists: Parameters<typeof fakeClient>[1],
+  primaryOrigin = "https://titus.ts.net",
+) => {
+  const servers = makeServers({
+    primaryOrigin,
+    storage: memoryStorage(),
+    connect: (origin) =>
+      origin === primaryOrigin
+        ? fakeClient(origin, { info: info("titus") })
+        : fakeClient(origin, lists),
+  });
+
+  return servers.add(address).then(
+    () => "added",
+    (failure: unknown) => failure,
+  );
+};
+
+test("adding a server that does not answer, or answers without describing itself, fails with the reason", async () => {
+  jest.useFakeTimers();
+  const unreachable = failedAdd("https://pi.ts.net", { info: null, connected: false });
+  const outdated = failedAdd("https://old.ts.net", { info: null });
+  jest.advanceTimersByTime(8000);
+  jest.useRealTimers();
+
+  expect(await unreachable).toBe("unreachable");
+  expect(await outdated).toBe("outdated");
+});
+
+test("adding a server that the list holds already, at another address or as this device, fails as a duplicate", async () => {
+  const sameServer = await failedAdd("https://titus-alias.ts.net", { info: info("titus") });
+  const thisDevice = await failedAdd(
+    "https://titus.ts.net",
+    { info: info("titus") },
+    "http://127.0.0.1:4587",
+  );
+
+  expect([sameServer, thisDevice]).toEqual(["duplicate", "duplicate"]);
+});
+
+test("the push token reaches every server, an offline one when it connects, and an offline one does not fail it", async () => {
+  const mbpConnection = makeStore<"connected" | "connecting" | "disconnected">("disconnected");
+  const storage = memoryStorage();
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net"]));
+  calls.length = 0;
+  const servers = makeServers({
+    primaryOrigin: "https://titus.ts.net",
+    storage,
+    connect: (origin) =>
+      origin.includes("titus")
+        ? fakeClient(origin, { info: info("titus") })
+        : fakeClient(origin, {
+            info: info("mbp"),
+            connection: mbpConnection,
+            failing: ["registerPushDevice"],
+          }),
+  });
+  const stop = servers.list.subscribe(() => {});
+
+  await servers.registerPushDevice("token");
+  const beforeConnect = calls.filter((call) => call.includes("PushDevice"));
+  mbpConnection.set(() => "connected");
+  const afterConnect = calls.filter((call) => call.includes("PushDevice"));
+  await servers.unregisterPushDevice("token");
+  stop();
+
+  expect(beforeConnect).toEqual([
+    'titus registerPushDevice ["token"]',
+    'mbp registerPushDevice ["token"]',
+  ]);
+  expect(afterConnect.slice(2)).toEqual(['mbp registerPushDevice ["token"]']);
+  expect(calls.filter((call) => call.includes("unregisterPushDevice"))).toEqual([
+    'titus unregisterPushDevice ["token"]',
+    'mbp unregisterPushDevice ["token"]',
+  ]);
+});
+
+test("a hidden server leaves the list at once, and only a connected one is asked to stop the notifications first", async () => {
+  const storage = memoryStorage();
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net", "https://pi.ts.net"]));
+  const servers = makeServers({
+    primaryOrigin: "https://titus.ts.net",
+    storage,
+    connect: (origin) =>
+      fakeClient(origin, {
+        info: info(new URL(origin).hostname.split(".")[0]!),
+        connected: !origin.includes("pi"),
+      }),
+  });
+  await servers.registerPushDevice("token");
+  calls.length = 0;
+
+  servers.hide("https://mbp.ts.net");
+  servers.hide("https://pi.ts.net");
+  const listed = servers.list.get().map((server) => server.name);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(listed).toEqual(["titus"]);
+  expect(calls).toEqual(['mbp unregisterPushDevice ["token"]', "pi dispose []", "mbp dispose []"]);
 });
