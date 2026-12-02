@@ -149,10 +149,10 @@ export function Connect() {
         return;
       }
 
-      // The account opens again, so the operator sees the new server and its link.
+      // The preferences open again, so the operator sees the new server and its link.
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-      router.push("/account");
+      router.push("/preferences");
 
       return;
     }

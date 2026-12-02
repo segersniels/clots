@@ -88,6 +88,10 @@ export default function RootLayout() {
               // The sheet is as high as its rows, and it takes a new height when the plan unfolds.
               options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
             />
+            <Stack.Screen
+              name="preferences"
+              options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
+            />
             <Stack.Screen name="bots/[botId]/details" options={sheet} />
             <Stack.Screen
               name="bots/[botId]/tasks"

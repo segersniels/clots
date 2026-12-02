@@ -1,12 +1,10 @@
 import type { Account as ClaudeAccount } from "@clots/contracts";
-import * as Notifications from "expo-notifications";
-import { Bell, Contrast } from "lucide-react-native";
+import { useRouter } from "expo-router";
+import { ChevronRight, Contrast, Settings } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { notificationsWanted, setNotificationsWanted } from "@/components/bot-notifications";
 import { SheetRow, SheetRowLabel, SheetRows } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -15,7 +13,6 @@ import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
 import { ServerUpdate } from "./server-update";
-import { Servers } from "./servers";
 import { ThemeToggle } from "./theme-toggle";
 import { PlanRow } from "./usage";
 
@@ -62,33 +59,19 @@ export function useAccount(client: Server["client"]) {
 
 /**
  * Shows the account in a sheet over the bot list, as the web client shows it in a menu over the
- * sidebar: the Claude account of the server, its plan, the theme and the servers of this phone, and
+ * sidebar: the Claude account of the server, its plan, the theme, the preferences of this phone, and
  * the update of the server when one exists.
  */
 export function Account({ server: { client } }: { server: Server }) {
   const account = useAccount(client);
   const connection = useStore(client.connection);
-  const wanted = useStore(notificationsWanted);
-  const [allowed, setAllowed] = useState(false);
+  const router = useRouter();
   const foreground = useCssVariable("--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   let secondLine = account?.name == null ? null : account.email;
   if (connection !== "connected") {
     secondLine = "Connecting…";
   }
-
-  const readAllowed = async () => {
-    const { granted } = await Notifications.getPermissionsAsync();
-    setAllowed(granted);
-  };
-
-  useMountEffect(() => void readAllowed());
-
-  const turnNotifications = async (on: boolean) => {
-    // A server from before this switch cannot take the phone out. The choice stays on the phone.
-    await setNotificationsWanted(client, on).catch(() => undefined);
-    await readAllowed();
-  };
 
   return (
     <SheetRows>
@@ -113,26 +96,20 @@ export function Account({ server: { client } }: { server: Server }) {
 
       <PlanRow account={account} />
       <SheetRow>
-        <Bell size={18} color={mutedForeground} />
-        <SheetRowLabel>Notifications</SheetRowLabel>
-        <View className="ml-auto">
-          <Switch
-            accessibilityLabel="Notifications"
-            // The switch is on only when the phone also allows the notifications.
-            value={wanted && allowed}
-            onValueChange={(on) => void turnNotifications(on)}
-          />
-        </View>
-      </SheetRow>
-      <SheetRow>
         <Contrast size={18} color={mutedForeground} />
         <SheetRowLabel>Theme</SheetRowLabel>
         <View className="ml-auto">
           <ThemeToggle />
         </View>
       </SheetRow>
+      <SheetRow onPress={() => router.push("/preferences")}>
+        <Settings size={18} color={mutedForeground} />
+        <SheetRowLabel>Preferences</SheetRowLabel>
+        <View className="-mr-1 ml-auto">
+          <ChevronRight size={18} color={mutedForeground} />
+        </View>
+      </SheetRow>
       <ServerUpdate client={client} />
-      <Servers client={client} />
     </SheetRows>
   );
 }

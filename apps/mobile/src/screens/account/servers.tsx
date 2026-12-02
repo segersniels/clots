@@ -356,8 +356,8 @@ export function Servers({ client }: { client: Server["client"] }) {
           accessibilityRole="button"
           accessibilityLabel="Add server"
           onPress={() => {
-            // The sheet closes, and the connect screen opens over the bot list.
-            router.back();
+            // The sheets close, and the connect screen opens over the bot list.
+            router.dismissTo("/");
             router.push({ pathname: "/connect", params: { add: "true" } });
           }}
           hitSlop={8}
