@@ -1,12 +1,11 @@
 import type { Account as ClaudeAccount } from "@clots/contracts";
-import { useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
-import { Bell, ChevronRight, Contrast, Server as ServerIcon } from "lucide-react-native";
+import { Bell, Contrast } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { notificationsWanted, setNotificationsWanted } from "@/components/bot-notifications";
-import { SheetRow, SheetRowLabel, SheetRowValue, SheetRows } from "@/components/ui/sheet";
+import { SheetRow, SheetRowLabel, SheetRows } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -63,11 +62,10 @@ export function useAccount(client: Server["client"]) {
 
 /**
  * Shows the account in a sheet over the bot list, as the web client shows it in a menu over the
- * sidebar: the Claude account of the server, its plan, the theme and the server of this phone, and
+ * sidebar: the Claude account of the server, its plan, the theme and the servers of this phone, and
  * the update of the server when one exists.
  */
-export function Account({ server: { origin, client } }: { server: Server }) {
-  const router = useRouter();
+export function Account({ server: { client } }: { server: Server }) {
   const account = useAccount(client);
   const connection = useStore(client.connection);
   const wanted = useStore(notificationsWanted);
@@ -131,20 +129,6 @@ export function Account({ server: { origin, client } }: { server: Server }) {
         <SheetRowLabel>Theme</SheetRowLabel>
         <View className="ml-auto">
           <ThemeToggle />
-        </View>
-      </SheetRow>
-      <SheetRow
-        onPress={() => {
-          // The sheet closes, and the screen that changes the server opens over the bot list.
-          router.back();
-          router.push("/connect");
-        }}
-      >
-        <ServerIcon size={18} color={mutedForeground} />
-        <SheetRowLabel>Server</SheetRowLabel>
-        <SheetRowValue>{origin.replace(/^https?:\/\//, "")}</SheetRowValue>
-        <View className="-mr-1">
-          <ChevronRight size={18} color={mutedForeground} />
         </View>
       </SheetRow>
       <ServerUpdate client={client} />

@@ -7,7 +7,8 @@ import {
   type ServerPair,
 } from "@clots/client-runtime";
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
-import { ArrowLeftRight, Check, Plus, X } from "lucide-react-native";
+import { ArrowLeftRight, Check, ChevronRight, Plus, X } from "lucide-react-native";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -48,10 +49,15 @@ function LineText({ line }: { line: Line }) {
   );
 }
 
-/** One server of this phone. Removing it only hides it on this phone. */
+/**
+ * One server of this phone. Removing it only hides it on this phone. The first server cannot go,
+ * and a press on it changes its address.
+ */
 function ServerRow({ client, server }: { client: Server["client"]; server: AppServer }) {
+  const router = useRouter();
   const muted = useCssVariable("--muted-foreground");
   const rowBackground = translucent(useCssVariable("--muted"), 0.6);
+  const address = server.primary ? server.key : server.url;
 
   let state: { text: string; className: string } | null = null;
   const label = PHASE_LABELS[server.state];
@@ -63,17 +69,28 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
 
   return (
     // The class layer ignores an opacity on a color variable, so the background is a style.
-    <View
+    <Pressable
+      disabled={!server.primary}
+      accessibilityRole={server.primary ? "button" : undefined}
+      accessibilityHint={server.primary ? "Changes the address of this server" : undefined}
+      onPress={() => {
+        // The sheet closes, and the screen that changes the address opens over the bot list.
+        router.back();
+        router.push("/connect");
+      }}
       className="h-11 flex-row items-center gap-1.5 rounded-xl pr-1.5 pl-3"
       style={{ backgroundColor: rowBackground }}
     >
       <Text numberOfLines={1} className="text-[15px] text-foreground">
         {server.name}
       </Text>
-      {/* The address gives way first when the row is narrow. A server without remote access has none. */}
-      {server.url !== undefined && (
+      {/**
+       * The address gives way first when the row is narrow. The first server shows the address that
+       * this phone uses, which its press changes. Another server without remote access has none.
+       */}
+      {address !== undefined && (
         <Text numberOfLines={1} className="shrink text-[15px] text-muted-foreground">
-          {server.url.replace(/^https?:\/\//, "")}
+          {address.replace(/^https?:\/\//, "")}
         </Text>
       )}
       {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
@@ -92,7 +109,12 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
           <X size={16} color={muted} />
         </Pressable>
       )}
-    </View>
+      {server.primary && (
+        <View className="ml-auto">
+          <ChevronRight size={18} color={muted} />
+        </View>
+      )}
+    </Pressable>
   );
 }
 
