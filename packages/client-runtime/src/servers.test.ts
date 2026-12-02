@@ -345,6 +345,20 @@ test("a link waits for a server's tailnet address after a restart, and fails as 
   expect(await neverLink).toEqual({ reason: "not_exposed", server: "https://mbp.ts.net" });
 });
 
+test("an added server that becomes the first server leaves the added list", () => {
+  const storage = memoryStorage();
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net", "https://pi.ts.net"]));
+
+  makeServers({
+    primaryOrigin: "https://mbp.ts.net",
+    storage,
+    connect: (origin) =>
+      fakeClient(origin, { info: info(new URL(origin).hostname.split(".")[0]!) }),
+  });
+
+  expect(JSON.parse(storage.getItem("clots.servers")!)).toEqual(["https://pi.ts.net"]);
+});
+
 /** Builds a server of the app's list with only the fields that the pairs read. */
 const appServer = (name: string, links: ReadonlyArray<string> = []): AppServer => ({
   key: `https://${name}.ts.net`,

@@ -706,6 +706,9 @@ export const makeServers = (options: {
     storage.setItem(ADDED_SERVERS_KEY, JSON.stringify(keys().filter((key) => key !== primaryKey)));
   };
 
+  // An added server that is now the first server, after the first one was removed, leaves the added list.
+  saveAdded();
+
   const changeList = () => {
     saveAdded();
     inputs = [];
