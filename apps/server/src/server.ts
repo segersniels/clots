@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { AttachmentRouteLayer } from "./bots/AttachmentRoute.ts";
 import { BotFileRouteLayer } from "./bots/BotFileRoute.ts";
+import { ServerRouteLayer } from "./bots/ServerRoute.ts";
 import { BotRepository } from "./bots/BotRepository.ts";
 import { BotSessions } from "./bots/BotSessions.ts";
 import { Peers } from "./bots/Peers.ts";
@@ -82,6 +83,7 @@ export const ServerLayer = Layer.unwrap(
         BrowserProxyLayer,
         AttachmentRouteLayer,
         BotFileRouteLayer,
+        ServerRouteLayer,
         WebLayer,
         OriginCheckLayer,
       ),

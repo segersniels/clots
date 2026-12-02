@@ -1,9 +1,9 @@
-import { ClotsRpcs, RPC_PATH, normalizeServerUrl } from "@clots/contracts";
+import { ClotsRpcs, RPC_PATH, SERVER_PATH, normalizeServerUrl } from "@clots/contracts";
 import { BunHttpServer } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { expect, test } from "bun:test";
 import { Effect, Layer, Stream } from "effect";
-import { HttpRouter, HttpServer } from "effect/http";
+import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { MigrationsLayer } from "../persistence/Migrations.ts";
@@ -13,29 +13,54 @@ import { Peers, serverName } from "./Peers.ts";
 /** The address of this server on the tailnet in the tests. Nothing listens there. */
 const OWN_URL = "https://clots-titus.tail1234.ts.net";
 
-/** Runs another server that answers the link calls only, and records them. */
-const otherServer = (calls: Array<string>) =>
+/**
+ * Runs another server that answers the link calls only, and records them. It describes itself at its
+ * own address, or as `answer` says: as another server, or not at all.
+ */
+const otherServer = (
+  calls: Array<string>,
+  answer: { readonly as: string } | "silent" | "itself" = "itself",
+) =>
   HttpRouter.serve(
-    RpcServer.layer(ClotsRpcs).pipe(
-      Layer.provide(RpcServer.layerProtocolWebsocket({ path: RPC_PATH })),
-      Layer.provide(RpcSerialization.layerJson),
-      // The streams that a linked server follows stay silent: these tests check the link calls only.
-      Layer.provide(
-        ClotsRpcs.toLayer({
-          WatchServer: () => Stream.never,
-          WatchBots: () => Stream.never,
-          WatchProjects: () => Stream.never,
-          LinkServer: ({ url }: { url: string }) =>
-            Effect.sync(() => {
-              calls.push(`link ${url}`);
-            }),
-          UnlinkServer: ({ url }: { url: string }) =>
-            Effect.sync(() => {
-              calls.push(`unlink ${url}`);
+    Layer.merge(
+      HttpRouter.add(
+        "GET",
+        SERVER_PATH,
+        Effect.fnUntraced(function* (request) {
+          if (answer === "silent") {
+            return yield* Effect.never;
+          }
 
-              return { bothSides: true };
-            }),
-        } as never),
+          const url =
+            answer === "itself" ? `http://${request.headers.host}` : `https://${answer.as}.ts.net`;
+
+          return HttpServerResponse.jsonUnsafe({
+            name: answer === "itself" ? "other" : answer.as,
+            url,
+          });
+        }),
+      ),
+      RpcServer.layer(ClotsRpcs).pipe(
+        Layer.provide(RpcServer.layerProtocolWebsocket({ path: RPC_PATH })),
+        Layer.provide(RpcSerialization.layerJson),
+        // The streams that a linked server follows stay silent: these tests check the link calls only.
+        Layer.provide(
+          ClotsRpcs.toLayer({
+            WatchServer: () => Stream.never,
+            WatchBots: () => Stream.never,
+            WatchProjects: () => Stream.never,
+            LinkServer: ({ url }: { url: string }) =>
+              Effect.sync(() => {
+                calls.push(`link ${url}`);
+              }),
+            UnlinkServer: ({ url }: { url: string }) =>
+              Effect.sync(() => {
+                calls.push(`unlink ${url}`);
+
+                return { bothSides: true };
+              }),
+          } as never),
+        ),
       ),
     ),
     { disableLogger: true, disableListenLog: true },
@@ -136,7 +161,64 @@ test("a server that does not answer is not linked", async () => {
   );
 
   expect(result).toEqual({ reason: "unreachable", links: [] });
-}, 40_000);
+}, 10_000);
+
+/** Links this server with the other server, and gives the failure. */
+const failedLink = (answer: { readonly as: string } | "silent") => {
+  const calls: Array<string> = [];
+  const program = Effect.gen(function* () {
+    const peers = yield* Peers;
+    const failure = yield* Effect.flip(peers.link(yield* otherAddress, true));
+
+    const { reason, seconds, answeredAs } = failure;
+
+    return { failure: { reason, seconds, answeredAs }, links: peers.links(), calls };
+  });
+
+  return Effect.runPromise(
+    program.pipe(
+      Effect.provide(Layer.merge(peersLayer(OWN_URL), otherServer(calls, answer))),
+      Effect.scoped,
+    ),
+  );
+};
+
+test("a server that answers as another server is not linked, and the failure names it", async () => {
+  const result = await failedLink({ as: "mbp" });
+
+  expect(result).toEqual({
+    failure: { reason: "other_server", seconds: undefined, answeredAs: "mbp" },
+    links: [],
+    calls: [],
+  });
+});
+
+test("a server that does not describe itself in time is not linked, and the failure says how long this server waited", async () => {
+  const result = await failedLink("silent");
+
+  expect(result).toEqual({
+    failure: { reason: "no_answer", seconds: 3, answeredAs: undefined },
+    links: [],
+    calls: [],
+  });
+}, 10_000);
+
+test("a new link to a server that does not answer does not show as offline before 20 seconds", async () => {
+  const program = Effect.gen(function* () {
+    const peers = yield* Peers;
+    yield* peers.link("http://127.0.0.1:9", false);
+    const first = peers.links()[0]?.online;
+    yield* Effect.sleep("500 millis");
+
+    return [first, peers.links()[0]?.online];
+  });
+
+  const online = await Effect.runPromise(
+    program.pipe(Effect.provide(peersLayer(OWN_URL)), Effect.scoped),
+  );
+
+  expect(online).toEqual([true, true]);
+});
 
 test("an unlink while the other server is offline removes this side and says so", async () => {
   const program = Effect.gen(function* () {

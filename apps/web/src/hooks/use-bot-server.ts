@@ -17,7 +17,8 @@ export const useBotServer = (botId: BotId) => {
     name: server?.name,
     /** The bot runs on the page's own server. */
     primary: server?.primary ?? true,
-    offline: server !== undefined && server.state !== "connected",
+    // A short drop does not grey the bot: the list says offline only after 20 seconds without a connection.
+    offline: server?.state === "offline",
   };
 };
 

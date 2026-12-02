@@ -1,5 +1,5 @@
 import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 
 import type { ClotsClient } from "./client.ts";
 import { makeServers, mergeServerViews, type ServerStorage, type ServerView } from "./servers.ts";
@@ -120,7 +120,7 @@ const fakeClient = (
 ): ClotsClient => {
   const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
   const stores: Partial<Record<keyof ClotsClient, unknown>> = {
-    connection: fixed(lists.connected === false ? "connecting" : "connected"),
+    connection: fixed(lists.connected === false ? "disconnected" : "connected"),
     server: fixed(lists.info),
     bots: fixed(lists.bots ?? []),
     projects: fixed(lists.projects ?? []),
@@ -228,13 +228,22 @@ test("a rename goes to every online server of the group, and a move maps the gro
   ]);
 });
 
-test("an offline server keeps its remembered bots, and a server that never answered cannot connect", () => {
+test("a lost server shows reconnecting, and cannot connect only after 20 seconds", () => {
+  const start = Date.now();
   const servers = titusWithMbp({ info: null, connected: false });
+  const stateAt = (ms: number) => {
+    setSystemTime(new Date(start + ms));
 
-  expect(servers.list.get().map((server) => [server.name, server.state])).toEqual([
-    ["titus", "connected"],
-    ["mbp.ts.net", "cannot_connect"],
-  ]);
+    return servers.list.get().map((server) => server.state);
+  };
+
+  try {
+    expect(stateAt(0)).toEqual(["connected", "reconnecting"]);
+    expect(stateAt(19_000)).toEqual(["connected", "reconnecting"]);
+    expect(stateAt(20_000)).toEqual(["connected", "cannot_connect"]);
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("a hidden server leaves this device's list, and the page's server cannot be hidden", () => {

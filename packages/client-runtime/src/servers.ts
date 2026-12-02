@@ -1,6 +1,10 @@
 import {
+  OFFLINE_AFTER_MS,
+  connectionPhase,
   normalizeServerUrl,
   type BotId,
+  type ConnectionPhase,
+  type LinkFailed,
   type BotSummary,
   type Project,
   type Schedule,
@@ -142,8 +146,8 @@ export const mergeServerViews = (servers: ReadonlyArray<ServerView>): MergedView
   return { projects, personalIndex, bots, botServer };
 };
 
-/** The state of a server in the app's list. */
-export type ServerState = "connected" | "offline" | "cannot_connect";
+/** The state of a server in the app's list. `offline` and `cannot_connect` follow 20 seconds without a connection. */
+export type ServerState = ConnectionPhase | "cannot_connect";
 
 /** A server of the app's list, as Settings and the sidebar show it. */
 export interface AppServer {
@@ -161,10 +165,44 @@ export type AddServerFailure = "unreachable" | "outdated";
 
 /** Why linking two servers failed, and which server is at fault. */
 export interface LinkFailure {
-  readonly reason: "not_exposed" | "unreachable";
-  /** The server that is not on the tailnet, for `not_exposed`. */
+  readonly reason: LinkFailed["reason"];
+  /** The server that is not on the tailnet for `not_exposed`, else the server that the link asked. */
   readonly server: string;
+  /** How long the server waited, for `no_answer`. */
+  readonly seconds?: number;
+  /** The server that answered at the address, for `other_server`. */
+  readonly answeredAs?: string;
 }
+
+/** Builds the line that the apps show when a link from one server to another failed. `nameOf` names a server of the list. */
+export const linkFailureText = (
+  failure: LinkFailure,
+  fromKey: string,
+  toKey: string,
+  nameOf: (key: string) => string,
+) => {
+  const from = nameOf(fromKey);
+  const to = nameOf(toKey);
+
+  switch (failure.reason) {
+    case "not_exposed": {
+      const other = nameOf(failure.server === fromKey ? toKey : fromKey);
+      const exposed = nameOf(failure.server);
+
+      return `${exposed} is not exposed over Tailscale, so ${other} cannot reach it. Turn on Expose over Tailscale on ${exposed}, then link again.`;
+    }
+
+    case "no_answer":
+      return `${to} did not answer ${from} within ${failure.seconds ?? 10} seconds.`;
+
+    case "other_server":
+      return `The address of ${to} answered as another server, ${failure.answeredAs ?? "unknown"}.`;
+
+    case "unreachable":
+      // A failed probe and a failed answer from the other side both end here, so the text names no direction.
+      return `${from} could not link with ${to}.`;
+  }
+};
 
 /** The part of `localStorage` that the server list uses. Mobile passes its own. */
 export interface ServerStorage {
@@ -304,9 +342,36 @@ export const makeServers = (options: {
     };
   };
 
+  /** When each server lost its connection or failed its first attempt. */
+  const lostAt = new Map<string, number>();
+  let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Notes when each server lost its connection, and looks again when the next lost server turns offline. */
+  const trackLost = () => {
+    const now = Date.now();
+    for (const key of keys()) {
+      const connection = clientOf(key).connection.get();
+      if (connection === "connected") {
+        lostAt.delete(key);
+      } else if (connection === "disconnected" && !lostAt.has(key)) {
+        lostAt.set(key, now);
+      }
+    }
+
+    const turnsOffline = [...lostAt.values()]
+      .map((since) => since + OFFLINE_AFTER_MS)
+      .filter((at) => at > now);
+    clearTimeout(offlineTimer);
+    if (turnsOffline.length > 0) {
+      offlineTimer = setTimeout(refresh, Math.min(...turnsOffline) - now);
+    }
+  };
+
   const stateOf = (key: string): ServerState => {
-    if (clientOf(key).connection.get() === "connected") {
-      return "connected";
+    const connected = clientOf(key).connection.get() === "connected";
+    const phase = connectionPhase(connected, lostAt.get(key) ?? null, Date.now());
+    if (phase !== "offline") {
+      return phase;
     }
 
     return remembered.has(key) ? "offline" : "cannot_connect";
@@ -351,12 +416,14 @@ export const makeServers = (options: {
 
   /** Builds the merged state again when a source changed. React needs the same value while nothing changed. */
   const update = () => {
+    trackLost();
     const next = keys().flatMap((key) => {
       const client = clientOf(key);
 
       return [
         key,
         client.connection.get(),
+        stateOf(key),
         client.server.get(),
         client.bots.get(),
         client.projects.get(),
@@ -581,12 +648,14 @@ export const makeServers = (options: {
           return;
         }
 
-        const reason =
-          (error as { reason?: LinkFailure["reason"] }).reason === "not_exposed"
-            ? "not_exposed"
-            : "unreachable";
+        const { reason = "unreachable", seconds, answeredAs } = error as Partial<LinkFailed>;
 
-        throw { reason, server: reason === "not_exposed" ? fromKey : toKey } satisfies LinkFailure;
+        throw {
+          reason,
+          server: reason === "not_exposed" ? fromKey : toKey,
+          ...(seconds === undefined ? {} : { seconds }),
+          ...(answeredAs === undefined ? {} : { answeredAs }),
+        } satisfies LinkFailure;
       }
     },
 

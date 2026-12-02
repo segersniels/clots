@@ -1,4 +1,9 @@
-import type { AddServerFailure, AppServer, LinkFailure } from "@clots/client-runtime";
+import {
+  linkFailureText,
+  type AddServerFailure,
+  type AppServer,
+  type LinkFailure,
+} from "@clots/client-runtime";
 import type { ServerLink } from "@clots/contracts";
 import { ChevronDown, EyeOff, Link2, Plus, X } from "lucide-react-native";
 import { useState } from "react";
@@ -14,6 +19,13 @@ import type { Server } from "@/utils/server";
 
 /** The line under the list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
+
+/** The text after the name of a server that is not connected. */
+const PHASE_LABELS: Partial<Record<AppServer["state"], string>> = {
+  connecting: "connecting…",
+  reconnecting: "reconnecting…",
+  offline: "offline",
+};
 
 /** Gives the name that this phone shows for a linked server. */
 const linkName = (link: ServerLink, list: ReadonlyArray<AppServer>) =>
@@ -50,16 +62,9 @@ function ServerCard({
     setLinkingTo(toKey);
     client
       .link(server.key, toKey)
-      .catch((failure: LinkFailure) => {
-        const other = failure.server === server.key ? toKey : server.key;
-        onLine({
-          kind: "error",
-          text:
-            failure.reason === "not_exposed"
-              ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
-              : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
-        });
-      })
+      .catch((failure: LinkFailure) =>
+        onLine({ kind: "error", text: linkFailureText(failure, server.key, toKey, nameOf) }),
+      )
       .finally(() => setLinkingTo(null));
   };
 
@@ -91,10 +96,11 @@ function ServerCard({
     );
 
   let state: { text: string; className: string } | null = null;
-  if (server.state === "offline") {
-    state = { text: "offline", className: "text-muted-foreground" };
-  } else if (server.state === "cannot_connect") {
+  const label = PHASE_LABELS[server.state];
+  if (server.state === "cannot_connect") {
     state = { text: "cannot connect", className: "text-destructive" };
+  } else if (label !== undefined) {
+    state = { text: label, className: "text-muted-foreground" };
   }
 
   return (

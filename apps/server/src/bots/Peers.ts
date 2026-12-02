@@ -2,13 +2,27 @@ import {
   ClotsRpcs,
   LinkFailed,
   RPC_PATH,
+  SERVER_PATH,
+  ServerDescriptor,
+  OFFLINE_AFTER_MS,
   normalizeServerUrl,
   type BotId,
   type BotStatus,
   type Message,
   type ServerLink,
 } from "@clots/contracts";
-import { Context, Duration, Effect, Fiber, Layer, ManagedRuntime, Schedule, Stream } from "effect";
+import {
+  Cause,
+  Context,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  ManagedRuntime,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import { SqlClient } from "effect/sql";
@@ -19,8 +33,11 @@ import { Sidecar } from "../sidecar/Sidecar.ts";
 /** How long a call to a linked server may take before the bot hears that the server did not answer. */
 const CALL_TIMEOUT = Duration.seconds(5);
 
-/** How long a link may wait for the other server. The first connection over the tailnet can take many seconds. */
-const LINK_TIMEOUT = Duration.seconds(30);
+/** Gives how long a link waits for the other server. A tailnet route to a machine that wakes up takes longer than loopback. */
+const probeTimeout = (url: string) =>
+  /^https?:\/\/(127\.0\.0\.1|localhost)(:|$)/.test(url)
+    ? Duration.seconds(3)
+    : Duration.seconds(10);
 
 /** The longest server name. The sidebar and the hover cards have little room. */
 const MAX_SERVER_NAME_LENGTH = 20;
@@ -61,6 +78,8 @@ interface Peer {
   readonly rpc: ManagedRuntime.ManagedRuntime<PeerRpc, never>;
   readonly state: {
     online: boolean;
+    /** When the connection was lost or the first attempt failed, or `null` while nothing failed. */
+    lostAt: number | null;
     name: string | null;
     bots: ReadonlyArray<Omit<RemoteBot, "serverUrl" | "server" | "online" | "projectName">>;
     projectNames: ReadonlyMap<string, string>;
@@ -70,13 +89,23 @@ interface Peer {
 
 /** Opens an RPC connection to a server. The protocol opens the socket again after a failure, as a client's does. */
 const connect = (url: string): Peer => {
-  const state: Peer["state"] = { online: false, name: null, bots: [], projectNames: new Map() };
+  const state: Peer["state"] = {
+    online: false,
+    lostAt: null,
+    name: null,
+    bots: [],
+    projectNames: new Map(),
+  };
   const hooks = Layer.succeed(RpcClient.ConnectionHooks, {
     onConnect: Effect.sync(() => {
       state.online = true;
+      state.lostAt = null;
     }),
+
+    // The hook also runs after each failed attempt, so a server that never answered counts as lost too.
     onDisconnect: Effect.sync(() => {
       state.online = false;
+      state.lostAt ??= Date.now();
     }),
   });
   const protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
@@ -115,6 +144,34 @@ const callPeer = <A>(
       ),
     catch: (error) => error,
   });
+
+/**
+ * Asks the server at `url` to describe itself over plain HTTP, and checks that it is the server at that
+ * address. One retry lets a short network drop pass; the timeout bounds both tries.
+ */
+const probe = (url: string) => {
+  const timeout = probeTimeout(url);
+
+  return Effect.tryPromise((signal) =>
+    fetch(url + SERVER_PATH, { signal }).then((response) =>
+      response.ok ? response.json() : Promise.reject(new Error(`status ${response.status}`)),
+    ),
+  ).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(ServerDescriptor)),
+    Effect.retry({ times: 1, schedule: Schedule.spaced("1 second") }),
+    Effect.timeout(timeout),
+    Effect.mapError((error) =>
+      Cause.isTimeoutError(error)
+        ? new LinkFailed({ reason: "no_answer", seconds: Duration.toSeconds(timeout) })
+        : new LinkFailed({ reason: "unreachable" }),
+    ),
+    Effect.flatMap((descriptor) =>
+      descriptor.url === undefined || normalizeServerUrl(descriptor.url) === url
+        ? Effect.succeed(timeout)
+        : Effect.fail(new LinkFailed({ reason: "other_server", answeredAs: descriptor.name })),
+    ),
+  );
+};
 
 /** Keeps a server's name, bots and project names current. A dropped stream starts again. */
 const follow = (peer: Peer) => {
@@ -236,7 +293,7 @@ export class Peers extends Context.Service<
       };
 
       /** Asks a server to link back to this one, before this server keeps the link. */
-      const linkOtherSide = (peer: Peer) =>
+      const linkOtherSide = (url: string) =>
         Effect.gen(function* () {
           // The other server reaches this one only on the tailnet, so a server without remote access cannot link.
           const own = yield* sidecar.status;
@@ -244,13 +301,20 @@ export class Peers extends Context.Service<
             return yield* new LinkFailed({ reason: "not_exposed" });
           }
 
+          // The probe decides whether the other server is there. The call after it gets the same time for its new connection.
+          const timeout = yield* probe(url);
+          const peer = connect(url);
           const ownUrl = normalizeServerUrl(own.url);
-          // A new connection opens first, so the call waits for it longer than a call on a live link.
           yield* callPeer(
             peer,
             (rpc) => rpc.LinkServer({ url: ownUrl, linkBack: false }),
-            LINK_TIMEOUT,
-          ).pipe(Effect.mapError(() => new LinkFailed({ reason: "unreachable" })));
+            timeout,
+          ).pipe(
+            Effect.mapError(() => new LinkFailed({ reason: "unreachable" })),
+            Effect.tapError(() => Effect.promise(() => peer.rpc.dispose())),
+          );
+
+          return peer;
         });
 
       /** Asks a linked server to unlink this server too. Tells whether it did. */
@@ -294,7 +358,11 @@ export class Peers extends Context.Service<
           [...peers.values()].map((peer) => ({
             url: peer.url,
             name: peer.state.name,
-            online: peer.state.online,
+            // A new link, or one that dropped a moment ago, does not show as offline yet.
+            online:
+              peer.state.online ||
+              peer.state.lostAt === null ||
+              Date.now() - peer.state.lostAt < OFFLINE_AFTER_MS,
           })),
 
         link: (address, linkBack) =>
@@ -304,12 +372,7 @@ export class Peers extends Context.Service<
               return;
             }
 
-            const peer = connect(url);
-            if (linkBack) {
-              yield* linkOtherSide(peer).pipe(
-                Effect.tapError(() => Effect.promise(() => peer.rpc.dispose())),
-              );
-            }
+            const peer = linkBack ? yield* linkOtherSide(url) : connect(url);
 
             yield* sql`INSERT OR IGNORE INTO peers (url, created_at) VALUES (${url}, ${Date.now()})`.pipe(
               Effect.orDie,

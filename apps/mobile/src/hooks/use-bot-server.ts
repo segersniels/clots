@@ -20,6 +20,7 @@ export const useBotServer = (botId: BotId) => {
   return {
     shown: list.length > 1,
     name: found?.name,
-    offline: found !== undefined && found.state !== "connected",
+    // A short drop does not grey the bot: the list says offline only after 20 seconds without a connection.
+    offline: found?.state === "offline",
   };
 };

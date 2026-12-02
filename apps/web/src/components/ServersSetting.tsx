@@ -1,4 +1,9 @@
-import type { AddServerFailure, AppServer, LinkFailure } from "@clots/client-runtime";
+import {
+  linkFailureText,
+  type AddServerFailure,
+  type AppServer,
+  type LinkFailure,
+} from "@clots/client-runtime";
 import type { ServerLink } from "@clots/contracts";
 import { cn } from "cn";
 import { ChevronDownIcon, EyeOffIcon, Link2Icon, PlusIcon, XIcon } from "lucide-react";
@@ -50,7 +55,16 @@ function ServerState({ server }: { server: AppServer }) {
     return <span className="text-destructive">cannot connect</span>;
   }
 
-  return null;
+  if (server.state === "connected") {
+    return null;
+  }
+
+  // The text fades in after a moment, so a fast connection shows no state at all.
+  return (
+    <span className="animate-in fade-in text-muted-foreground [animation-delay:400ms] [animation-fill-mode:backwards] motion-reduce:animate-none">
+      {server.state === "connecting" ? "connecting…" : "reconnecting…"}
+    </span>
+  );
 }
 
 /** Draws the elbow from the top of the tree to the middle of a row, as the clone connector of the sidebar does. */
@@ -94,16 +108,9 @@ function ServerCard({
     setLinkingTo(toKey);
     servers
       .link(server.key, toKey)
-      .catch((failure: LinkFailure) => {
-        const other = failure.server === server.key ? toKey : server.key;
-        onLine({
-          kind: "error",
-          text:
-            failure.reason === "not_exposed"
-              ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
-              : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
-        });
-      })
+      .catch((failure: LinkFailure) =>
+        onLine({ kind: "error", text: linkFailureText(failure, server.key, toKey, nameOf) }),
+      )
       .finally(() => setLinkingTo(null));
   };
 

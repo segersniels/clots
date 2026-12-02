@@ -31,6 +31,9 @@ export const ATTACHMENTS_PATH = "/attachments";
 /** The path of a file that a bot shows in its reply, such as a screenshot: `/files/<botId>?path=<absolute path>`. */
 export const BOT_FILES_PATH = "/files";
 
+/** The path where a server describes itself over plain HTTP, so another server can check its address before a link. */
+export const SERVER_PATH = "/server";
+
 /** The path prefix of a bot's browser stream WebSocket: `/browser/<botId>`. */
 export const BROWSER_STREAM_PATH = "/browser";
 
@@ -72,7 +75,11 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()("UpdateFail
  * other cannot reach it. `unreachable`: the other server did not answer.
  */
 export class LinkFailed extends Schema.TaggedError<LinkFailed>()("LinkFailed", {
-  reason: Schema.Literals(["not_exposed", "unreachable"]),
+  reason: Schema.Literals(["not_exposed", "unreachable", "no_answer", "other_server"]),
+  /** How long this server waited, for `no_answer`. */
+  seconds: Schema.optional(Schema.Number),
+  /** The name of the server that answered at the address, for `other_server`. */
+  answeredAs: Schema.optional(Schema.String),
 }) {}
 
 /** The server's version and the latest release. A client compares the desktop app's version with `latest` itself. */
@@ -116,6 +123,14 @@ export const ServerInfo = Schema.Struct({
   links: Schema.Array(ServerLink),
 });
 export type ServerInfo = typeof ServerInfo.Type;
+
+/** What a server answers at `SERVER_PATH`. */
+export const ServerDescriptor = Schema.Struct({
+  name: Schema.String,
+  /** The normalized tailnet address, when remote access is ready. */
+  url: Schema.optional(Schema.String),
+});
+export type ServerDescriptor = typeof ServerDescriptor.Type;
 
 /** One usage limit of the Claude plan: the 5-hour session, the week, or the week of one model. */
 export const UsageWindow = Schema.Struct({
