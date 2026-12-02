@@ -172,7 +172,20 @@ export function BotGroup({
         <View className={BOT_ROWS}>
           {rows.map(({ bot, clones }) => (
             <View key={bot.id}>
-              <BotRow bot={bot} />
+              {/**
+               * The connector runs from the center of the bot's character, which hides its start, to the
+               * middle of the clone line, 14 px under the row, as in the web client. It comes before the
+               * row, so the character draws over it.
+               */}
+              <View>
+                {clones.length > 0 && (
+                  <View
+                    pointerEvents="none"
+                    className="absolute top-1/2 -bottom-3.5 left-7 w-6 rounded-bl-lg border-b border-l border-muted-foreground"
+                  />
+                )}
+                <BotRow bot={bot} />
+              </View>
               {clones.length > 0 && <CloneGroup clones={clones} />}
             </View>
           ))}
