@@ -67,10 +67,18 @@ function ServerRow({ server }: { server: AppServer }) {
   return (
     <div className="flex h-9 items-center gap-0.5 rounded-xl bg-muted/60 pr-1 pl-2.5">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem]">
-        <span className="truncate" title={server.key}>
+        <span className="shrink-0" title={server.key}>
           {server.name}
         </span>
-        <ServerState server={server} />
+        {/* The address gives way first when the row is narrow. A server without remote access has none. */}
+        {server.url !== undefined && (
+          <span className="min-w-0 truncate text-muted-foreground">
+            {server.url.replace(/^https?:\/\//, "")}
+          </span>
+        )}
+        <span className="shrink-0">
+          <ServerState server={server} />
+        </span>
       </span>
       {!server.primary && (
         <Button

@@ -61,9 +61,15 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
 
   return (
     <View className="h-11 flex-row items-center gap-1.5 rounded-xl bg-muted/60 pr-1.5 pl-3">
-      <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
+      <Text numberOfLines={1} className="text-[15px] text-foreground">
         {server.name}
       </Text>
+      {/* The address gives way first when the row is narrow. A server without remote access has none. */}
+      {server.url !== undefined && (
+        <Text numberOfLines={1} className="shrink text-[15px] text-muted-foreground">
+          {server.url.replace(/^https?:\/\//, "")}
+        </Text>
+      )}
       {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
       {!server.primary && (
         <Pressable
