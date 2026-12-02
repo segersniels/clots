@@ -48,7 +48,7 @@ const STEPS: { title: string; body: string; clot: Clot }[] = [
   {
     title: "Install the app",
     clot: { shape: "drop", color: "gray", mood: "idle" },
-    body: "One line on a Mac, or clots up on a server that stays on.",
+    body: "Download the Mac app, or run clots up on a Linux or macOS server that stays on.",
   },
   {
     title: "Make a bot",
@@ -82,12 +82,12 @@ const ABILITIES: { title: string; body: string; clot: Clot }[] = [
   {
     title: "You stay in control",
     clot: { shape: "stack", color: "purple", mood: "waiting" },
-    body: "Bots ask you before they run a tool that is not clearly safe.",
+    body: "Bots pause and ask for approval before running risky actions.",
   },
   {
     title: "Teamwork",
     clot: { shape: "twin", color: "teal", mood: "working" },
-    body: "Bots message each other, clone themselves to split a task, and share a site login inside a project.",
+    body: "Bots message each other, clone themselves to split a task, and share site logins inside a project.",
   },
 ];
 
@@ -114,7 +114,7 @@ const FAQ = [
   {
     question: "Is Clots free?",
     answer:
-      "Yes. Clots is open source under the MIT license. There is no hosted service and no account.",
+      "Yes. Clots is open source under the MIT license. There is no hosted service and no accounts.",
   },
   {
     question: "What does it run on?",

@@ -56,7 +56,7 @@ const STRUCTURED_DATA = {
   description: DESCRIPTION,
   url: SITE_URL,
   applicationCategory: "DeveloperApplication",
-  operatingSystem: "macOS",
+  operatingSystem: "macOS, Linux",
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
 
