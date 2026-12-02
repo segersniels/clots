@@ -1,5 +1,6 @@
 import {
   linkFailureText,
+  makeStore,
   serverPairs,
   addFailureText,
   type AddServerFailure,
@@ -8,22 +9,110 @@ import {
   type ServerPair,
 } from "@clots/client-runtime";
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
-import { ArrowLeftRight, Check, ChevronRight, Plus, X } from "lucide-react-native";
+import { ArrowLeftRight, Check, Plus, X } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
+import Animated, { Easing, FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 
-import { registerPhone } from "@/components/bot-notifications";
+import { registerPhone, unregisterPhone } from "@/components/bot-notifications";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Text, TextInput } from "@/components/ui/text";
+import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
-import type { Server } from "@/utils/server";
+import { switchServer, type Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
 /** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
+
+/**
+ * Keeps what an add leaves for this section, because the connect screen adds the server while the
+ * section is closed: the server that the add links, the line after the pairs, and the servers that
+ * the new server is linked to.
+ */
+const lastAdd = makeStore<{
+  readonly linkingKey: string | null;
+  readonly pairLine: Line;
+  readonly suggestions: ReadonlyArray<ServerLink>;
+}>({ linkingKey: null, pairLine: null, suggestions: [] });
+
+/** How long a removed server gets to take this phone's push token out before its connection closes. */
+const UNREGISTER_WAIT_MS = 3000;
+
+/** Brings a row in with a fade only. */
+const ROW_IN = FadeIn.duration(150)
+  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .reduceMotion(ReduceMotion.System);
+
+/** Takes a row out with a fade only. */
+const ROW_OUT = FadeOut.duration(150)
+  .easing(Easing.bezier(0.23, 1, 0.32, 1))
+  .reduceMotion(ReduceMotion.System);
+
+/**
+ * Adds a server to this phone and links it with the other servers when its bots should work with
+ * theirs. It rejects with an `AddServerFailure`, and it ends before the link, which this section shows.
+ */
+export async function addServer(client: Server["client"], address: string, linkTogether: boolean) {
+  const suggestions = await client.add(address);
+  lastAdd.set((current) => ({ ...current, suggestions }));
+
+  // The phone gets the notifications of each server that it shows.
+  registerPhone(client, false).catch(() => undefined);
+
+  if (!linkTogether) {
+    return;
+  }
+
+  const key = normalizeServerUrl(address);
+  const nameOf = (each: string) =>
+    client.list.get().find((server) => server.key === each)?.name ?? each;
+  lastAdd.set((current) => ({ ...current, linkingKey: key, pairLine: null }));
+  void client.linkWithOthers(key).then(([first]) =>
+    lastAdd.set((current) => ({
+      ...current,
+      linkingKey: null,
+      pairLine:
+        first === undefined
+          ? null
+          : { kind: "error", text: linkFailureText(first.failure, key, first.toKey, nameOf) },
+    })),
+  );
+}
+
+/**
+ * Removes a server from this phone. A removed first server hands its place to the next server, and
+ * the last server leaves the phone with none, so the connect screen opens.
+ */
+function removeServer(
+  client: Server["client"],
+  server: AppServer,
+  router: ReturnType<typeof useRouter>,
+) {
+  if (!server.primary) {
+    // Hiding also stops the server's notifications to this phone, when the server is connected.
+    client.hide(server.key);
+
+    return;
+  }
+
+  const next = client.list.get().find((each) => !each.primary);
+  if (next === undefined) {
+    router.dismissAll();
+    router.replace("/connect");
+  }
+
+  const previous = switchServer(next?.key ?? null);
+
+  // The server stops notifying this phone. An offline server never answers, so the connection closes after a short wait.
+  void Promise.race([
+    unregisterPhone(client.clientOf(server.key)).catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, UNREGISTER_WAIT_MS)),
+  ]).then(() => previous?.client.dispose());
+}
 
 /** The text after the name of a server that is not connected. */
 const PHASE_LABELS: Partial<Record<AppServer["state"], string>> = {
@@ -50,10 +139,7 @@ function LineText({ line }: { line: Line }) {
   );
 }
 
-/**
- * One server of this phone. Removing it only hides it on this phone. The first server cannot go,
- * and a press on it changes its address.
- */
+/** One server of this phone, and the X that removes it from this phone. */
 function ServerRow({ client, server }: { client: Server["client"]; server: AppServer }) {
   const router = useRouter();
   const muted = useCssVariable("--muted-foreground");
@@ -70,15 +156,9 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
 
   return (
     // The class layer ignores an opacity on a color variable, so the background is a style.
-    <Pressable
-      disabled={!server.primary}
-      accessibilityRole={server.primary ? "button" : undefined}
-      accessibilityHint={server.primary ? "Changes the address of this server" : undefined}
-      onPress={() => {
-        // The sheet closes, and the screen that changes the address opens over the bot list.
-        router.back();
-        router.push("/connect");
-      }}
+    <Animated.View
+      entering={ROW_IN}
+      exiting={ROW_OUT}
       className="h-11 flex-row items-center gap-1.5 rounded-xl pr-1.5 pl-3"
       style={{ backgroundColor: rowBackground }}
     >
@@ -87,7 +167,7 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
       </Text>
       {/**
        * The address gives way first when the row is narrow. The first server shows the address that
-       * this phone uses, which its press changes. Another server without remote access has none.
+       * this phone uses. Another server without remote access has none.
        */}
       {address !== undefined && (
         <Text numberOfLines={1} className="shrink text-[15px] text-muted-foreground">
@@ -95,37 +175,32 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
         </Text>
       )}
       {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
-      {!server.primary && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Remove from this device"
-          onPress={() => {
-            // Hiding also stops the server's notifications to this phone, when the server is connected.
-            client.hide(server.key);
-          }}
-          hitSlop={8}
-          className="ml-auto p-1.5"
-        >
-          <X size={16} color={muted} />
-        </Pressable>
-      )}
-      {server.primary && (
-        <View className="ml-auto">
-          <ChevronRight size={18} color={muted} />
-        </View>
-      )}
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Remove from this device"
+        onPress={() => removeServer(client, server, router)}
+        hitSlop={8}
+        className="ml-auto p-1.5"
+      >
+        <X size={16} color={muted} />
+      </Pressable>
+    </Animated.View>
   );
 }
 
-/** Two servers and a switch that links them, so their bots can work together. */
+/**
+ * Two servers and a switch that links them, so their bots can work together. `linking` is true while
+ * an add links the pair, and the switch then shows the link in progress, as after a press.
+ */
 function PairRow({
   client,
   pair,
+  linking,
   onLine,
 }: {
   client: Server["client"];
   pair: ServerPair;
+  linking: boolean;
   onLine: (line: Line) => void;
 }) {
   const { a, b, linkedBy } = pair;
@@ -150,6 +225,9 @@ function PairRow({
   } else if (away?.state === "cannot_connect") {
     awayText = `${away.name} cannot connect`;
   }
+
+  // An add links only with connected servers, so a pair with a server away is not in progress.
+  const inProgress = linking && away === undefined;
 
   const change = (next: boolean) => {
     onLine(null);
@@ -213,58 +291,62 @@ function PairRow({
       </View>
       <Switch
         accessibilityLabel={`Bots of ${a.name} and ${b.name} work together`}
-        value={wanted ?? linked}
-        disabled={busy || away !== undefined}
+        value={wanted ?? (inProgress || linked)}
+        disabled={busy || inProgress || away !== undefined}
         onValueChange={change}
       />
     </View>
   );
 }
 
-/** The servers of this phone, and the pairs of servers whose bots work together. */
-export function Servers({ client }: { client: Server["client"] }) {
-  const list = useStore(client.list);
+/** The checkbox that links a new server with the other servers of this phone, so its bots work with theirs. */
+export function WorkTogetherCheckbox({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
   const muted = useCssVariable("--muted-foreground");
   const foreground = useCssVariable("--foreground");
   const background = useCssVariable("--background");
-  const [adding, setAdding] = useState(false);
-  const [address, setAddress] = useState("");
-  const [together, setTogether] = useState(true);
-  const [busy, setBusy] = useState(false);
+
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      className="h-11 flex-row items-center gap-2"
+    >
+      <View
+        className="size-5 items-center justify-center rounded-[5px] border"
+        style={{
+          borderColor: checked ? foreground : muted,
+          backgroundColor: checked ? foreground : "transparent",
+        }}
+      >
+        {checked && <Check size={14} color={background} strokeWidth={3} />}
+      </View>
+      <Text className="text-[13px] text-muted-foreground">
+        Let its bots work with your other bots
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The servers of this phone, and the pairs of servers whose bots work together. */
+export function Servers({ client }: { client: Server["client"] }) {
+  const router = useRouter();
+  const list = useStore(client.list);
+  const { linkingKey, pairLine, suggestions } = useStore(lastAdd);
+  const muted = useCssVariable("--muted-foreground");
   const [addLine, setAddLine] = useState<Line>(null);
-  const [pairLine, setPairLine] = useState<Line>(null);
-  const [suggestions, setSuggestions] = useState<ReadonlyArray<ServerLink>>([]);
-  const nameOf = (key: string) => client.list.get().find((each) => each.key === key)?.name ?? key;
+  const setPairLine = (line: Line) => lastAdd.set((current) => ({ ...current, pairLine: line }));
 
-  /** Adds a server, and links it with the other servers when its bots should work with theirs. */
-  const add = (target: string, linkTogether: boolean) => {
-    setBusy(true);
-    setAddLine(null);
-    client
-      .add(target)
-      .then(async (found) => {
-        setSuggestions(found);
-        setAddress("");
-        setAdding(false);
-
-        // The phone gets the notifications of each server that it shows.
-        registerPhone(client, false).catch(() => undefined);
-
-        if (linkTogether) {
-          const key = normalizeServerUrl(target);
-          const [first] = await client.linkWithOthers(key);
-          setPairLine(
-            first === undefined
-              ? null
-              : { kind: "error", text: linkFailureText(first.failure, key, first.toKey, nameOf) },
-          );
-        }
-      })
-      .catch((failure: AddServerFailure) =>
-        setAddLine({ kind: "error", text: addFailureText(failure, target) }),
-      )
-      .finally(() => setBusy(false));
-  };
+  // A closed section starts again without the lines and the suggestions of the last add.
+  useMountEffect(
+    () => () => lastAdd.set((current) => ({ ...current, pairLine: null, suggestions: [] })),
+  );
 
   return (
     <View className="gap-1 px-1 pt-3">
@@ -274,8 +356,9 @@ export function Servers({ client }: { client: Server["client"] }) {
           accessibilityRole="button"
           accessibilityLabel="Add server"
           onPress={() => {
-            setTogether(true);
-            setAdding(true);
+            // The sheet closes, and the connect screen opens over the bot list.
+            router.back();
+            router.push({ pathname: "/connect", params: { add: "true" } });
           }}
           hitSlop={8}
         >
@@ -285,63 +368,35 @@ export function Servers({ client }: { client: Server["client"] }) {
       {list.map((server) => (
         <ServerRow key={server.key} client={client} server={server} />
       ))}
-      {adding && (
-        <>
-          <View className="flex-row items-center gap-2 rounded-xl bg-muted pr-1.5 pl-3">
-            <TextInput
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              value={address}
-              onChangeText={setAddress}
-              onSubmitEditing={() => address.trim() !== "" && add(address, together)}
-              placeholder="Paste the address of another clots"
-              className="h-11 flex-1 text-[15px] text-foreground"
-            />
-            <Button disabled={address.trim() === "" || busy} onPress={() => add(address, together)}>
-              Add
-            </Button>
-          </View>
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: together }}
-            onPress={() => setTogether(!together)}
-            className="h-11 flex-row items-center gap-2 px-1.5"
-          >
-            <View
-              className="size-5 items-center justify-center rounded-[5px] border"
-              style={{
-                borderColor: together ? foreground : muted,
-                backgroundColor: together ? foreground : "transparent",
-              }}
-            >
-              {together && <Check size={14} color={background} strokeWidth={3} />}
-            </View>
-            <Text className="text-[13px] text-muted-foreground">
-              Let its bots work with your other bots
-            </Text>
-          </Pressable>
-        </>
-      )}
       {suggestions.map((link) => {
         const name = link.name ?? link.url.replace(/^https?:\/\//, "");
 
         return (
-          <View key={link.url} className="flex-row items-center gap-3 px-1.5">
+          <Animated.View
+            key={link.url}
+            entering={ROW_IN}
+            exiting={ROW_OUT}
+            className="flex-row items-center gap-3 px-1.5"
+          >
             <Text className="flex-1 text-[13px] text-muted-foreground">
               {list.at(-1)?.name} is linked to {name}. Add it as well?
             </Text>
             <Button
               variant="outline"
               onPress={() => {
-                setSuggestions((current) => current.filter((each) => each.url !== link.url));
-                add(link.url, true);
+                setAddLine(null);
+                lastAdd.set((current) => ({
+                  ...current,
+                  suggestions: current.suggestions.filter((each) => each.url !== link.url),
+                }));
+                addServer(client, link.url, true).catch((failure: AddServerFailure) =>
+                  setAddLine({ kind: "error", text: addFailureText(failure, link.url) }),
+                );
               }}
             >
               Add {name}
             </Button>
-          </View>
+          </Animated.View>
         );
       })}
       <LineText line={addLine} />
@@ -355,6 +410,9 @@ export function Servers({ client }: { client: Server["client"] }) {
               key={`${pair.a.key} ${isAppServer(pair.b) ? pair.b.key : pair.b.url}`}
               client={client}
               pair={pair}
+              linking={[pair.a, pair.b].some(
+                (server) => isAppServer(server) && server.key === linkingKey,
+              )}
               onLine={setPairLine}
             />
           ))}

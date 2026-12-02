@@ -30,14 +30,29 @@ export const toServerOrigin = (input: string) => {
   return /^https?:\/\//.test(address) ? address : `https://${address}`;
 };
 
+/**
+ * Switches the app to the server at `origin`, or to no server, and keeps the choice for the next
+ * start. It gives the last server and leaves its connections open, so the caller can still tell it
+ * something before it closes them.
+ */
+export const switchServer = (origin: string | null) => {
+  const previous = server.get();
+  if (origin === null) {
+    localStorage.removeItem(STORAGE_KEY);
+  } else {
+    localStorage.setItem(STORAGE_KEY, origin);
+  }
+
+  server.set(() => (origin === null ? null : open(origin)));
+
+  return previous;
+};
+
 /** Switches the app to the server at `origin` and keeps the address for the next start. */
 export const connectToServer = (origin: string) => {
-  const previous = server.get();
-  if (previous?.origin === origin) {
+  if (server.get()?.origin === origin) {
     return;
   }
 
-  localStorage.setItem(STORAGE_KEY, origin);
-  server.set(() => open(origin));
-  void previous?.client.dispose();
+  void switchServer(origin)?.client.dispose();
 };

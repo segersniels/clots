@@ -1,6 +1,6 @@
-import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
+import { addFailureText, SELF_HOSTING_GUIDE, type AddServerFailure } from "@clots/client-runtime";
 import * as Haptics from "expo-haptics";
-import { Stack, useCanGoBack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ArrowUpRight, Globe, RotateCw, X } from "lucide-react-native";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import { MONO_FAMILY, Text, TextInput } from "@/components/ui/text";
 import { registerPhone } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { addServer, WorkTogetherCheckbox } from "@/screens/account/servers";
 import { connectToServer, server, toServerOrigin } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -22,7 +23,8 @@ import { translucent } from "@/utils/translucent";
 type Connection =
   | { readonly name: "idle" }
   | { readonly name: "connecting" }
-  | { readonly name: "failed"; readonly host: string; readonly code: string };
+  /** `code` is the cause of a server that did not answer. A server that answered but cannot be added has none. */
+  | { readonly name: "failed"; readonly title: string; readonly code: string | null };
 
 /** How long the screen waits for an answer of the server. */
 const ANSWER_TIMEOUT_MS = 10_000;
@@ -80,16 +82,18 @@ function Code({ children, size }: { children: string; size: number }) {
 
 /**
  * Connects the app to a clots server. It is the first screen of a phone with no server, and the
- * screen that changes the server from the account.
+ * screen that adds another server from the account.
  */
 export function Connect() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // The account pushes this screen over the bot list. The first start opens it with nothing under it.
-  const [pushed] = useState(useCanGoBack());
-  const [saved] = useState(() => splitScheme(server.get()?.origin ?? ""));
-  const [scheme, setScheme] = useState(saved.scheme ?? "https://");
-  const [address, setAddress] = useState(saved.rest);
+  const params = useLocalSearchParams<{ add?: string }>();
+  // The account pushes this screen over the bot list to add a server. A phone with no server opens it with nothing under it.
+  const [current] = useState(() => (params.add === "true" ? server.get() : null));
+  const adding = current !== null;
+  const [scheme, setScheme] = useState("https://");
+  const [address, setAddress] = useState("");
+  const [together, setTogether] = useState(true);
   const [connection, setConnection] = useState<Connection>({ name: "idle" });
   const [keyboardShown, setKeyboardShown] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -103,8 +107,8 @@ export function Connect() {
   const connecting = connection.name === "connecting";
   const failed = connection.name === "failed";
   const empty = address.trim() === "";
-  // An operator who changes the server has a server already. The keyboard takes the room of the help.
-  const showsHelp = !pushed && !keyboardShown;
+  // An operator who adds a server has a server already. The keyboard takes the room of the help.
+  const showsHelp = !adding && !keyboardShown;
 
   useMountEffect(() => {
     const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
@@ -116,6 +120,11 @@ export function Connect() {
     };
   });
 
+  const fail = (title: string, code: string | null) => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    setConnection({ name: "failed", title, code });
+  };
+
   const connect = async () => {
     if (empty || connecting) {
       return;
@@ -126,8 +135,24 @@ export function Connect() {
     const error = await findConnectionError(origin);
 
     if (error !== null) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setConnection({ name: "failed", host: hostOf(origin), code: error });
+      fail(`Could not reach ${hostOf(origin)}`, error);
+
+      return;
+    }
+
+    if (adding) {
+      try {
+        await addServer(current.client, origin, together);
+      } catch (failure) {
+        fail(addFailureText(failure as AddServerFailure, hostOf(origin)), null);
+
+        return;
+      }
+
+      // The account opens again, so the operator sees the new server and its link.
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.back();
+      router.push("/account");
 
       return;
     }
@@ -136,12 +161,7 @@ export function Connect() {
     connectToServer(origin);
     // The operator just chose this server, so now is the moment to ask for its notifications.
     registerPhone(server.get()!.client, true).catch(() => undefined);
-
-    if (pushed) {
-      router.dismissTo("/");
-    } else {
-      router.replace("/");
-    }
+    router.replace("/");
   };
 
   return (
@@ -150,7 +170,7 @@ export function Connect() {
       // The class name layer does not reach this component, so its size is a style.
       style={{ flex: 1 }}
     >
-      <Stack.Screen options={{ headerShown: pushed }} />
+      <Stack.Screen options={{ headerShown: adding }} />
       <ScrollView
         ref={scroller}
         keyboardShouldPersistTaps="handled"
@@ -158,7 +178,7 @@ export function Connect() {
         onContentSizeChange={() => keyboardShown && scroller.current?.scrollToEnd()}
         className="bg-background"
         contentContainerClassName="grow px-4"
-        contentContainerStyle={{ paddingTop: pushed ? 0 : insets.top }}
+        contentContainerStyle={{ paddingTop: adding ? 0 : insets.top }}
       >
         <View className={`flex-1 ${keyboardShown ? "justify-end pb-4" : "justify-center"}`}>
           <View className="mb-6 flex-row items-end justify-center gap-4">
@@ -212,8 +232,9 @@ export function Connect() {
               />
             </View>
             <Text className="text-sm text-muted-foreground">
-              The address that <Code size={13}>clots up</Code> printed on the server.
+              Find it in Preferences on the computer that runs clots.
             </Text>
+            {adding && <WorkTogetherCheckbox checked={together} onChange={setTogether} />}
           </View>
 
           <Pressable
@@ -247,11 +268,13 @@ export function Connect() {
               </View>
               <View className="shrink">
                 <Text className="text-[15px] leading-[22px] font-medium text-destructive">
-                  Could not reach {connection.host}
+                  {connection.title}
                 </Text>
-                <Text className="mt-1 text-sm text-muted-foreground">
-                  Check that the clots server runs, and that this phone is signed in to Tailscale.
-                </Text>
+                {connection.code !== null && (
+                  <Text className="mt-1 text-sm text-muted-foreground">
+                    Check that the clots server runs, and that this phone is signed in to Tailscale.
+                  </Text>
+                )}
                 <View className="mt-3 flex-row flex-wrap items-center gap-2">
                   <Pressable
                     accessibilityRole="button"
@@ -262,14 +285,16 @@ export function Connect() {
                     <RotateCw size={14} color={foreground} />
                     <Text className="text-sm font-medium text-foreground">Try again</Text>
                   </Pressable>
-                  <View className="rounded-md px-2 py-1" style={{ backgroundColor: fieldFill }}>
-                    <ReactNativeText
-                      selectable
-                      style={{ fontFamily: MONO_FAMILY, fontSize: 12, color: foreground }}
-                    >
-                      {connection.code}
-                    </ReactNativeText>
-                  </View>
+                  {connection.code !== null && (
+                    <View className="rounded-md px-2 py-1" style={{ backgroundColor: fieldFill }}>
+                      <ReactNativeText
+                        selectable
+                        style={{ fontFamily: MONO_FAMILY, fontSize: 12, color: foreground }}
+                      >
+                        {connection.code}
+                      </ReactNativeText>
+                    </View>
+                  )}
                 </View>
               </View>
             </Animated.View>

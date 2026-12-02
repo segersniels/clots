@@ -15,10 +15,9 @@ import { useState } from "react";
 import { servers, useStore } from "@/client.ts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { Collapse } from "./Collapse.tsx";
+import { ConnectServerForm, hostOf, type ConnectFailure } from "./ConnectServerForm.tsx";
+import { Dialog } from "./Dialog.tsx";
 
 /** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
@@ -99,8 +98,19 @@ function ServerRow({ server }: { server: AppServer }) {
 /** Checks whether a pair's server is a server of this app, and not one that only the other server knows. */
 const isAppServer = (server: ServerPair["b"]): server is AppServer => "key" in server;
 
-/** Two servers and a switch that links them, so their bots can work together. */
-function PairRow({ pair, onLine }: { pair: ServerPair; onLine: (line: Line) => void }) {
+/**
+ * Two servers and a switch that links them, so their bots can work together. `linking` is true while
+ * an add links the pair, and the switch then shows the link in progress, as after a click.
+ */
+function PairRow({
+  pair,
+  linking,
+  onLine,
+}: {
+  pair: ServerPair;
+  linking: boolean;
+  onLine: (line: Line) => void;
+}) {
   const { a, b, linkedBy } = pair;
   const linked = linkedBy !== null;
   const [wanted, setWanted] = useState<boolean | null>(null);
@@ -120,6 +130,9 @@ function PairRow({ pair, onLine }: { pair: ServerPair; onLine: (line: Line) => v
   } else if (away?.state === "cannot_connect") {
     awayText = `${away.name} cannot connect`;
   }
+
+  // An add links only with connected servers, so a pair with a server away is not in progress.
+  const inProgress = linking && away === undefined;
 
   const change = (next: boolean) => {
     onLine(null);
@@ -172,8 +185,8 @@ function PairRow({ pair, onLine }: { pair: ServerPair; onLine: (line: Line) => v
       </span>
       <Switch
         aria-label={`Bots of ${a.name} and ${b.name} work together`}
-        checked={wanted ?? linked}
-        disabled={busy || away !== undefined}
+        checked={wanted ?? (inProgress || linked)}
+        disabled={busy || inProgress || away !== undefined}
         onCheckedChange={change}
       />
     </div>
@@ -224,78 +237,70 @@ function LineText({ line }: { line: Line }) {
   );
 }
 
-/** The paste row that adds a server to this app, and whether its bots work with the other bots at once. */
-function AddServerRow({
+/**
+ * The dialog that adds a server to this app, as the setup screen connects one, and whether its bots
+ * work with the other bots at once. This app always has a server, so the choice always shows.
+ */
+function AddServerDialog({
+  open,
+  onOpenChange,
   initialAddress,
-  onDone,
-  onLine,
-  onLinkLine,
+  onLink,
   onSuggestions,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** An address to show in the field, from onboarding. */
   initialAddress?: string;
-  onDone: () => void;
-  onLine: (line: Line) => void;
-  onLinkLine: (line: Line) => void;
+  /** Links the added server with the other servers. */
+  onLink: (key: string) => void;
   onSuggestions: (links: ReadonlyArray<ServerLink>) => void;
 }) {
-  const [address, setAddress] = useState(initialAddress ?? "");
-  const [adding, setAdding] = useState(false);
   const [together, setTogether] = useState(true);
 
-  const add = () => {
-    const target = address;
-    setAdding(true);
-    onLine(null);
+  const add = (address: string) =>
     servers
-      .add(target)
-      .then(async (suggestions) => {
+      .add(address)
+      .then((suggestions): ConnectFailure | null => {
         onSuggestions(suggestions);
-        setAddress("");
-        onDone();
+        onOpenChange(false);
         if (together) {
-          const key = normalizeServerUrl(target);
-          onLinkLine(linkFailuresLine(key, await servers.linkWithOthers(key)));
+          onLink(normalizeServerUrl(address));
         }
+
+        return null;
       })
       .catch((failure: AddServerFailure) =>
-        onLine({ kind: "error", text: addFailureText(failure, target) }),
-      )
-      .finally(() => setAdding(false));
-  };
+        failure === "unreachable"
+          ? {
+              title: `Could not reach ${hostOf(address)}`,
+              detail: "Check that the clots server runs, and that this device is on your tailnet.",
+            }
+          : { title: addFailureText(failure, address) },
+      );
 
   return (
-    // A click on the checkbox moves the focus inside the row, so only a focus that leaves the row closes it.
-    <div
-      onBlur={(event) =>
-        !event.currentTarget.contains(event.relatedTarget) && address === "" && onDone()
-      }
+    // A reduced motion keeps the fade of the dialog, without its zoom.
+    <Dialog
+      title="Connect a server"
+      open={open}
+      onOpenChange={onOpenChange}
+      className="sm:max-w-[480px] motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100"
     >
-      <form
-        className="flex h-9 items-center gap-1 rounded-xl bg-muted pr-1 pl-2.5 ring-1 ring-ring/40"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
+      <p className="mt-2 text-[0.9375rem] text-muted-foreground">
+        Enter the address of a clots server on your tailnet. Its bots show next to the bots on this
+        device.
+      </p>
+      <ConnectServerForm
+        {...(initialAddress === undefined ? {} : { initialAddress })}
+        onConnect={add}
       >
-        <Input
-          autoFocus
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          onKeyDown={(event) => event.key === "Escape" && address === "" && onDone()}
-          placeholder="Paste the address of another clots"
-          aria-label="Server address"
-          className="h-8 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-        />
-        <Button type="submit" size="sm" disabled={address.trim() === "" || adding}>
-          {adding ? <Spinner /> : "Add"}
-        </Button>
-      </form>
-      <label className="mt-1 flex h-7 items-center gap-2 px-1 text-[12.5px] text-muted-foreground">
-        <Checkbox checked={together} onCheckedChange={setTogether} />
-        Let its bots work with your other bots
-      </label>
-    </div>
+        <label className="mt-3 flex h-7 items-center gap-2 text-[12.5px] text-muted-foreground">
+          <Checkbox checked={together} onCheckedChange={setTogether} />
+          Let its bots work with your other bots
+        </label>
+      </ConnectServerForm>
+    </Dialog>
   );
 }
 
@@ -315,17 +320,24 @@ export function ServersSetting({
   const [addLine, setAddLine] = useState<Line>(null);
   const [pairLine, setPairLine] = useState<Line>(null);
   const [suggestions, setSuggestions] = useState<ReadonlyArray<ServerLink>>([]);
+  const [linkingKey, setLinkingKey] = useState<string | null>(null);
   const note = list.length > 1 ? sharedNameNote(list) : null;
   const pairsLine: Line = pairLine ?? (note === null ? null : { kind: "note", text: note });
+
+  /** Links an added server with the other servers. Its pairs show the link in progress until it ends. */
+  const linkWithOthers = async (key: string) => {
+    setLinkingKey(key);
+    const failures = await servers.linkWithOthers(key);
+    setLinkingKey(null);
+    setPairLine(linkFailuresLine(key, failures));
+  };
 
   /** Adds a suggested server as the paste row adds one, with its bots working together. */
   const addSuggested = (link: ServerLink) => {
     setSuggestions((current) => current.filter((each) => each.url !== link.url));
     servers
       .add(link.url)
-      .then(async () =>
-        setPairLine(linkFailuresLine(link.url, await servers.linkWithOthers(link.url))),
-      )
+      .then(() => linkWithOthers(link.url))
       .catch(() => setAddLine({ kind: "error", text: "clots did not answer at this address." }));
   };
 
@@ -346,17 +358,13 @@ export function ServersSetting({
         {list.map((server) => (
           <ServerRow key={server.key} server={server} />
         ))}
-        <Collapse open={adding}>
-          {adding && (
-            <AddServerRow
-              {...(addressToRetry === undefined ? {} : { initialAddress: addressToRetry })}
-              onDone={() => setAdding(false)}
-              onLine={setAddLine}
-              onLinkLine={setPairLine}
-              onSuggestions={setSuggestions}
-            />
-          )}
-        </Collapse>
+        <AddServerDialog
+          open={adding}
+          onOpenChange={setAdding}
+          {...(addressToRetry === undefined ? {} : { initialAddress: addressToRetry })}
+          onLink={(key) => void linkWithOthers(key)}
+          onSuggestions={setSuggestions}
+        />
         {suggestions.map((link) => {
           const name = link.name ?? new URL(link.url).hostname;
 
@@ -382,6 +390,9 @@ export function ServersSetting({
             <PairRow
               key={`${pair.a.key} ${pair.b.url ?? ""}${isAppServer(pair.b) ? pair.b.key : ""}`}
               pair={pair}
+              linking={[pair.a, pair.b].some(
+                (server) => isAppServer(server) && server.key === linkingKey,
+              )}
               onLine={setPairLine}
             />
           ))}
