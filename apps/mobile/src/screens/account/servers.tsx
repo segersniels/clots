@@ -1,23 +1,25 @@
 import {
   linkFailureText,
+  serverPairs,
   type AddServerFailure,
   type AppServer,
   type LinkFailure,
+  type ServerPair,
 } from "@clots/client-runtime";
-import type { ServerLink } from "@clots/contracts";
-import { ChevronDown, EyeOff, Link2, Plus, X } from "lucide-react-native";
+import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
+import { ArrowLeftRight, Check, Plus, X } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { registerPhone, unregisterPhone } from "@/components/bot-notifications";
 import { Button } from "@/components/ui/button";
-import { NativeMenu } from "@/components/ui/native-menu";
+import { Switch } from "@/components/ui/switch";
 import { Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 
-/** The line under the list: an error of the last action, or a note. */
+/** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
 
 /** The text after the name of a server that is not connected. */
@@ -27,73 +29,27 @@ const PHASE_LABELS: Partial<Record<AppServer["state"], string>> = {
   offline: "offline",
 };
 
-/** Gives the name that this phone shows for a linked server. */
-const linkName = (link: ServerLink, list: ReadonlyArray<AppServer>) =>
-  list.find((server) => server.info?.url === link.url)?.name ??
-  link.name ??
-  link.url.replace(/^https?:\/\//, "");
+/** Checks whether a pair's server is a server of this phone, and not one that only the other server knows. */
+const isAppServer = (server: ServerPair["b"]): server is AppServer => "key" in server;
 
-/** One server of this phone: its state, its links, and the actions on them. */
-function ServerCard({
-  client,
-  server,
-  list,
-  onLine,
-}: {
-  client: Server["client"];
-  server: AppServer;
-  list: ReadonlyArray<AppServer>;
-  onLine: (line: Line) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [linkingTo, setLinkingTo] = useState<string | null>(null);
-  const muted = useCssVariable("--muted-foreground");
-  const links = server.info?.links ?? [];
-  const linkable = list.filter(
-    (other) =>
-      other.key !== server.key &&
-      other.state !== "cannot_connect" &&
-      !links.some((link) => link.url === other.info?.url),
+/** Shows an error or a note under a list. */
+function LineText({ line }: { line: Line }) {
+  if (line === null) {
+    return null;
+  }
+
+  return (
+    <Text
+      className={`px-1.5 text-[13px] ${line.kind === "error" ? "text-destructive" : "text-muted-foreground"}`}
+    >
+      {line.text}
+    </Text>
   );
-  const nameOf = (key: string) => list.find((each) => each.key === key)?.name ?? key;
+}
 
-  const link = (toKey: string) => {
-    onLine(null);
-    setLinkingTo(toKey);
-    client
-      .link(server.key, toKey)
-      .catch((failure: LinkFailure) =>
-        onLine({ kind: "error", text: linkFailureText(failure, server.key, toKey, nameOf) }),
-      )
-      .finally(() => setLinkingTo(null));
-  };
-
-  const confirmUnlink = (target: ServerLink) =>
-    Alert.alert(
-      `Unlink ${server.name} and ${linkName(target, list)}?`,
-      "Their bots can no longer reach each other. Both stay in this app.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Unlink",
-          style: "destructive",
-          onPress: () => {
-            onLine(null);
-            client
-              .unlink(server.key, target.url)
-              .then(({ bothSides }) => {
-                if (!bothSides) {
-                  onLine({
-                    kind: "note",
-                    text: `${linkName(target, list)} did not answer. It still lists ${server.name} until you unlink it there.`,
-                  });
-                }
-              })
-              .catch(() => onLine({ kind: "error", text: `${server.name} did not answer.` }));
-          },
-        },
-      ],
-    );
+/** One server of this phone. Removing it only hides it on this phone. */
+function ServerRow({ client, server }: { client: Server["client"]; server: AppServer }) {
+  const muted = useCssVariable("--muted-foreground");
 
   let state: { text: string; className: string } | null = null;
   const label = PHASE_LABELS[server.state];
@@ -104,124 +60,170 @@ function ServerCard({
   }
 
   return (
-    <View className={`rounded-xl bg-muted/60 ${open ? "pb-1.5" : ""}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
-        className="h-11 flex-row items-center gap-1.5 pr-3 pl-3"
-      >
-        <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
-          {server.name}
-        </Text>
-        {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
-        <View className="ml-auto flex-row items-center gap-1">
-          {!open && links.length > 0 && (
-            <>
-              <Link2 size={14} color={muted} />
-              <Text className="mr-1 text-[13px] text-muted-foreground">{links.length}</Text>
-            </>
-          )}
-          <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}>
-            <ChevronDown size={18} color={muted} />
-          </View>
-        </View>
-      </Pressable>
-      {open && (
-        <View className="px-3">
-          <Text className="pb-1 text-[13px] text-muted-foreground">
-            {links.length > 0
-              ? "Its bots can talk with"
-              : "Its bots cannot talk with other servers yet."}
-          </Text>
-          {links.map((each) => (
-            <View key={each.url} className="h-11 flex-row items-center gap-2 pl-2">
-              <Link2 size={14} color={muted} />
-              <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
-                {linkName(each, list)}
-              </Text>
-              {!each.online && <Text className="text-[15px] text-muted-foreground">offline</Text>}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Unlink ${linkName(each, list)}`}
-                onPress={() => confirmUnlink(each)}
-                hitSlop={8}
-                className="ml-auto p-1"
-              >
-                <X size={16} color={muted} />
-              </Pressable>
-            </View>
-          ))}
-          {linkingTo !== null && (
-            <View className="h-11 flex-row items-center gap-2 pl-2">
-              <ActivityIndicator size="small" color={muted} />
-              <Text className="text-[15px] text-muted-foreground">
-                Linking with {nameOf(linkingTo)}…
-              </Text>
-            </View>
-          )}
-          {linkingTo === null && linkable.length > 0 && (
-            <NativeMenu
-              actions={linkable.map((other) => ({
-                id: other.key,
-                title: other.name,
-                ...(other.state === "offline"
-                  ? { subtitle: "offline", attributes: { disabled: true } }
-                  : {}),
-              }))}
-              onPressAction={(event) => link(event.nativeEvent.event)}
-            >
-              <View className="h-11 flex-row items-center gap-2 pl-2">
-                <Link2 size={14} color={muted} />
-                <Text className="text-[15px] text-muted-foreground">Link with…</Text>
-              </View>
-            </NativeMenu>
-          )}
-          {!server.primary && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                // The phone stops the notifications of a server that it no longer shows.
-                unregisterPhone(client.clientOf(server.key)).catch(() => undefined);
-                client.hide(server.key);
-              }}
-              className="h-11 flex-row items-center gap-2 pl-2"
-            >
-              <EyeOff size={14} color={muted} />
-              <Text className="text-[15px] text-muted-foreground">Remove from this device</Text>
-            </Pressable>
-          )}
-        </View>
+    <View className="h-11 flex-row items-center gap-1.5 rounded-xl bg-muted/60 pr-1.5 pl-3">
+      <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
+        {server.name}
+      </Text>
+      {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
+      {!server.primary && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Remove from this device"
+          onPress={() => {
+            // The phone stops the notifications of a server that it no longer shows.
+            unregisterPhone(client.clientOf(server.key)).catch(() => undefined);
+            client.hide(server.key);
+          }}
+          hitSlop={8}
+          className="ml-auto p-1.5"
+        >
+          <X size={16} color={muted} />
+        </Pressable>
       )}
     </View>
   );
 }
 
-/** The servers of this phone and their links. Adding shows a server here only; linking lets their bots talk. */
+/** Two servers and a switch that links them, so their bots can work together. */
+function PairRow({
+  client,
+  pair,
+  onLine,
+}: {
+  client: Server["client"];
+  pair: ServerPair;
+  onLine: (line: Line) => void;
+}) {
+  const { a, b, linkedBy } = pair;
+  const muted = useCssVariable("--muted-foreground");
+  const linked = linkedBy !== null;
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const nameOf = (key: string) => client.list.get().find((each) => each.key === key)?.name ?? key;
+
+  // The switch keeps the new value until the server's list shows it, so it does not flip back for a moment.
+  if (wanted !== null && !busy && wanted === linked) {
+    setWanted(null);
+  }
+
+  const away = [a, b].find((server) => isAppServer(server) && server.state !== "connected") as
+    AppServer | undefined;
+
+  let awayText: string | null = null;
+  if (away?.state === "offline") {
+    awayText = `${away.name} is offline`;
+  } else if (away?.state === "cannot_connect") {
+    awayText = `${away.name} cannot connect`;
+  }
+
+  const change = (next: boolean) => {
+    onLine(null);
+    setWanted(next);
+    setBusy(true);
+    const done = () => setBusy(false);
+    const back = () => setWanted(null);
+
+    if (next && isAppServer(b)) {
+      client
+        .link(a.key, b.key)
+        .catch((failure: LinkFailure) => {
+          back();
+          onLine({ kind: "error", text: linkFailureText(failure, a.key, b.key, nameOf) });
+        })
+        .finally(done);
+
+      return;
+    }
+
+    if (linkedBy === null) {
+      return done();
+    }
+
+    const otherName = linkedBy.key === a.key ? b.name : a.name;
+    client
+      .unlink(linkedBy.key, linkedBy.url)
+      .then(({ bothSides }) => {
+        if (!bothSides) {
+          onLine({
+            kind: "note",
+            text: `${otherName} did not answer. It still lists ${nameOf(linkedBy.key)} until you unlink it there.`,
+          });
+        }
+      })
+      .catch(() => {
+        back();
+        onLine({ kind: "error", text: `${nameOf(linkedBy.key)} did not answer. Try again.` });
+      })
+      .finally(done);
+  };
+
+  return (
+    <View className="h-11 flex-row items-center gap-1.5 rounded-xl bg-muted/60 px-3">
+      <View className="mr-auto shrink flex-row items-center gap-1.5">
+        <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
+          {a.name}
+        </Text>
+        <ArrowLeftRight size={14} color={muted} />
+        <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
+          {b.name}
+        </Text>
+        {awayText !== null && (
+          <Text numberOfLines={1} className="shrink text-[15px] text-muted-foreground">
+            {awayText}
+          </Text>
+        )}
+      </View>
+      <Switch
+        accessibilityLabel={`Bots of ${a.name} and ${b.name} work together`}
+        value={wanted ?? linked}
+        disabled={busy || away !== undefined}
+        onValueChange={change}
+      />
+    </View>
+  );
+}
+
+/** The servers of this phone, and the pairs of servers whose bots work together. */
 export function Servers({ client }: { client: Server["client"] }) {
   const list = useStore(client.list);
   const muted = useCssVariable("--muted-foreground");
+  const foreground = useCssVariable("--foreground");
+  const background = useCssVariable("--background");
   const [adding, setAdding] = useState(false);
   const [address, setAddress] = useState("");
+  const [together, setTogether] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [line, setLine] = useState<Line>(null);
+  const [addLine, setAddLine] = useState<Line>(null);
+  const [pairLine, setPairLine] = useState<Line>(null);
   const [suggestions, setSuggestions] = useState<ReadonlyArray<ServerLink>>([]);
+  const nameOf = (key: string) => client.list.get().find((each) => each.key === key)?.name ?? key;
 
-  const add = (target: string) => {
+  /** Adds a server, and links it with the other servers when its bots should work with theirs. */
+  const add = (target: string, linkTogether: boolean) => {
     setBusy(true);
-    setLine(null);
+    setAddLine(null);
     client
       .add(target)
-      .then((found) => {
+      .then(async (found) => {
         setSuggestions(found);
         setAddress("");
         setAdding(false);
 
         // The phone gets the notifications of each server that it shows.
         registerPhone(client, false).catch(() => undefined);
+
+        if (linkTogether) {
+          const key = normalizeServerUrl(target);
+          const [first] = await client.linkWithOthers(key);
+          setPairLine(
+            first === undefined
+              ? null
+              : { kind: "error", text: linkFailureText(first.failure, key, first.toKey, nameOf) },
+          );
+        }
       })
       .catch((failure: AddServerFailure) =>
-        setLine({
+        setAddLine({
           kind: "error",
           text:
             failure === "outdated"
@@ -239,32 +241,56 @@ export function Servers({ client }: { client: Server["client"] }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add server"
-          onPress={() => setAdding(true)}
+          onPress={() => {
+            setTogether(true);
+            setAdding(true);
+          }}
           hitSlop={8}
         >
           <Plus size={18} color={muted} />
         </Pressable>
       </View>
       {list.map((server) => (
-        <ServerCard key={server.key} client={client} server={server} list={list} onLine={setLine} />
+        <ServerRow key={server.key} client={client} server={server} />
       ))}
       {adding && (
-        <View className="flex-row items-center gap-2 rounded-xl bg-muted pr-1.5 pl-3">
-          <TextInput
-            autoFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            value={address}
-            onChangeText={setAddress}
-            onSubmitEditing={() => address.trim() !== "" && add(address)}
-            placeholder="Paste the address of another clots"
-            className="h-11 flex-1 text-[15px] text-foreground"
-          />
-          <Button disabled={address.trim() === "" || busy} onPress={() => add(address)}>
-            Add
-          </Button>
-        </View>
+        <>
+          <View className="flex-row items-center gap-2 rounded-xl bg-muted pr-1.5 pl-3">
+            <TextInput
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={address}
+              onChangeText={setAddress}
+              onSubmitEditing={() => address.trim() !== "" && add(address, together)}
+              placeholder="Paste the address of another clots"
+              className="h-11 flex-1 text-[15px] text-foreground"
+            />
+            <Button disabled={address.trim() === "" || busy} onPress={() => add(address, together)}>
+              Add
+            </Button>
+          </View>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: together }}
+            onPress={() => setTogether(!together)}
+            className="h-11 flex-row items-center gap-2 px-1.5"
+          >
+            <View
+              className="size-5 items-center justify-center rounded-[5px] border"
+              style={{
+                borderColor: together ? foreground : muted,
+                backgroundColor: together ? foreground : "transparent",
+              }}
+            >
+              {together && <Check size={14} color={background} strokeWidth={3} />}
+            </View>
+            <Text className="text-[13px] text-muted-foreground">
+              Let its bots work with your other bots
+            </Text>
+          </Pressable>
+        </>
       )}
       {suggestions.map((link) => {
         const name = link.name ?? link.url.replace(/^https?:\/\//, "");
@@ -278,7 +304,7 @@ export function Servers({ client }: { client: Server["client"] }) {
               variant="outline"
               onPress={() => {
                 setSuggestions((current) => current.filter((each) => each.url !== link.url));
-                add(link.url);
+                add(link.url, true);
               }}
             >
               Add {name}
@@ -286,12 +312,22 @@ export function Servers({ client }: { client: Server["client"] }) {
           </View>
         );
       })}
-      {line !== null && (
-        <Text
-          className={`px-1.5 text-[13px] ${line.kind === "error" ? "text-destructive" : "text-muted-foreground"}`}
-        >
-          {line.text}
-        </Text>
+      <LineText line={addLine} />
+      {list.length > 1 && (
+        <>
+          <View className="mt-5 h-8 flex-row items-center px-1.5">
+            <Text className="text-[13px] text-muted-foreground">Bots work together</Text>
+          </View>
+          {serverPairs(list).map((pair) => (
+            <PairRow
+              key={`${pair.a.key} ${isAppServer(pair.b) ? pair.b.key : pair.b.url}`}
+              client={client}
+              pair={pair}
+              onLine={setPairLine}
+            />
+          ))}
+          <LineText line={pairLine} />
+        </>
       )}
     </View>
   );

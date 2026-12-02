@@ -1103,7 +1103,7 @@ function GroupServers({ group }: { group: ProjectGroup }) {
     return (
       <span
         className="shrink-0 opacity-70"
-        title={`Another server. Link ${group.label} in Settings → Servers to merge these projects.`}
+        title={`Another server. Let ${group.label} work with this device in Preferences to merge these projects.`}
       >
         · {group.label}
       </span>

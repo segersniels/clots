@@ -158,7 +158,53 @@ export interface AppServer {
   /** The page's own server, which the app cannot hide. */
   readonly primary: boolean;
   readonly info: ServerInfo | null;
+  /** The tailnet address, also the last known one while the server is offline. */
+  readonly url: string | undefined;
+  /** The tailnet addresses of the servers that it is linked with, also the last known ones while it is offline. */
+  readonly linkedUrls: ReadonlyArray<string>;
 }
+
+/** A server that a server of this app is linked with, but this device does not show. */
+export interface UnknownServer {
+  readonly url: string;
+  readonly name: string;
+}
+
+/** Two servers whose bots can work together, as the "Bots work together" list shows them. */
+export interface ServerPair {
+  readonly a: AppServer;
+  readonly b: AppServer | UnknownServer;
+  /** The server that lists the link and the address it lists, which an unlink goes to. `null` while not linked. */
+  readonly linkedBy: { readonly key: string; readonly url: string } | null;
+}
+
+/** Finds the link that `from` lists to `to`. */
+const linkBetween = (from: AppServer, to: AppServer) =>
+  to.url !== undefined && from.linkedUrls.includes(to.url) ? { key: from.key, url: to.url } : null;
+
+/**
+ * Lists each pair of servers of this app once, in the list's order, then the links to servers that
+ * this device does not show. One side that lists the link is enough, as for the merged groups.
+ */
+export const serverPairs = (list: ReadonlyArray<AppServer>): ReadonlyArray<ServerPair> => {
+  const pairs: Array<ServerPair> = [];
+  list.forEach((a, index) => {
+    for (const b of list.slice(index + 1)) {
+      pairs.push({ a, b, linkedBy: linkBetween(a, b) ?? linkBetween(b, a) });
+    }
+  });
+
+  const shown = new Set(list.map((server) => server.url));
+  for (const a of list) {
+    for (const url of a.linkedUrls.filter((each) => !shown.has(each))) {
+      const name =
+        a.info?.links.find((link) => link.url === url)?.name ?? url.replace(/^https?:\/\//, "");
+      pairs.push({ a, b: { url, name }, linkedBy: { key: a.key, url } });
+    }
+  }
+
+  return pairs;
+};
 
 /** Why adding a server failed. */
 export type AddServerFailure = "unreachable" | "outdated";
@@ -189,7 +235,7 @@ export const linkFailureText = (
       const other = nameOf(failure.server === fromKey ? toKey : fromKey);
       const exposed = nameOf(failure.server);
 
-      return `${exposed} is not exposed over Tailscale, so ${other} cannot reach it. Turn on Expose over Tailscale on ${exposed}, then link again.`;
+      return `${exposed} is not exposed over Tailscale, so ${other} cannot reach it. Turn on Expose over Tailscale on ${exposed}, then try again.`;
     }
 
     case "no_answer":
@@ -232,6 +278,10 @@ export interface Servers extends ClotsClient {
   hide(key: string): void;
   /** Links two servers of this app. Rejects with a `LinkFailure`. */
   link(fromKey: string, toKey: string): Promise<void>;
+  /** Links a server with every other server of this app that is connected. Resolves with the links that failed. */
+  linkWithOthers(
+    key: string,
+  ): Promise<ReadonlyArray<{ readonly toKey: string; readonly failure: LinkFailure }>>;
   /** Unlinks a server from the server with the tailnet address `url`. */
   unlink(key: string, url: string): Promise<{ readonly bothSides: boolean }>;
   /** Creates a bot on a server; by default the first server of its project's group, or the page's server. */
@@ -379,6 +429,7 @@ export const makeServers = (options: {
 
   const appServerOf = (key: string): AppServer => {
     const info = clientOf(key).server.get();
+    const view = viewOf(key);
 
     return {
       key,
@@ -389,6 +440,8 @@ export const makeServers = (options: {
       state: stateOf(key),
       primary: key === primaryKey,
       info,
+      url: view.tailnetUrl,
+      linkedUrls: view.linkedUrls,
     };
   };
 
@@ -533,6 +586,43 @@ export const makeServers = (options: {
   const scheduleServers = new Map<string, string>();
   const scheduleStores = new Map<BotId, Store<ReadonlyArray<Schedule> | null>>();
 
+  /** Links two servers of this app. A failed call that still stored the link on both sides counts as linked. */
+  const link = async (fromKey: string, toKey: string) => {
+    const from = clientOf(fromKey).server.get();
+    const to = clientOf(toKey).server.get();
+    if (from?.url === undefined) {
+      throw { reason: "not_exposed", server: fromKey } satisfies LinkFailure;
+    }
+
+    if (to?.url === undefined) {
+      throw { reason: "not_exposed", server: toKey } satisfies LinkFailure;
+    }
+
+    try {
+      await clientOf(fromKey).linkServer(to.url);
+    } catch (error) {
+      // A slow answer can fail the call while both servers still keep the link, so the stored link decides.
+      const stored = await waitForStore(
+        clientOf(fromKey).server,
+        (info) => info?.links.some((link) => link.url === to.url) === true,
+        LINK_CHECK_MS,
+      );
+
+      if (stored) {
+        return;
+      }
+
+      const { reason = "unreachable", seconds, answeredAs } = error as Partial<LinkFailed>;
+
+      throw {
+        reason,
+        server: reason === "not_exposed" ? fromKey : toKey,
+        ...(seconds === undefined ? {} : { seconds }),
+        ...(answeredAs === undefined ? {} : { answeredAs }),
+      } satisfies LinkFailure;
+    }
+  };
+
   return {
     list: mergedStore(() => servers),
     bots: mergedStore(() => merged.bots),
@@ -623,40 +713,17 @@ export const makeServers = (options: {
       changeList();
     },
 
-    link: async (fromKey, toKey) => {
-      const from = clientOf(fromKey).server.get();
-      const to = clientOf(toKey).server.get();
-      if (from?.url === undefined) {
-        throw { reason: "not_exposed", server: fromKey } satisfies LinkFailure;
-      }
+    link,
 
-      if (to?.url === undefined) {
-        throw { reason: "not_exposed", server: toKey } satisfies LinkFailure;
-      }
+    linkWithOthers: async (key) => {
+      const others = keys().filter((other) => other !== key && stateOf(other) === "connected");
+      const results = await Promise.allSettled(others.map((other) => link(key, other)));
 
-      try {
-        await clientOf(fromKey).linkServer(to.url);
-      } catch (error) {
-        // A slow answer can fail the call while both servers still keep the link, so the stored link decides.
-        const stored = await waitForStore(
-          clientOf(fromKey).server,
-          (info) => info?.links.some((link) => link.url === to.url) === true,
-          LINK_CHECK_MS,
-        );
-
-        if (stored) {
-          return;
-        }
-
-        const { reason = "unreachable", seconds, answeredAs } = error as Partial<LinkFailed>;
-
-        throw {
-          reason,
-          server: reason === "not_exposed" ? fromKey : toKey,
-          ...(seconds === undefined ? {} : { seconds }),
-          ...(answeredAs === undefined ? {} : { answeredAs }),
-        } satisfies LinkFailure;
-      }
+      return results.flatMap((result, index) =>
+        result.status === "rejected"
+          ? [{ toKey: others[index]!, failure: result.reason as LinkFailure }]
+          : [],
+      );
     },
 
     unlink: (key, url) => clientOf(key).unlinkServer(url),

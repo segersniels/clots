@@ -1,5 +1,5 @@
 import { COLOR_HEX } from "@clots/character";
-import type { Account, UsageWindow } from "@clots/contracts";
+import { normalizeServerUrl, type Account, type UsageWindow } from "@clots/contracts";
 import { cn } from "cn";
 import {
   BellIcon,
@@ -367,11 +367,14 @@ export function AccountMenu({
 
     history.replaceState(history.state, "", location.pathname);
 
-    // A failed add opens the paste row with the address, so the operator can try again.
-    servers.add(serverToAdd).catch(() => {
-      setAddressToRetry(serverToAdd);
-      setAddServerOpen(true);
-    });
+    // Onboarding adds as the paste row does, with its bots working together. A failed add opens the paste row with the address, so the operator can try again.
+    servers
+      .add(serverToAdd)
+      .then(() => servers.linkWithOthers(normalizeServerUrl(serverToAdd)))
+      .catch(() => {
+        setAddressToRetry(serverToAdd);
+        setAddServerOpen(true);
+      });
   });
 
   return (

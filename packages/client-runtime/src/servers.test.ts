@@ -2,7 +2,14 @@ import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
 import { expect, setSystemTime, test } from "bun:test";
 
 import type { ClotsClient } from "./client.ts";
-import { makeServers, mergeServerViews, type ServerStorage, type ServerView } from "./servers.ts";
+import {
+  makeServers,
+  mergeServerViews,
+  serverPairs,
+  type AppServer,
+  type ServerStorage,
+  type ServerView,
+} from "./servers.ts";
 import type { Store } from "./store.ts";
 
 /** Builds a bot with only the fields that the merge reads. */
@@ -278,4 +285,41 @@ test("a link call that fails while the server still keeps the link counts as lin
     .catch((error) => error);
 
   expect(failure).toEqual({ reason: "unreachable", server: "https://mbp.ts.net" });
+});
+
+/** Builds a server of the app's list with only the fields that the pairs read. */
+const appServer = (name: string, links: ReadonlyArray<string> = []): AppServer => ({
+  key: `https://${name}.ts.net`,
+  name,
+  state: "connected",
+  primary: false,
+  info: null,
+  url: `https://${name}.ts.net`,
+  linkedUrls: links.map((link) => `https://${link}.ts.net`),
+});
+
+test("each pair of servers shows once, linked when one side lists the other, then the links to servers this device does not show", () => {
+  const pairs = serverPairs([
+    appServer("mbp", ["titus"]),
+    appServer("titus", ["pi"]),
+    appServer("yapper"),
+  ]);
+
+  expect(pairs.map((pair) => [pair.a.name, pair.b.name, pair.linkedBy?.key ?? null])).toEqual([
+    ["mbp", "titus", "https://mbp.ts.net"],
+    ["mbp", "yapper", null],
+    ["titus", "yapper", null],
+    ["titus", "pi.ts.net", "https://titus.ts.net"],
+  ]);
+});
+
+test("a new server links with every connected server, and the failed links come back", async () => {
+  const servers = titusWithMbp({ info: info("mbp", ["titus"]) }, []);
+
+  const failures = await servers.linkWithOthers("https://mbp.ts.net");
+
+  expect(calls.filter((call) => call.includes("linkServer"))).toEqual([
+    'mbp linkServer ["https://titus.ts.net"]',
+  ]);
+  expect(failures).toEqual([]);
 });

@@ -10,10 +10,12 @@ export function Switch({
   value,
   onValueChange,
   accessibilityLabel,
+  disabled = false,
 }: {
   value: boolean;
   onValueChange: (value: boolean) => void;
   accessibilityLabel: string;
+  disabled?: boolean;
 }) {
   const foreground = useCssVariable("--foreground");
   const input = useCssVariable("--input");
@@ -24,6 +26,8 @@ export function Switch({
       value={value}
       onValueChange={onValueChange}
       accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      style={disabled ? { opacity: 0.5 } : undefined}
       trackColor={{ true: foreground, false: input }}
       thumbColor={background}
       ios_backgroundColor={input}

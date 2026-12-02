@@ -24,7 +24,8 @@ interface StepAction {
 
 /** What the operator does next in one state: the text, a button to a Tailscale page, or the address of the server. */
 interface Step {
-  readonly text: string;
+  /** The ready state has none: the address row explains itself. */
+  readonly text?: string;
   readonly action?: StepAction;
   readonly address?: string;
 }
@@ -32,7 +33,7 @@ interface Step {
 /** Tells the operator's next step. A state without an action or an address shows a spinner. */
 const stepOf = (access: RemoteAccess | null): Step => {
   if (access?.state === "ready" && access.url !== undefined) {
-    return { text: "clots is on your tailnet at this address.", address: access.url };
+    return { address: access.url };
   }
 
   if (access?.state === "needs_login" && access.authUrl !== undefined) {
@@ -146,25 +147,28 @@ function RemoteAccessStep({ access }: { access: RemoteAccess | null }) {
 
   return (
     <div className="flex flex-col pt-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
-          {starting && <Spinner className="size-3.5" />}
-          {step.text}
-        </p>
-        {step.action !== undefined && (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0"
-            nativeButton={false}
-            render={<a href={step.action.link} target="_blank" rel="noreferrer" />}
-          >
-            {step.action.label}
-          </Button>
-        )}
-      </div>
+      {step.text !== undefined && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+            {starting && <Spinner className="size-3.5" />}
+            {step.text}
+          </p>
+          {step.action !== undefined && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="shrink-0"
+              nativeButton={false}
+              render={<a href={step.action.link} target="_blank" rel="noreferrer" />}
+            >
+              {step.action.label}
+            </Button>
+          )}
+        </div>
+      )}
       <Collapse open={step.address !== undefined}>
-        <div className="pt-3">
+        {/* Without a text above it, the address row starts at the top of the step. */}
+        <div className={step.text === undefined ? "" : "pt-3"}>
           <LinkRow
             link={shownAddress ?? ""}
             qrOpen={qrOpen}

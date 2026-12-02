@@ -150,7 +150,7 @@ export function ProjectMenu({
   // A phone has no hover, so the menu title carries what the web client shows on hover.
   let title = "";
   if (project.label !== null) {
-    title = `Another server. Link ${project.label} in Account → Servers to merge these projects.`;
+    title = `Another server. Let ${project.label} work with your other servers in Account to merge these projects.`;
   } else if (others.length > 0) {
     title = `Also on ${joinNames(others)}`;
   }
