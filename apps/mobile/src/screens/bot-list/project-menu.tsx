@@ -4,6 +4,7 @@ import {
   type ProjectGroup,
   type Servers,
 } from "@clots/client-runtime";
+import type { MenuAction } from "@expo/ui/community/menu";
 import { useRouter } from "expo-router";
 import type { ReactElement } from "react";
 import { Alert } from "react-native";
@@ -105,38 +106,17 @@ export function ProjectMenu({
   const members = serversOf(project);
   const others = otherServers(project, list);
 
-  const confirmDelete = () => {
-    const cancel = { text: "Cancel", style: "cancel" } as const;
+  /** Asks before a delete. Without `servers`, the project goes from each of its servers. */
+  const confirmDelete = (servers?: ReadonlyArray<string>) => {
+    const from =
+      servers === undefined ? "" : ` from ${joinNames(servers.map((key) => nameOf(list, key)))}`;
 
-    // A group on several servers deletes from one server or from all of them.
-    if (members.length > 1) {
-      Alert.alert(
-        `Delete ${project.name}?`,
-        `${project.name} is on ${joinNames(members.map((key) => nameOf(list, key)))}. ${describeProjectDelete(project, botCount)}`,
-        [
-          ...members.map((key) => ({
-            text: `Delete from ${nameOf(list, key)}`,
-            style: "destructive" as const,
-            onPress: () => void client.deleteProject(project.id, [key]),
-          })),
-          {
-            text: "Delete from all servers",
-            style: "destructive",
-            onPress: () => void client.deleteProject(project.id),
-          },
-          cancel,
-        ],
-      );
-
-      return;
-    }
-
-    Alert.alert(`Delete ${project.name}?`, describeProjectDelete(project, botCount), [
-      cancel,
+    Alert.alert(`Delete ${project.name}${from}?`, describeProjectDelete(project, botCount), [
+      { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => void client.deleteProject(project.id),
+        onPress: () => void client.deleteProject(project.id, servers),
       },
     ]);
   };
@@ -144,8 +124,36 @@ export function ProjectMenu({
   const actions: Record<string, () => void> = {
     "new-bot": () => router.push({ pathname: "/new-bot", params: { projectId: project.id } }),
     rename: onRename,
-    delete: confirmDelete,
+    delete: () => confirmDelete(),
+    ...Object.fromEntries(members.map((key) => [`delete:${key}`, () => confirmDelete([key])])),
   };
+
+  /**
+   * A project on several servers deletes from one server or from all of them. Those choices are a
+   * submenu, because an alert of Android shows no more than three buttons.
+   */
+  const deleteAction: MenuAction =
+    members.length > 1
+      ? {
+          id: "delete-from",
+          title: "Delete",
+          image: "folder.badge.minus",
+          attributes: { destructive: true },
+          subactions: [
+            ...members.map((key) => ({
+              id: `delete:${key}`,
+              title: `From ${nameOf(list, key)}`,
+              attributes: { destructive: true },
+            })),
+            { id: "delete", title: "From all servers", attributes: { destructive: true } },
+          ],
+        }
+      : {
+          id: "delete",
+          title: "Delete",
+          image: "folder.badge.minus",
+          attributes: { destructive: true },
+        };
 
   // A phone has no hover, so the menu title carries what the web client shows on hover.
   let title = "";
@@ -169,12 +177,7 @@ export function ProjectMenu({
             { id: "rename", title: "Rename", image: "pencil" },
           ],
         },
-        {
-          id: "delete",
-          title: "Delete",
-          image: "folder.badge.minus",
-          attributes: { destructive: true },
-        },
+        deleteAction,
       ]}
       onPressAction={(event) => actions[event.nativeEvent.event]?.()}
     >
