@@ -507,9 +507,9 @@ function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
     }
   }
 
-  const working = clones.filter((clone) => clone.status !== "idle").length;
-  // A closed group hides the dots of its clones, so the line shows one for them.
+  // A closed group hides the dots and spinners of its clones, so the line shows one for them. The dot wins, as on a bot row.
   const dotShown = !expanded && clones.some(needsOperator);
+  const spinnerShown = !expanded && !dotShown && clones.some((clone) => clone.status === "working");
 
   // The line keeps 4 px from the bot row above it, and more space below the group, so it reads as part of its bot.
   return (
@@ -524,8 +524,12 @@ function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
           className={`size-3.5 transition-[rotate] duration-200 ease-out motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`}
         />
         {clones.length === 1 ? "1 clone" : `${clones.length} clones`}
-        {working > 0 && <span className="text-foreground/70">· {working} working</span>}
         {dotShown && <span className="ml-auto size-2 shrink-0 rounded-full bg-attention" />}
+        {spinnerShown && (
+          <span className="ml-auto inline-flex size-3 shrink-0 animate-spin text-foreground motion-reduce:animate-none">
+            <LoaderCircleIcon className="size-full" />
+          </span>
+        )}
       </button>
       <Collapse open={expanded}>
         <div className={`${BOT_ROWS} pl-4`}>
