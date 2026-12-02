@@ -178,7 +178,10 @@ export function Connect() {
         onContentSizeChange={() => keyboardShown && scroller.current?.scrollToEnd()}
         className="bg-background"
         contentContainerClassName="grow px-4"
-        contentContainerStyle={{ paddingTop: adding ? 0 : insets.top }}
+        contentContainerStyle={{
+          paddingTop: adding ? 0 : insets.top,
+          paddingBottom: insets.bottom + 16,
+        }}
       >
         <View className={`flex-1 ${keyboardShown ? "justify-end pb-4" : "justify-center"}`}>
           <View className="mb-6 flex-row items-end justify-center gap-4">
@@ -299,39 +302,40 @@ export function Connect() {
               </View>
             </Animated.View>
           )}
-        </View>
 
-        {showsHelp && (
-          <View className="pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
-            <Text className="text-sm font-medium text-foreground">No server yet?</Text>
-            <View className="mt-2 gap-1.5">
-              <HelpStep number={1}>
-                On the machine that will run your bots, follow the self-hosting guide.
-              </HelpStep>
-              <HelpStep number={2}>
-                Run{" "}
-                <ReactNativeText style={{ backgroundColor: fieldFill }}>
-                  {"\u2009"}
-                  <Code size={13}>clots up</Code>
-                  {"\u2009"}
-                </ReactNativeText>
-                . It prints a Tailscale login link and then the server address.
-              </HelpStep>
-              <HelpStep number={3}>Enter that address above.</HelpStep>
+          {/* The help follows the form, so the two stay together in the middle of a tall screen. */}
+          {showsHelp && (
+            <View className="mt-10">
+              <Text className="text-sm font-medium text-foreground">No server yet?</Text>
+              <View className="mt-2 gap-1.5">
+                <HelpStep number={1}>
+                  On the machine that will run your bots, follow the self-hosting guide.
+                </HelpStep>
+                <HelpStep number={2}>
+                  Run{" "}
+                  <ReactNativeText style={{ backgroundColor: fieldFill }}>
+                    {"\u2009"}
+                    <Code size={13}>clots up</Code>
+                    {"\u2009"}
+                  </ReactNativeText>
+                  . It prints a Tailscale login link and then the server address.
+                </HelpStep>
+                <HelpStep number={3}>Enter that address above.</HelpStep>
+              </View>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => void WebBrowser.openBrowserAsync(SELF_HOSTING_GUIDE)}
+                hitSlop={12}
+                className="mt-3 flex-row items-center gap-1 self-start active:opacity-70"
+              >
+                <Text className="text-sm font-medium text-foreground underline">
+                  Read the self-hosting guide
+                </Text>
+                <ArrowUpRight size={14} color={foreground} />
+              </Pressable>
             </View>
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => void WebBrowser.openBrowserAsync(SELF_HOSTING_GUIDE)}
-              hitSlop={12}
-              className="mt-3 flex-row items-center gap-1 self-start active:opacity-70"
-            >
-              <Text className="text-sm font-medium text-foreground underline">
-                Read the self-hosting guide
-              </Text>
-              <ArrowUpRight size={14} color={foreground} />
-            </Pressable>
-          </View>
-        )}
+          )}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
