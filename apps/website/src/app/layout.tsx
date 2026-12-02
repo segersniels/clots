@@ -1,9 +1,19 @@
 import type { Metadata } from "next";
+import localFont from "next/font/local";
 
 import intro from "../../../../docs/assets/intro-light.png";
 import icon from "../../../web/public/icon.svg";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
+
+/** Allo by Josh Puckett (SIL Open Font License), preloaded so the page does not flash a fallback font. */
+const allo = localFont({
+  src: "../../node_modules/allo-font/fonts/webfonts/AlloVariable.woff2",
+  weight: "100 900",
+  style: "normal",
+  display: "block",
+  variable: "--font-allo",
+});
 
 const TITLE = "clots · Always-on Claude Code bots";
 
@@ -62,7 +72,7 @@ const STRUCTURED_DATA = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={allo.variable}>
       <body>
         <script
           type="application/ld+json"
