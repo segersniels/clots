@@ -18,6 +18,7 @@ import { Text, TextInput } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
+import { translucent } from "@/utils/translucent";
 
 /** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
@@ -50,6 +51,7 @@ function LineText({ line }: { line: Line }) {
 /** One server of this phone. Removing it only hides it on this phone. */
 function ServerRow({ client, server }: { client: Server["client"]; server: AppServer }) {
   const muted = useCssVariable("--muted-foreground");
+  const rowBackground = translucent(useCssVariable("--muted"), 0.6);
 
   let state: { text: string; className: string } | null = null;
   const label = PHASE_LABELS[server.state];
@@ -60,7 +62,11 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
   }
 
   return (
-    <View className="h-11 flex-row items-center gap-1.5 rounded-xl bg-muted/60 pr-1.5 pl-3">
+    // The class layer ignores an opacity on a color variable, so the background is a style.
+    <View
+      className="h-11 flex-row items-center gap-1.5 rounded-xl pr-1.5 pl-3"
+      style={{ backgroundColor: rowBackground }}
+    >
       <Text numberOfLines={1} className="text-[15px] text-foreground">
         {server.name}
       </Text>
@@ -102,6 +108,7 @@ function PairRow({
 }) {
   const { a, b, linkedBy } = pair;
   const muted = useCssVariable("--muted-foreground");
+  const rowBackground = translucent(useCssVariable("--muted"), 0.6);
   const linked = linkedBy !== null;
   const [wanted, setWanted] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -164,7 +171,10 @@ function PairRow({
   };
 
   return (
-    <View className="h-11 flex-row items-center gap-1.5 rounded-xl bg-muted/60 px-3">
+    <View
+      className="h-11 flex-row items-center gap-1.5 rounded-xl px-3"
+      style={{ backgroundColor: rowBackground }}
+    >
       <View className="mr-auto shrink flex-row items-center gap-1.5">
         <Text numberOfLines={1} className="shrink text-[15px] text-foreground">
           {a.name}
