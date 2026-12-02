@@ -74,9 +74,15 @@ export const matchItems = <T extends { readonly name: string; readonly descripti
   return [...startsWith, ...contains];
 };
 
+/**
+ * Matches a character that can come right before a reference: a space, or markdown that wraps the
+ * reference, such as `**@Bob**` or `(@Bob)`. A letter or a dot before it makes an address or a path.
+ */
+const REFERENCE_START = /[\s*_~([{"'“‘]/;
+
 /** Finds a reference to a known skill or bot that starts at `index`. A reference starts a word. */
 const referenceAt = (text: string, index: number, known: KnownNames) => {
-  if (index > 0 && !/\s/.test(text[index - 1]!)) {
+  if (index > 0 && !REFERENCE_START.test(text[index - 1]!)) {
     return null;
   }
 

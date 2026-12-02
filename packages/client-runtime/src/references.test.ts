@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { CHIP_MARK, knownNames, prepareReferences } from "./references.ts";
+import { CHIP_MARK, knownNames, prepareReferences, splitReferences } from "./references.ts";
 
 const known = knownNames(["review"], ["Designer"]);
 
@@ -15,4 +15,16 @@ test("a typed message keeps each line break", () => {
   const { markdown } = prepareReferences("Run /review\nnow", known, true);
 
   expect(markdown).toBe(`Run \`${CHIP_MARK}0\`  \nnow`);
+});
+
+test("a reference in bold or in brackets is a chip, and one in an address or a path is not", () => {
+  const names = knownNames(["review"], ["Mobile Engineer", "Bob"]);
+  const chips = (text: string) =>
+    splitReferences(text, names)
+      .filter((part) => part.reference !== null)
+      .map((part) => part.reference!.name);
+
+  expect(chips("- **@Mobile Engineer** has 1")).toEqual(["Mobile Engineer"]);
+  expect(chips("*@Bob* and (@Bob) and run **/review**")).toEqual(["Bob", "Bob", "review"]);
+  expect(chips("mail me@Bob, open ./review or src/review")).toEqual([]);
 });
