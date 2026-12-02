@@ -20,14 +20,19 @@ export function NewProject({ server: { client } }: { server: Server }) {
   const [directoryMissing, setDirectoryMissing] = useState(false);
   const [creating, setCreating] = useState(false);
   const serverList = useStore(client.list);
-  const [serverKey, setServerKey] = useState(() => client.list.get()[0]?.key ?? "");
-  const chosenName = serverList.find((server) => server.key === serverKey)?.name;
+  // Only a connected server can create the project, so the choice falls back to the first one, as in New bot.
+  const serverChoices = serverList.filter((server) => server.state === "connected");
+  const [chosenServer, setChosenServer] = useState<string>();
+  const serverKey = serverChoices.some((server) => server.key === chosenServer)
+    ? chosenServer
+    : serverChoices[0]?.key;
+  const chosenName = serverChoices.find((server) => server.key === serverKey)?.name;
   // One server needs no name: it is the server.
   const place = serverList.length > 1 && chosenName !== undefined ? chosenName : "the server";
-  const disabled = creating || name.trim() === "";
+  const disabled = creating || name.trim() === "" || serverKey === undefined;
 
   const create = async () => {
-    if (disabled) {
+    if (disabled || serverKey === undefined) {
       return;
     }
 
@@ -103,20 +108,21 @@ export function NewProject({ server: { client } }: { server: Server }) {
         )}
       </View>
 
-      {serverList.length > 1 && (
+      {serverList.length > 1 && serverKey !== undefined && (
         <View className="mt-[22px]">
-          <ServerSelect
-            serverKey={serverKey}
-            choices={serverList.filter((server) => server.state === "connected")}
-            onChange={setServerKey}
-          />
+          <ServerSelect serverKey={serverKey} choices={serverChoices} onChange={setChosenServer} />
         </View>
       )}
 
-      <View className="mt-[30px]">
+      <View className="mt-[30px] gap-2">
         <Button disabled={disabled} onPress={() => void create()}>
           Create project
         </Button>
+        {serverKey === undefined && (
+          <Text className="px-1 text-center text-[12.5px] text-muted-foreground">
+            No server is online. Create the project when one connects.
+          </Text>
+        )}
       </View>
     </ScrollView>
   );
