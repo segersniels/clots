@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
+import { notificationsWanted, setNotificationsWanted } from "@/lib/notification-setting.ts";
 import { Collapse } from "./Collapse.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { ServersSetting } from "./ServersSetting.tsx";
@@ -188,6 +189,30 @@ function RemoteAccessStep({ access }: { access: RemoteAccess | null }) {
   );
 }
 
+/** Turns the system notifications of this device on or off. */
+function NotificationSetting() {
+  const [wanted, setShownWanted] = useState(notificationsWanted);
+
+  return (
+    <div className="flex min-h-9 items-center justify-between gap-3">
+      <span className="flex flex-col">
+        <span>Notifications</span>
+        <span className="text-xs text-muted-foreground">
+          Show a notification when a bot needs you.
+        </span>
+      </span>
+      <Switch
+        aria-label="Notifications"
+        checked={wanted}
+        onCheckedChange={(next) => {
+          setNotificationsWanted(next);
+          setShownWanted(next);
+        }}
+      />
+    </div>
+  );
+}
+
 /** Puts the server on the operator's tailnet, so other devices can connect. It shows the Tailscale login when the server needs one, then the address of the server. */
 function RemoteAccessSetting({ open }: { open: boolean }) {
   const access = useStore(client.remoteAccess, open);
@@ -213,7 +238,7 @@ function RemoteAccessSetting({ open }: { open: boolean }) {
 
   return (
     <>
-      <div className="flex min-h-9 items-center justify-between gap-3">
+      <div className="flex min-h-9 items-center justify-between gap-3 not-first:mt-4">
         <span className="flex flex-col">
           <span>Expose over Tailscale</span>
           {/* A status line replaces the description, so a row never has more than one line below its label. */}
@@ -260,6 +285,8 @@ export function PreferencesDialog({
   return (
     <Dialog title="Preferences" open={open} onOpenChange={onOpenChange}>
       <div className="mt-4">
+        {/* Only the Clots app shows notifications. A browser tab has no switch. */}
+        {window.clotsApp !== undefined && <NotificationSetting />}
         {runsOnThisMachine && <RemoteAccessSetting open={open} />}
         <ServersSetting
           key={addServerOpen === true ? "add" : "list"}

@@ -2,7 +2,6 @@ import { COLOR_HEX } from "@clots/character";
 import { normalizeServerUrl, type Account, type UsageWindow } from "@clots/contracts";
 import { cn } from "cn";
 import {
-  BellIcon,
   ChevronRightIcon,
   ContrastIcon,
   GaugeIcon,
@@ -16,10 +15,8 @@ import { useState } from "react";
 
 import { client, isDesktopLocal, servers } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
-import { notificationsWanted, setNotificationsWanted } from "@/lib/notification-setting.ts";
 import { formatReset } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
 import { PreferencesDialog } from "./Preferences.tsx";
@@ -255,22 +252,6 @@ function ThemeToggle() {
   );
 }
 
-/** Turns the system notifications of this device on or off. */
-function NotificationSwitch() {
-  const [wanted, setShownWanted] = useState(notificationsWanted);
-
-  return (
-    <Switch
-      aria-label="Notifications"
-      checked={wanted}
-      onCheckedChange={(next) => {
-        setNotificationsWanted(next);
-        setShownWanted(next);
-      }}
-    />
-  );
-}
-
 /** The plan row: the plan and the use of the limit closest to its end. A click unfolds every limit. */
 function UsageRow({ account }: { account: Account | undefined }) {
   const [open, setOpen] = useState(false);
@@ -426,16 +407,6 @@ export function AccountMenu({
           </div>
           <div className="mx-2.5 mb-1 h-px bg-foreground/7" />
           <UsageRow account={account} />
-          {/* Only the Clots app shows notifications. */}
-          {window.clotsApp !== undefined && (
-            <div className="flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5">
-              <BellIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span>Notifications</span>
-              <span className="ml-auto flex">
-                <NotificationSwitch />
-              </span>
-            </div>
-          )}
           <div className="flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5">
             <ContrastIcon className="size-4 shrink-0 text-muted-foreground" />
             <span>Theme</span>
