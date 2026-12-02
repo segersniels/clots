@@ -11,12 +11,14 @@ import { AttachmentRouteLayer } from "./bots/AttachmentRoute.ts";
 import { BotFileRouteLayer } from "./bots/BotFileRoute.ts";
 import { BotRepository } from "./bots/BotRepository.ts";
 import { BotSessions } from "./bots/BotSessions.ts";
+import { Peers } from "./bots/Peers.ts";
 import { ensureBrowser } from "./browser/BrowserEnvironment.ts";
 import { BrowserProxyLayer } from "./browser/BrowserProxy.ts";
 import { ClotsConfig } from "./config.ts";
 import { MigrationsLayer } from "./persistence/Migrations.ts";
 import { ProjectRepository } from "./projects/ProjectRepository.ts";
 import { HandlersLayer } from "./rpc/Handlers.ts";
+import { OriginCheckLayer } from "./rpc/OriginCheck.ts";
 import { PushDevices } from "./push/PushDevices.ts";
 import { ScheduleRepository } from "./schedules/ScheduleRepository.ts";
 import { SchedulerLayer } from "./schedules/Scheduler.ts";
@@ -34,14 +36,15 @@ const SqlLayer = Layer.unwrap(
 );
 
 const ServicesLayer = Layer.mergeAll(SchedulerLayer, HandlersLayer).pipe(
-  Layer.provideMerge(Sidecar.layer),
   Layer.provideMerge(BotSessions.layer),
+  Layer.provideMerge(Peers.layer),
   Layer.provideMerge(
     Layer.mergeAll(
       BotRepository.layer,
       ScheduleRepository.layer,
       ProjectRepository.layer,
       PushDevices.layer,
+      Sidecar.layer,
     ),
   ),
   Layer.provide(SqlLayer),
@@ -80,6 +83,7 @@ export const ServerLayer = Layer.unwrap(
         AttachmentRouteLayer,
         BotFileRouteLayer,
         WebLayer,
+        OriginCheckLayer,
       ),
       { disableLogger: true },
     ).pipe(

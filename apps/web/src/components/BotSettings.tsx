@@ -6,6 +6,7 @@ import { useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
@@ -55,6 +56,7 @@ export const CHIP_PICKER_CLASSES = "max-h-[13.5rem]";
  */
 export function BotIdentity({ bot }: { bot: BotSummary }) {
   const [name, setName] = useState(bot.name);
+  const server = useBotServer(bot.id);
 
   const saveName = () => {
     const trimmed = name.trim();
@@ -101,6 +103,9 @@ export function BotIdentity({ bot }: { bot: BotSummary }) {
         aria-label="Name"
         className="h-8 w-auto max-w-full border-transparent bg-transparent text-center text-base font-medium shadow-none field-sizing-content hover:bg-muted md:text-base dark:bg-transparent"
       />
+      {server.shown && (
+        <p className="text-[0.8125rem] text-muted-foreground">{runsOnText(server)}</p>
+      )}
     </section>
   );
 }

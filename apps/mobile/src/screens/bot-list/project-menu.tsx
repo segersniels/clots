@@ -1,10 +1,87 @@
-import { describeProjectDelete, type ClotsClient } from "@clots/client-runtime";
-import type { Project } from "@clots/contracts";
+import {
+  describeProjectDelete,
+  type AppServer,
+  type ProjectGroup,
+  type Servers,
+} from "@clots/client-runtime";
 import { useRouter } from "expo-router";
 import type { ReactElement } from "react";
 import { Alert } from "react-native";
 
 import { NativeMenu } from "@/components/ui/native-menu";
+import { useStore } from "@/hooks/use-store";
+
+/** Gives a server's name, or its address while it has none. */
+const nameOf = (list: ReadonlyArray<AppServer>, key: string) =>
+  list.find((server) => server.key === key)?.name ?? key;
+
+/** Joins names as a sentence does: "a", "a and b", "a, b and c". */
+const joinNames = (names: ReadonlyArray<string>) =>
+  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/** Lists the servers of a group, without duplicates. */
+const serversOf = (project: ProjectGroup) => [
+  ...new Set(project.members.map((member) => member.server)),
+];
+
+/** Names the servers of a group after its first one, for "Also on titus". */
+export const otherServers = (project: ProjectGroup, list: ReadonlyArray<AppServer>) =>
+  serversOf(project)
+    .slice(1)
+    .map((key) => nameOf(list, key));
+
+/**
+ * Renames a group on its servers, after an alert when that is not plain: a server of the group is
+ * offline, so its project keeps the old name, or the new name merges it with a project on a linked server.
+ */
+export function renameWithConfirm(
+  client: Servers,
+  project: ProjectGroup | undefined,
+  list: ReadonlyArray<AppServer>,
+) {
+  return (name: string) => {
+    if (project === undefined) {
+      return;
+    }
+
+    const rename = () => void client.renameProject(project.id, name);
+    const members = serversOf(project);
+    const offline = members.filter(
+      (key) => list.find((server) => server.key === key)?.state !== "connected",
+    );
+    const online = members.filter((key) => !offline.includes(key));
+    const cancel = { text: "Cancel", style: "cancel" } as const;
+
+    if (offline.length > 0) {
+      Alert.alert(
+        `Rename ${project.name} on ${joinNames(online.map((key) => nameOf(list, key)))} only?`,
+        `${joinNames(offline.map((key) => nameOf(list, key)))} is offline. Its ${project.name} keeps the old name until you rename it there.`,
+        [cancel, { text: "Rename", onPress: rename }],
+      );
+
+      return;
+    }
+
+    const joining = [
+      ...new Set(client.mergesWith(project.id, name).map((member) => member.server)),
+    ];
+
+    if (joining.length > 0) {
+      const linked = joinNames(
+        [...new Set([...joining, ...members])].map((key) => nameOf(list, key)),
+      );
+      Alert.alert(
+        `Rename ${project.name} to ${name}?`,
+        `${linked} are linked, so this project merges with ${name} on ${joinNames(joining.map((key) => nameOf(list, key)))}. Each bot stays on its own server.`,
+        [cancel, { text: "Rename", onPress: rename }],
+      );
+
+      return;
+    }
+
+    rename();
+  };
+}
 
 /**
  * Opens the actions of a project from a long press on its header, as the right click does in the
@@ -17,23 +94,52 @@ export function ProjectMenu({
   onRename,
   children,
 }: {
-  client: ClotsClient;
-  project: Project;
+  client: Servers;
+  project: ProjectGroup;
   botCount: number;
   onRename: () => void;
   children: ReactElement<{ onLongPress?: () => void }>;
 }) {
   const router = useRouter();
+  const list = useStore(client.list);
+  const members = serversOf(project);
+  const others = otherServers(project, list);
 
-  const confirmDelete = () =>
+  const confirmDelete = () => {
+    const cancel = { text: "Cancel", style: "cancel" } as const;
+
+    // A group on several servers deletes from one server or from all of them.
+    if (members.length > 1) {
+      Alert.alert(
+        `Delete ${project.name}?`,
+        `${project.name} is on ${joinNames(members.map((key) => nameOf(list, key)))}. ${describeProjectDelete(project, botCount)}`,
+        [
+          ...members.map((key) => ({
+            text: `Delete from ${nameOf(list, key)}`,
+            style: "destructive" as const,
+            onPress: () => void client.deleteProject(project.id, [key]),
+          })),
+          {
+            text: "Delete from all servers",
+            style: "destructive",
+            onPress: () => void client.deleteProject(project.id),
+          },
+          cancel,
+        ],
+      );
+
+      return;
+    }
+
     Alert.alert(`Delete ${project.name}?`, describeProjectDelete(project, botCount), [
-      { text: "Cancel", style: "cancel" },
+      cancel,
       {
         text: "Delete",
         style: "destructive",
         onPress: () => void client.deleteProject(project.id),
       },
     ]);
+  };
 
   const actions: Record<string, () => void> = {
     "new-bot": () => router.push({ pathname: "/new-bot", params: { projectId: project.id } }),
@@ -41,9 +147,18 @@ export function ProjectMenu({
     delete: confirmDelete,
   };
 
+  // A phone has no hover, so the menu title carries what the web client shows on hover.
+  let title = "";
+  if (project.label !== null) {
+    title = `Another server. Link ${project.label} in Account → Servers to merge these projects.`;
+  } else if (others.length > 0) {
+    title = `Also on ${joinNames(others)}`;
+  }
+
   return (
     <NativeMenu
       shouldOpenOnLongPress
+      title={title}
       actions={[
         {
           id: "edit",

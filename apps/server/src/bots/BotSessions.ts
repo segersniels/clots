@@ -22,6 +22,7 @@ import type {
   LoginDecision,
   LoginRequest,
   LoginSource,
+  Message,
   MessageRole,
   RoutinePlace,
   Schedule,
@@ -64,6 +65,7 @@ import {
 } from "../browser/BrowserEnvironment.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
 import { botsInProjectOf, lookUpBot } from "./BotLookup.ts";
+import { Peers, type RemoteBot } from "./Peers.ts";
 import {
   botPlugins,
   botSkillsSignature,
@@ -482,6 +484,7 @@ export class BotSessions extends Context.Service<
       const config = yield* ClotsConfig;
       const repository = yield* BotRepository;
       const schedules = yield* ScheduleRepository;
+      const peers = yield* Peers;
       const scope = yield* Effect.scope;
       const statusChanges = yield* PubSub.unbounded<void>();
       const skillChanges = yield* PubSub.unbounded<void>();
@@ -643,6 +646,14 @@ export class BotSessions extends Context.Service<
       /** Finds a bot for a clots tool. The list is read anew, because the caller's project can have changed since its session started. */
       const findBot = (callerId: BotId, reference: string) =>
         repository.list.pipe(Effect.map((bots) => lookUpBot(bots, callerId, reference)));
+
+      /** Finds a bot to read or message: a bot of this server, or one on a linked server in the project with the same name. */
+      const findReachableBot = (callerId: BotId, reference: string) =>
+        repository.list.pipe(
+          Effect.map((bots) =>
+            lookUpBot<StoredBot | RemoteBot>(bots, callerId, reference, peers.bots()),
+          ),
+        );
 
       /** Counts the clones that a bot made, which it reports to and deletes. */
       const clonesMadeBy = (bots: ReadonlyArray<StoredBot>, self: StoredBot) =>
@@ -1170,17 +1181,29 @@ export class BotSessions extends Context.Service<
               {},
               async () => {
                 const bots = await Effect.runPromise(repository.list);
-                const lines = botsInProjectOf(bots, self.id)
+                const reachable = botsInProjectOf<StoredBot | RemoteBot>(
+                  bots,
+                  self.id,
+                  peers.bots(),
+                );
+                const describe = (bot: StoredBot | RemoteBot) => {
+                  if ("server" in bot) {
+                    const status = bot.online ? bot.status : "offline";
+
+                    return [`@${bot.name}`, `id ${bot.id}`, status, `on ${bot.server}`];
+                  }
+
+                  return [
+                    `@${bot.name}`,
+                    `id ${bot.id}`,
+                    runtimes.get(bot.id)?.live.status ?? "idle",
+                    bot.projectName === null ? "no project" : `project ${bot.projectName}`,
+                    bot.sdkSessionId === null ? "no session yet" : `session ${bot.sdkSessionId}`,
+                  ];
+                };
+                const lines = reachable
                   .filter((bot) => bot.id !== self.id)
-                  .map((bot) =>
-                    [
-                      `@${bot.name}`,
-                      `id ${bot.id}`,
-                      runtimes.get(bot.id)?.live.status ?? "idle",
-                      bot.projectName === null ? "no project" : `project ${bot.projectName}`,
-                      bot.sdkSessionId === null ? "no session yet" : `session ${bot.sdkSessionId}`,
-                    ].join(" | "),
-                  );
+                  .map((bot) => describe(bot).join(" | "));
 
                 return toolText(lines.join("\n") || "There are no other bots in your project.");
               },
@@ -1199,20 +1222,41 @@ export class BotSessions extends Context.Service<
                   .describe("How many recent messages. The default is 20."),
               },
               async ({ bot: reference, count = 20 }) => {
-                const bot = await Effect.runPromise(findBot(self.id, reference));
+                const bot = await Effect.runPromise(findReachableBot(self.id, reference));
                 if (typeof bot === "string") {
                   return toolText(bot);
+                }
+
+                const lineOf = (message: Message) =>
+                  message.role === "trace"
+                    ? `[worked: ${message.steps.map((step) => step.title).join("; ")}]`
+                    : `${message.role}: ${message.text.slice(0, MAX_READ_MESSAGE_LENGTH)}`;
+
+                // A peer sends the messages, and the status comes from its bot list. Its running steps stay on that server.
+                if ("server" in bot) {
+                  const remote = await Effect.runPromise(
+                    peers.messages(bot, count).pipe(Effect.result),
+                  );
+
+                  if (remote._tag === "Failure") {
+                    return toolText(remote.failure);
+                  }
+
+                  return toolText(
+                    [
+                      `@${bot.name} (id ${bot.id}, on ${bot.server})`,
+                      `Status: ${bot.status}.`,
+                      "",
+                      ...remote.success.map(lineOf),
+                    ].join("\n"),
+                  );
                 }
 
                 const messages = (
                   await Effect.runPromise(repository.messagesAfter(bot.id, 0))
                 ).slice(-count);
                 const live = runtimes.get(bot.id)?.live ?? IDLE;
-                const lines = messages.map((message) =>
-                  message.role === "trace"
-                    ? `[worked: ${message.steps.map((step) => step.title).join("; ")}]`
-                    : `${message.role}: ${message.text.slice(0, MAX_READ_MESSAGE_LENGTH)}`,
-                );
+                const lines = messages.map(lineOf);
                 const now = [
                   `Status: ${live.status}.`,
                   ...live.steps
@@ -1236,13 +1280,27 @@ export class BotSessions extends Context.Service<
                   ),
               },
               async ({ bot: reference, text }) => {
-                const bot = await Effect.runPromise(findBot(self.id, reference));
+                const bot = await Effect.runPromise(findReachableBot(self.id, reference));
                 if (typeof bot === "string") {
                   return toolText(bot);
                 }
 
                 if (bot.id === self.id) {
                   return toolText("That is you. Pick another bot.");
+                }
+
+                if ("server" in bot) {
+                  const delivered = await Effect.runPromise(
+                    peers.deliver(bot, self, text).pipe(Effect.result),
+                  );
+
+                  if (delivered._tag === "Failure") {
+                    return toolText(`Not sent to @${bot.name}: ${delivered.failure}`);
+                  }
+
+                  return toolText(
+                    `Sent to @${bot.name} on ${bot.server}. Its answer arrives as a message from it.`,
+                  );
                 }
 
                 await Effect.runPromise(send(bot, "bot", `@${self.name}: ${text}`));
@@ -1942,7 +2000,7 @@ export class BotSessions extends Context.Service<
             const input = block.input as Readonly<Record<string, unknown>>;
             const messagedBot =
               shownToolName(block.name) === "send_bot_message" && typeof input.bot === "string"
-                ? yield* findBot(botId, input.bot)
+                ? yield* findReachableBot(botId, input.bot)
                 : undefined;
             const title = stepTitle(
               block.name,

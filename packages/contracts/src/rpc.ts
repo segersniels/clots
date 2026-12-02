@@ -67,6 +67,14 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()("UpdateFail
   message: Schema.String,
 }) {}
 
+/**
+ * Linking two servers failed, so nothing is linked. `not_exposed`: a server is not on the tailnet, so the
+ * other cannot reach it. `unreachable`: the other server did not answer.
+ */
+export class LinkFailed extends Schema.TaggedError<LinkFailed>()("LinkFailed", {
+  reason: Schema.Literals(["not_exposed", "unreachable"]),
+}) {}
+
 /** The server's version and the latest release. A client compares the desktop app's version with `latest` itself. */
 export const UpdateInfo = Schema.Struct({
   current: Schema.String,
@@ -88,6 +96,26 @@ export const RemoteAccess = Schema.Struct({
   url: Schema.optional(Schema.String),
 });
 export type RemoteAccess = typeof RemoteAccess.Type;
+
+/** A server that this server is linked with. */
+export const ServerLink = Schema.Struct({
+  /** The normalized tailnet address. It identifies the server. */
+  url: Schema.String,
+  /** The name that the server reports, or null before it answered once. */
+  name: Schema.NullOr(Schema.String),
+  online: Schema.Boolean,
+});
+export type ServerLink = typeof ServerLink.Type;
+
+/** A clots server as it describes itself. */
+export const ServerInfo = Schema.Struct({
+  /** The machine's host name without its domain, such as `titus`. */
+  name: Schema.String,
+  /** The normalized tailnet address, when remote access is ready. Another server reaches this one only there. */
+  url: Schema.optional(Schema.String),
+  links: Schema.Array(ServerLink),
+});
+export type ServerInfo = typeof ServerInfo.Type;
 
 /** One usage limit of the Claude plan: the 5-hour session, the week, or the week of one model. */
 export const UsageWindow = Schema.Struct({
@@ -310,6 +338,25 @@ export class ClotsRpcs extends RpcGroup.make(
     },
     error: BotNotFound,
   }),
+  /**
+   * Gives a bot a message from a bot on another clots server of the operator, as `send_bot_message`
+   * does on one server. `from.server` names the sender's server, so the bot knows where to answer.
+   * Linked servers reach the bots of the project with the same name.
+   */
+  Rpc.make("DeliverBotMessage", {
+    payload: {
+      botId: BotId,
+      from: Schema.Struct({
+        id: BotId,
+        name: Schema.String,
+        server: Schema.String,
+        /** The name of the sender's project, or null for Personal. The receiver refuses a bot of another project. */
+        project: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+      text: Schema.String,
+    },
+    error: BotNotFound,
+  }),
   Rpc.make("InterruptBot", { payload: { botId: BotId }, error: BotNotFound }),
   /** Stops one background task of a bot. The live state drops it when the session reports the change. */
   Rpc.make("StopTask", { payload: { botId: BotId, taskId: Schema.String }, error: BotNotFound }),
@@ -382,6 +429,24 @@ export class ClotsRpcs extends RpcGroup.make(
   Rpc.make("RegisterPushDevice", { payload: { token: Schema.String } }),
   /** Takes a phone out of the devices that get a notification, when the operator turns notifications off on it. */
   Rpc.make("UnregisterPushDevice", { payload: { token: Schema.String } }),
+  /** The server's name, its tailnet address and its links to other servers. */
+  Rpc.make("WatchServer", { success: ServerInfo, stream: true }),
+  /**
+   * Links this server with the server at `url`, so their bots reach each other. With `linkBack`, the
+   * default, this server first asks the other server to link back, and links nothing when that fails.
+   */
+  Rpc.make("LinkServer", {
+    payload: { url: Schema.String, linkBack: Schema.optional(Schema.Boolean) },
+    error: LinkFailed,
+  }),
+  /**
+   * Unlinks this server from the server at `url`. With `unlinkBack`, the default, the other server unlinks
+   * too. `bothSides` is false when the other server did not answer, so it still lists this server.
+   */
+  Rpc.make("UnlinkServer", {
+    payload: { url: Schema.String, unlinkBack: Schema.optional(Schema.Boolean) },
+    success: Schema.Struct({ bothSides: Schema.Boolean }),
+  }),
   /** Installs the latest release and restarts the server. The connection drops, and the client connects again. */
   Rpc.make("UpdateServer", { error: UpdateFailed }),
 ) {}

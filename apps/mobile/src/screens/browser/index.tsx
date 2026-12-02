@@ -63,8 +63,10 @@ export function ComputerCard({
     let retry: ReturnType<typeof setTimeout> | undefined;
 
     const connect = () => {
+      // A bot of an added server streams from there.
+      const botOrigin = client.originOf(bot.id) || origin;
       const opened = new WebSocket(
-        `${origin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${bot.id}`,
+        `${botOrigin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${bot.id}`,
       );
       opened.binaryType = "arraybuffer";
       socket.current = opened;

@@ -1,0 +1,251 @@
+import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
+import { expect, test } from "bun:test";
+
+import type { ClotsClient } from "./client.ts";
+import { makeServers, mergeServerViews, type ServerStorage, type ServerView } from "./servers.ts";
+import type { Store } from "./store.ts";
+
+/** Builds a bot with only the fields that the merge reads. */
+const bot = (id: string, projectId: string | null) =>
+  ({ id: id as BotId, name: id, projectId }) as BotSummary;
+
+const project = (id: string, name: string): Project => ({ id, name, directory: null });
+
+/** Builds a server's view. `links` are the tailnet addresses of the servers it is linked with. */
+const server = (
+  name: string,
+  projects: ReadonlyArray<Project>,
+  bots: ReadonlyArray<BotSummary>,
+  links: ReadonlyArray<string> = [],
+  personalIndex = projects.length,
+): ServerView => ({
+  key: `https://${name}.ts.net`,
+  name,
+  tailnetUrl: `https://${name}.ts.net`,
+  linkedUrls: links.map((link) => `https://${link}.ts.net`),
+  bots,
+  projects,
+  personalIndex,
+});
+
+test("one server shows as today: its projects, its order and its bots", () => {
+  const titus = server(
+    "titus",
+    [project("p1", "clots"), project("p2", "yapper")],
+    [bot("b1", "p1"), bot("b2", null)],
+    [],
+    1,
+  );
+  const merged = mergeServerViews([titus]);
+
+  expect(merged.projects.map((group) => [group.id, group.name, group.label])).toEqual([
+    ["p1", "clots", null],
+    ["p2", "yapper", null],
+  ]);
+  expect(merged.personalIndex).toBe(1);
+  expect(merged.bots).toEqual(titus.bots);
+});
+
+test("linked servers merge a project with the same name into one group, in blocks per server", () => {
+  const titus = server("titus", [project("t-clots", "clots")], [bot("t1", "t-clots")], ["mbp"]);
+  const mbp = server("mbp", [project("m-clots", "clots")], [bot("m1", "m-clots")], ["titus"]);
+  const merged = mergeServerViews([titus, mbp]);
+
+  expect(merged.projects).toHaveLength(1);
+  expect(merged.projects[0]!.id).toBe("t-clots");
+  expect(merged.projects[0]!.members).toEqual([
+    { server: titus.key, projectId: "t-clots" },
+    { server: mbp.key, projectId: "m-clots" },
+  ]);
+  expect(merged.bots.map((each) => [each.id, each.projectId])).toEqual([
+    ["t1", "t-clots"],
+    ["m1", "t-clots"],
+  ]);
+  expect(merged.botServer.get("m1" as BotId)).toBe(mbp.key);
+});
+
+test("unlinked servers keep same-name projects apart, and the other server's group gets its name", () => {
+  const titus = server("titus", [project("t-clots", "clots"), project("t-site", "site")], []);
+  const mbp = server("mbp", [project("m-clots", "clots"), project("m-ios", "ios")], []);
+  const merged = mergeServerViews([titus, mbp]);
+
+  expect(merged.projects.map((group) => [group.id, group.label])).toEqual([
+    ["t-clots", null],
+    ["t-site", null],
+    ["m-clots", "mbp"],
+    ["m-ios", null],
+  ]);
+});
+
+test("the groups follow the first server's order, then the other servers' groups, with Personal from the first server", () => {
+  const titus = server("titus", [project("t-b", "b"), project("t-a", "a")], [], ["mbp"], 1);
+  const mbp = server("mbp", [project("m-c", "c"), project("m-a", "a")], [], ["titus"], 0);
+  const merged = mergeServerViews([titus, mbp]);
+
+  expect(merged.projects.map((group) => group.name)).toEqual(["b", "a", "c"]);
+  expect(merged.personalIndex).toBe(1);
+});
+
+test("a server linked with two others merges their groups through it", () => {
+  const titus = server("titus", [project("t", "clots")], [], ["mbp"]);
+  const mbp = server("mbp", [project("m", "clots")], [], ["titus", "spark"]);
+  const spark = server("spark", [project("s", "clots")], [], ["mbp"]);
+  const merged = mergeServerViews([titus, mbp, spark]);
+
+  expect(merged.projects).toHaveLength(1);
+  expect(merged.projects[0]!.members.map((member) => member.projectId)).toEqual(["t", "m", "s"]);
+});
+
+test("a link that only one side reports still merges, so a half-done unlink does not split a group on one device only", () => {
+  const titus = server("titus", [project("t", "clots")], [], ["mbp"]);
+  const mbp = server("mbp", [project("m", "clots")], []);
+
+  expect(mergeServerViews([titus, mbp]).projects).toHaveLength(1);
+});
+
+/** The calls that a fake client got, as `<server> <method> <arguments>`. */
+const calls: Array<string> = [];
+
+/** Builds a client that answers with fixed lists and records each call. */
+const fakeClient = (
+  origin: string,
+  lists: {
+    readonly info: ServerInfo | null;
+    readonly bots?: ReadonlyArray<BotSummary>;
+    readonly projects?: ReadonlyArray<Project>;
+    readonly connected?: boolean;
+  },
+): ClotsClient => {
+  const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
+  const stores: Partial<Record<keyof ClotsClient, unknown>> = {
+    connection: fixed(lists.connected === false ? "connecting" : "connected"),
+    server: fixed(lists.info),
+    bots: fixed(lists.bots ?? []),
+    projects: fixed(lists.projects ?? []),
+    personalIndex: fixed(0),
+  };
+
+  return new Proxy({} as ClotsClient, {
+    get: (_, name: string) =>
+      name in stores
+        ? stores[name as keyof ClotsClient]
+        : (...args: ReadonlyArray<unknown>) => {
+            calls.push(`${new URL(origin).hostname.split(".")[0]} ${name} ${JSON.stringify(args)}`);
+
+            return Promise.resolve({ id: "new" });
+          },
+  });
+};
+
+/** Builds a storage in memory. */
+const memoryStorage = (): ServerStorage => {
+  const values = new Map<string, string>();
+
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+};
+
+const info = (name: string, links: ReadonlyArray<string> = []): ServerInfo => ({
+  name,
+  url: `https://${name}.ts.net`,
+  links: links.map((link) => ({ url: `https://${link}.ts.net`, name: link, online: true })),
+});
+
+/** Makes the servers of an app on titus that added mbp before. */
+const titusWithMbp = (mbpLists: Parameters<typeof fakeClient>[1]) => {
+  const storage = memoryStorage();
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net"]));
+  calls.length = 0;
+
+  return makeServers({
+    primaryOrigin: "https://titus.ts.net",
+    storage,
+    connect: (origin) =>
+      origin.includes("titus")
+        ? fakeClient(origin, {
+            info: info("titus", ["mbp"]),
+            bots: [bot("t1", "t-clots")],
+            projects: [project("t-clots", "clots")],
+          })
+        : fakeClient(origin, mbpLists),
+  });
+};
+
+test("a bot call goes to the bot's own server", () => {
+  const servers = titusWithMbp({ info: info("mbp", ["titus"]), bots: [bot("m1", null)] });
+
+  void servers.setBotPinned("m1" as BotId, true);
+  void servers.setBotPinned("t1" as BotId, true);
+
+  expect(calls).toEqual(['mbp setBotPinned ["m1",true]', 'titus setBotPinned ["t1",true]']);
+  expect(servers.serverOfBot("m1" as BotId)?.name).toBe("mbp");
+});
+
+test("a new bot in a merged group gets the project id of the chosen server", () => {
+  const servers = titusWithMbp({
+    info: info("mbp", ["titus"]),
+    projects: [project("m-clots", "clots")],
+  });
+  const fields = { name: "QA", instructions: "", color: "blue", shape: "drop" } as const;
+
+  void servers.createBot({ ...fields, projectId: "t-clots" }, "https://mbp.ts.net");
+  void servers.createBot({ ...fields, projectId: "t-clots" });
+
+  expect(calls.map((call) => call.split(" ").slice(0, 2).join(" "))).toEqual([
+    "mbp createBot",
+    "titus createBot",
+  ]);
+  expect(calls[0]).toContain('"projectId":"m-clots"');
+  expect(calls[1]).toContain('"projectId":"t-clots"');
+});
+
+test("a rename goes to every online server of the group, and a move maps the group to the bot's server", () => {
+  const servers = titusWithMbp({
+    info: info("mbp", ["titus"]),
+    bots: [bot("m1", null)],
+    projects: [project("m-clots", "clots")],
+  });
+
+  void servers.renameProject("t-clots", "clots-ios");
+  void servers.setBotProject("m1" as BotId, "t-clots");
+
+  expect(calls).toEqual([
+    'titus renameProject ["t-clots","clots-ios"]',
+    'mbp renameProject ["m-clots","clots-ios"]',
+    'mbp setBotProject ["m1","m-clots"]',
+  ]);
+});
+
+test("an offline server keeps its remembered bots, and a server that never answered cannot connect", () => {
+  const servers = titusWithMbp({ info: null, connected: false });
+
+  expect(servers.list.get().map((server) => [server.name, server.state])).toEqual([
+    ["titus", "connected"],
+    ["mbp.ts.net", "cannot_connect"],
+  ]);
+});
+
+test("a hidden server leaves this device's list, and the page's server cannot be hidden", () => {
+  const servers = titusWithMbp({ info: info("mbp") });
+
+  servers.hide("https://titus.ts.net");
+  servers.hide("https://mbp.ts.net");
+
+  expect(servers.list.get().map((server) => server.name)).toEqual(["titus"]);
+  expect(calls).toEqual(["mbp dispose []"]);
+});
+
+test("a rename to the name of a project on a linked server says that the groups merge", () => {
+  const servers = titusWithMbp({
+    info: info("mbp", ["titus"]),
+    projects: [project("m-ios", "clots-ios")],
+  });
+
+  expect(servers.mergesWith("t-clots", "clots-ios")).toEqual([
+    { server: "https://mbp.ts.net", projectId: "m-ios" },
+  ]);
+  expect(servers.mergesWith("t-clots", "other")).toEqual([]);
+});

@@ -16,6 +16,7 @@ import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
 import { ServerUpdate } from "./server-update";
+import { Servers } from "./servers";
 import { ThemeToggle } from "./theme-toggle";
 import { PlanRow } from "./usage";
 
@@ -147,6 +148,7 @@ export function Account({ server: { origin, client } }: { server: Server }) {
         </View>
       </SheetRow>
       <ServerUpdate client={client} />
+      <Servers client={client} />
     </SheetRows>
   );
 }

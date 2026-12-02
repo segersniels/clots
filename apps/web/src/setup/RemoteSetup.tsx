@@ -23,19 +23,10 @@ type Connection =
 /** Reduces an address such as `https://clots.example.ts.net/` to its host for the error message. */
 const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 
-/**
- * Connects the app to a clots server on another machine. The app opens the page with the last
- * address and error when that server did not answer at start.
- */
+/** Adds a clots server of another machine to the app, next to the server on this machine. */
 export function RemoteSetup({ onBack }: { onBack: () => void }) {
-  const params = new URLSearchParams(location.search);
-  const [address, setAddress] = useState(params.get("address") ?? "");
-  const startError = params.get("error");
-  const [connection, setConnection] = useState<Connection>(
-    startError === null
-      ? { name: "idle" }
-      : { name: "failed", host: hostOf(address), code: startError },
-  );
+  const [address, setAddress] = useState("");
+  const [connection, setConnection] = useState<Connection>({ name: "idle" });
 
   const connect = async () => {
     setConnection({ name: "connecting" });
@@ -55,10 +46,10 @@ export function RemoteSetup({ onBack }: { onBack: () => void }) {
 
   return (
     <Screen onBack={onBack}>
-      <ScreenTitle>Connect to your clots server</ScreenTitle>
+      <ScreenTitle>Connect a server</ScreenTitle>
       <ScreenDescription>
-        Enter the address of the clots server on your tailnet. This machine must be signed in to the
-        same Tailscale network.
+        Enter the address of a clots server on your tailnet. Its bots show next to the bots on this
+        machine.
       </ScreenDescription>
 
       <form onSubmit={submit} className="mt-7">

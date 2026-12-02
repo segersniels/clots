@@ -21,6 +21,7 @@ import {
   type MessageHit,
   type BotSkill,
   type RemoteAccess,
+  type ServerInfo,
   type ClientDiagnostics,
 } from "@clots/contracts";
 import {
@@ -132,6 +133,8 @@ export interface ClotsClient {
   deleteSchedule(id: string): Promise<void>;
   getUpdateInfo(): Promise<UpdateInfo>;
   getAccount(): Promise<Account>;
+  /** Follows the server's name, tailnet address and links. It holds `null` until the first value arrives, and stays `null` on a server that is older than linking. */
+  readonly server: Store<ServerInfo | null>;
   /** Follows how other devices reach the server over Tailscale. It holds `null` until the first state arrives. */
   readonly remoteAccess: Store<RemoteAccess | null>;
   /** Puts the server on the tailnet or takes it off. The server keeps the choice. */
@@ -149,6 +152,13 @@ export interface ClotsClient {
   resubscribe(): void;
   /** Installs the latest release on the server, which then restarts. */
   updateServer(): Promise<void>;
+  /**
+   * Links this server with the server at `url`, so their bots reach each other. Rejects with `LinkFailed`.
+   * `linkBack: false` links this side only, as the other server does when it is asked to link back.
+   */
+  linkServer(url: string, linkBack?: boolean): Promise<void>;
+  /** Unlinks this server from the server at `url`. `bothSides` is false when the other server did not answer. */
+  unlinkServer(url: string): Promise<{ readonly bothSides: boolean }>;
   dispose(): Promise<void>;
 }
 
@@ -278,6 +288,13 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     (_, state) => state,
   );
 
+  const server = makeStreamStore<ServerInfo | null, ServerInfo>(
+    "server",
+    null,
+    (rpc) => rpc.WatchServer(),
+    (_, info) => info,
+  );
+
   const makeThreadStore = (botId: BotId) =>
     makeStreamStore(
       "thread",
@@ -331,6 +348,7 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     bots,
     projects,
     personalIndex,
+    server,
 
     thread: threadStore,
 
@@ -495,6 +513,9 @@ export const makeClotsClient = (origin: string): ClotsClient => {
     registerPushDevice: (token) => call((rpc) => rpc.RegisterPushDevice({ token })),
     unregisterPushDevice: (token) => call((rpc) => rpc.UnregisterPushDevice({ token })),
     updateServer: () => call((rpc) => rpc.UpdateServer()),
+    linkServer: (url, linkBack) =>
+      call((rpc) => rpc.LinkServer(linkBack === undefined ? { url } : { url, linkBack })),
+    unlinkServer: (url) => call((rpc) => rpc.UnlinkServer({ url })),
     dispose: () => runtime.dispose(),
   };
 };

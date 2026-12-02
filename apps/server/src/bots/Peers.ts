@@ -1,0 +1,347 @@
+import {
+  ClotsRpcs,
+  LinkFailed,
+  RPC_PATH,
+  normalizeServerUrl,
+  type BotId,
+  type BotStatus,
+  type Message,
+  type ServerLink,
+} from "@clots/contracts";
+import { Context, Duration, Effect, Fiber, Layer, ManagedRuntime, Schedule, Stream } from "effect";
+import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
+import { Socket } from "effect/socket";
+import { SqlClient } from "effect/sql";
+import { hostname } from "node:os";
+
+import { Sidecar } from "../sidecar/Sidecar.ts";
+
+/** How long a call to a linked server may take before the bot hears that the server did not answer. */
+const CALL_TIMEOUT = Duration.seconds(5);
+
+/** The longest server name. The sidebar and the hover cards have little room. */
+const MAX_SERVER_NAME_LENGTH = 20;
+
+/** Builds the name of a server from its host name: without the domain, and cut to fit. */
+export const serverName = (host: string) => {
+  const [name = host] = host.split(".");
+
+  return name.length > MAX_SERVER_NAME_LENGTH
+    ? `${name.slice(0, MAX_SERVER_NAME_LENGTH - 1)}…`
+    : name;
+};
+
+/** A bot on a linked server, as the clots tools of this server see it. */
+export interface RemoteBot {
+  readonly id: BotId;
+  readonly name: string;
+  /** The id on the linked server. The bot is reached by `projectName`, because ids differ between servers. */
+  readonly projectId: string | null;
+  readonly projectName: string | null;
+  readonly status: BotStatus;
+  /** The linked server's address, which routes calls. */
+  readonly serverUrl: string;
+  /** The linked server's name, which the bot reads. */
+  readonly server: string;
+  /** The server answers now. An offline server keeps the bots that it had last. */
+  readonly online: boolean;
+}
+
+class PeerRpc extends Context.Service<
+  PeerRpc,
+  RpcClient.FromGroup<typeof ClotsRpcs, RpcClientError.RpcClientError>
+>()("clots/bots/PeerRpc") {}
+
+/** One linked server: its RPC connection, and what its streams sent last. */
+interface Peer {
+  readonly url: string;
+  readonly rpc: ManagedRuntime.ManagedRuntime<PeerRpc, never>;
+  readonly state: {
+    online: boolean;
+    name: string | null;
+    bots: ReadonlyArray<Omit<RemoteBot, "serverUrl" | "server" | "online" | "projectName">>;
+    projectNames: ReadonlyMap<string, string>;
+  };
+  readonly followers: Array<Fiber.Fiber<unknown, unknown>>;
+}
+
+/** Opens an RPC connection to a server. The protocol opens the socket again after a failure, as a client's does. */
+const connect = (url: string): Peer => {
+  const state: Peer["state"] = { online: false, name: null, bots: [], projectNames: new Map() };
+  const hooks = Layer.succeed(RpcClient.ConnectionHooks, {
+    onConnect: Effect.sync(() => {
+      state.online = true;
+    }),
+    onDisconnect: Effect.sync(() => {
+      state.online = false;
+    }),
+  });
+  const protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+    Layer.provide([
+      Socket.layerWebSocket(url.replace(/^http/, "ws") + RPC_PATH).pipe(
+        Layer.provide(Socket.layerWebSocketConstructorGlobal),
+      ),
+      RpcSerialization.layerJson,
+      hooks,
+    ]),
+  );
+
+  return {
+    url,
+    rpc: ManagedRuntime.make(
+      Layer.effect(PeerRpc, RpcClient.make(ClotsRpcs)).pipe(Layer.provide(protocol)),
+    ),
+    state,
+    followers: [],
+  };
+};
+
+/** Runs a call on a server's connection, and fails when it does not answer in time. */
+const callPeer = <A>(peer: Peer, use: (rpc: PeerRpc["Service"]) => Effect.Effect<A, unknown>) =>
+  Effect.tryPromise({
+    try: () =>
+      peer.rpc.runPromise(
+        Effect.service(PeerRpc).pipe(
+          Effect.flatMap(use),
+          Effect.timeoutOrElse({ duration: CALL_TIMEOUT, orElse: () => Effect.fail("timeout") }),
+        ),
+      ),
+    catch: (error) => error,
+  });
+
+/** Keeps a server's name, bots and project names current. A dropped stream starts again. */
+const follow = (peer: Peer) => {
+  const watch = <A>(
+    open: (rpc: PeerRpc["Service"]) => Stream.Stream<A, unknown>,
+    keep: (value: A) => void,
+  ) =>
+    Effect.service(PeerRpc).pipe(
+      Effect.flatMap((rpc) =>
+        open(rpc).pipe(Stream.runForEach((value) => Effect.sync(() => keep(value)))),
+      ),
+      Effect.ignore,
+      Effect.repeat(Schedule.spaced("2 seconds")),
+    );
+
+  peer.followers.push(
+    peer.rpc.runFork(
+      watch(
+        (rpc) => rpc.WatchServer(),
+        (info) => {
+          peer.state.name = info.name;
+        },
+      ),
+    ),
+    peer.rpc.runFork(
+      watch(
+        (rpc) => rpc.WatchBots(),
+        (bots) => {
+          peer.state.bots = bots;
+        },
+      ),
+    ),
+    peer.rpc.runFork(
+      watch(
+        (rpc) => rpc.WatchProjects(),
+        (list) => {
+          peer.state.projectNames = new Map(
+            list.projects.map((project) => [project.id, project.name]),
+          );
+        },
+      ),
+    ),
+  );
+};
+
+/** Closes a server's connection and stops following it. */
+const disconnect = (peer: Peer) =>
+  Effect.promise(async () => {
+    await Promise.all(peer.followers.map((fiber) => Effect.runPromise(Fiber.interrupt(fiber))));
+    await peer.rpc.dispose();
+  });
+
+/** The other clots servers of the operator that this server is linked with, and the bots on them that this server's bots reach. */
+export class Peers extends Context.Service<
+  Peers,
+  {
+    /** This server's name, which its bots sign their messages to linked servers with. */
+    readonly ownName: string;
+    /** Lists the bots of all linked servers, with the last known list of an offline server. */
+    readonly bots: () => ReadonlyArray<RemoteBot>;
+    readonly links: () => ReadonlyArray<ServerLink>;
+    /** Links this server with another. With `linkBack`, the other server must link back first, or nothing is linked. */
+    readonly link: (url: string, linkBack: boolean) => Effect.Effect<void, LinkFailed>;
+    /** Unlinks this server from another. Tells whether the other server unlinked too. */
+    readonly unlink: (url: string, unlinkBack: boolean) => Effect.Effect<{ bothSides: boolean }>;
+    /** Gives a remote bot a message from a bot of this server. Fails with a reason for the bot when the server does not answer. */
+    readonly deliver: (
+      bot: RemoteBot,
+      from: { readonly id: BotId; readonly name: string; readonly projectName: string | null },
+      text: string,
+    ) => Effect.Effect<void, string>;
+    /** Reads the last messages of a remote bot. */
+    readonly messages: (
+      bot: RemoteBot,
+      count: number,
+    ) => Effect.Effect<ReadonlyArray<Message>, string>;
+  }
+>()("clots/bots/Peers") {
+  static readonly layer = Layer.effect(
+    Peers,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const sidecar = yield* Sidecar;
+      const ownName = serverName(hostname());
+      const peers = new Map<string, Peer>();
+
+      /** Starts following a linked server. */
+      const add = (peer: Peer) => {
+        peers.set(peer.url, peer);
+        follow(peer);
+      };
+
+      const stored = yield* sql<{ url: string }>`SELECT url FROM peers`.pipe(Effect.orDie);
+      for (const { url } of stored) {
+        add(connect(url));
+      }
+
+      yield* Effect.addFinalizer(() =>
+        Effect.forEach([...peers.values()], disconnect, { discard: true }),
+      );
+
+      /** Gives the reason that a bot reads when a call to a linked server fails. It must not retry on its own: a retry loop can run for hours. */
+      const failureFor = (bot: RemoteBot, peer: Peer | undefined) =>
+        peer?.state.online === true
+          ? `${bot.server} did not answer. Tell the operator, and do not try again on your own.`
+          : `${bot.server} is offline. Tell the operator, and do not try again on your own.`;
+
+      /** Runs a call on the bot's server, and turns a failure into a reason for the bot. */
+      const callFor = <A>(
+        bot: RemoteBot,
+        use: (rpc: PeerRpc["Service"]) => Effect.Effect<A, unknown>,
+      ) => {
+        const peer = peers.get(bot.serverUrl);
+        if (peer === undefined || !peer.state.online) {
+          return Effect.fail(failureFor(bot, peer));
+        }
+
+        return callPeer(peer, use).pipe(Effect.mapError(() => failureFor(bot, peer)));
+      };
+
+      /** Asks a server to link back to this one, before this server keeps the link. */
+      const linkOtherSide = (peer: Peer) =>
+        Effect.gen(function* () {
+          // The other server reaches this one only on the tailnet, so a server without remote access cannot link.
+          const own = yield* sidecar.status;
+          if (own.url === undefined) {
+            return yield* new LinkFailed({ reason: "not_exposed" });
+          }
+
+          const ownUrl = normalizeServerUrl(own.url);
+          yield* callPeer(peer, (rpc) => rpc.LinkServer({ url: ownUrl, linkBack: false })).pipe(
+            Effect.mapError(() => new LinkFailed({ reason: "unreachable" })),
+          );
+        });
+
+      /** Asks a linked server to unlink this server too. Tells whether it did. */
+      const unlinkOtherSide = (peer: Peer) =>
+        Effect.gen(function* () {
+          // The other server knows this server by its tailnet address only.
+          const own = yield* sidecar.status;
+          if (own.url === undefined) {
+            return false;
+          }
+
+          const ownUrl = normalizeServerUrl(own.url);
+          const unlinked = yield* callPeer(peer, (rpc) =>
+            rpc.UnlinkServer({ url: ownUrl, unlinkBack: false }),
+          ).pipe(Effect.result);
+
+          return unlinked._tag === "Success";
+        });
+
+      return Peers.of({
+        ownName,
+
+        bots: () =>
+          [...peers.values()].flatMap((peer) =>
+            peer.state.bots.map((bot) => ({
+              id: bot.id,
+              name: bot.name,
+              projectId: bot.projectId,
+              projectName:
+                bot.projectId === null
+                  ? null
+                  : (peer.state.projectNames.get(bot.projectId) ?? null),
+              status: bot.status,
+              serverUrl: peer.url,
+              server: peer.state.name ?? new URL(peer.url).hostname,
+              online: peer.state.online,
+            })),
+          ),
+
+        links: () =>
+          [...peers.values()].map((peer) => ({
+            url: peer.url,
+            name: peer.state.name,
+            online: peer.state.online,
+          })),
+
+        link: (address, linkBack) =>
+          Effect.gen(function* () {
+            const url = normalizeServerUrl(address);
+            if (peers.has(url)) {
+              return;
+            }
+
+            const peer = connect(url);
+            if (linkBack) {
+              yield* linkOtherSide(peer).pipe(
+                Effect.tapError(() => Effect.promise(() => peer.rpc.dispose())),
+              );
+            }
+
+            yield* sql`INSERT OR IGNORE INTO peers (url, created_at) VALUES (${url}, ${Date.now()})`.pipe(
+              Effect.orDie,
+            );
+            add(peer);
+          }),
+
+        unlink: (address, unlinkBack) =>
+          Effect.gen(function* () {
+            const url = normalizeServerUrl(address);
+            const peer = peers.get(url);
+            yield* sql`DELETE FROM peers WHERE url = ${url}`.pipe(Effect.orDie);
+            if (peer === undefined) {
+              return { bothSides: true };
+            }
+
+            peers.delete(url);
+            const bothSides = unlinkBack ? yield* unlinkOtherSide(peer) : true;
+            yield* disconnect(peer);
+
+            return { bothSides };
+          }),
+
+        deliver: (bot, from, text) =>
+          callFor(bot, (rpc) =>
+            rpc.DeliverBotMessage({
+              botId: bot.id,
+              from: { id: from.id, name: from.name, server: ownName, project: from.projectName },
+              text,
+            }),
+          ),
+
+        messages: (bot, count) =>
+          callFor(bot, (rpc) =>
+            // The newest page: every sequence is below the largest number.
+            rpc.GetMessages({
+              botId: bot.id,
+              beforeSequence: Number.MAX_SAFE_INTEGER,
+              limit: count,
+            }),
+          ),
+      });
+    }),
+  );
+}

@@ -13,8 +13,9 @@ import {
   PINNED,
   type BotGroups as Groups,
   type BotRow as Row,
+  type ProjectGroup,
 } from "@clots/client-runtime";
-import type { BotId, BotSummary, Project } from "@clots/contracts";
+import type { BotId, BotSummary } from "@clots/contracts";
 import {
   defaultDropAnimation,
   DndContext,
@@ -46,6 +47,7 @@ import {
   PencilLineIcon,
   PlusIcon,
   SearchIcon,
+  ServerIcon,
 } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -53,10 +55,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 
-import { client, useStore } from "../client.ts";
+import { client, servers, useStore } from "../client.ts";
 import { useDraft } from "../drafts.ts";
 import { forgetDeletedThreads } from "../thread-cache.ts";
 import { BotMenu } from "./BotMenu.tsx";
@@ -64,7 +67,7 @@ import { Collapse } from "./Collapse.tsx";
 import { NewBotDialog, NewProjectDialog, NoBots } from "./CreateDialog.tsx";
 import { AccountMenu } from "./AccountMenu.tsx";
 import { UpdatePill, useUpdates } from "./UpdateControl.tsx";
-import { ProjectMenu } from "./ProjectMenu.tsx";
+import { ProjectMenu, useProjectRename } from "./ProjectMenu.tsx";
 import {
   NewDialog,
   SearchDialog,
@@ -74,6 +77,10 @@ import {
 
 /** The line of an empty group. It sits on the label line, like the empty lines of the details pane. */
 const EMPTY_HINT = "px-1 text-sm text-muted-foreground";
+
+/** The card that shows on hover over a bot, in the style of the pinned bots' card. */
+const HOVER_CARD =
+  "origin-(--transform-origin) rounded-xl bg-popover px-3 py-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100";
 
 /**
  * The label row of a group: 28 px high, with its text on the label line. The hover background reaches
@@ -319,6 +326,7 @@ function BotRow({ bot }: { bot: BotSummary }) {
   const openBotId = useParams({ strict: false }).botId;
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const draft = useDraft(bot.id);
+  const server = useBotServer(bot.id);
 
   // A bot that needs the operator keeps its status line. The open bot already shows its draft in the composer.
   const showDraft = hasContent(draft) && bot.id !== openBotId && bot.status !== "waiting";
@@ -343,98 +351,121 @@ function BotRow({ bot }: { bot: BotSummary }) {
   });
 
   return (
-    <BotMenu bot={bot} onRename={() => setRenaming(true)} renameField={renameField}>
-      {/* While the name is in edit, a click in the field must not open the bot. */}
-      <Link
-        to="/bots/$botId"
-        params={{ botId: bot.id }}
-        disabled={renaming}
-        className={`relative z-1 flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-[color,opacity,translate] duration-200 ease-out ${
-          entersLate
-            ? "starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
-            : ""
-        }`}
-        activeProps={{ className: "bg-sidebar-accent" }}
-      >
-        <Character
-          shape={bot.shape}
-          color={bot.color}
-          mood={mood}
-          size={36}
-          gaze={glanceShown && glancing ? DRAFT_GAZE : undefined}
-        />
-        {glanceShown && <DraftGlance onGlance={setGlancing} />}
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            {renaming ? (
-              <RenameField
-                ref={renameField}
-                name={bot.name}
-                label="Bot name"
-                onSave={(name) => void client.updateBot(bot.id, { name })}
-                onDone={() => setRenaming(false)}
-                className="font-medium"
-              />
-            ) : (
-              <span
-                className={`min-w-0 flex-1 truncate ${bot.unread ? "font-semibold" : "font-medium"}`}
-              >
-                {bot.name}
-              </span>
-            )}
-            {bot.lastMessageAt !== null && (
-              <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
-                {formatRecent(bot.lastMessageAt)}
-              </span>
-            )}
-          </span>
-          <span className="flex items-center">
-            {/* The status line and the draft share one place under the name and fade into each other. */}
-            <span className="grid min-w-0 flex-1 text-[0.8125rem] *:col-start-1 *:row-start-1">
-              <span
-                aria-hidden={showDraft}
-                className={`truncate transition-[opacity,translate,color] duration-200 ease-out ${statusTone} ${showDraft ? LINE_HIDDEN : ""}`}
-              >
-                {bot.statusLine}
-              </span>
-              <span
-                aria-hidden={!showDraft}
-                className={`flex min-w-0 items-center gap-1.5 transition-[opacity,translate] duration-200 ease-out ${showDraft ? "" : LINE_HIDDEN}`}
-              >
-                <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-draft">
-                  <PencilLineIcon className="size-3" />
-                  Draft
+    <RunsOnCard bot={bot}>
+      <BotMenu bot={bot} onRename={() => setRenaming(true)} renameField={renameField}>
+        {/* While the name is in edit, a click in the field must not open the bot. */}
+        <Link
+          to="/bots/$botId"
+          params={{ botId: bot.id }}
+          disabled={renaming}
+          className={`relative z-1 flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-[color,opacity,translate] duration-200 ease-out ${
+            entersLate
+              ? "starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+              : ""
+          } ${server.offline ? "*:opacity-50" : ""}`}
+          activeProps={{ className: "bg-sidebar-accent" }}
+        >
+          <Character
+            shape={bot.shape}
+            color={bot.color}
+            mood={mood}
+            size={36}
+            gaze={glanceShown && glancing ? DRAFT_GAZE : undefined}
+          />
+          {glanceShown && <DraftGlance onGlance={setGlancing} />}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline gap-2">
+              {renaming ? (
+                <RenameField
+                  ref={renameField}
+                  name={bot.name}
+                  label="Bot name"
+                  onSave={(name) => void client.updateBot(bot.id, { name })}
+                  onDone={() => setRenaming(false)}
+                  className="font-medium"
+                />
+              ) : (
+                <span
+                  className={`min-w-0 flex-1 truncate ${bot.unread ? "font-semibold" : "font-medium"}`}
+                >
+                  {bot.name}
                 </span>
-                <span className="min-w-0 truncate text-muted-foreground">
-                  {draft && describeDraft(draft)}
+              )}
+              {bot.lastMessageAt !== null && (
+                <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
+                  {formatRecent(bot.lastMessageAt)}
+                </span>
+              )}
+            </span>
+            <span className="flex items-center">
+              {/* The status line and the draft share one place under the name and fade into each other. */}
+              <span className="grid min-w-0 flex-1 text-[0.8125rem] *:col-start-1 *:row-start-1">
+                <span
+                  aria-hidden={showDraft}
+                  className={`truncate transition-[opacity,translate,color] duration-200 ease-out ${statusTone} ${showDraft ? LINE_HIDDEN : ""}`}
+                >
+                  {bot.statusLine}
+                </span>
+                <span
+                  aria-hidden={!showDraft}
+                  className={`flex min-w-0 items-center gap-1.5 transition-[opacity,translate] duration-200 ease-out ${showDraft ? "" : LINE_HIDDEN}`}
+                >
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-draft">
+                    <PencilLineIcon className="size-3" />
+                    Draft
+                  </span>
+                  <span className="min-w-0 truncate text-muted-foreground">
+                    {draft && describeDraft(draft)}
+                  </span>
+                </span>
+              </span>
+              {/* The dot marks a bot that waits for the operator or is unread, the spinner a working bot. Their place opens and closes, so the status line does not jump. */}
+              <span
+                aria-hidden
+                className={`grid shrink-0 items-center justify-items-end overflow-hidden transition-[width] duration-200 ease-out ${dotShown || spinnerShown ? "w-4" : "w-0"}`}
+              >
+                <span
+                  className={`col-start-1 row-start-1 size-2 shrink-0 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                    dotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                  }`}
+                />
+                {/* The turn runs on a box around the icon, so the browser does not draw the page again on every frame. A hidden spinner does not turn. */}
+                <span
+                  className={`col-start-1 row-start-1 inline-flex size-3 shrink-0 text-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                    spinnerShown
+                      ? "scale-100 animate-spin opacity-100 motion-reduce:animate-none"
+                      : "scale-50 opacity-0"
+                  }`}
+                >
+                  <LoaderCircleIcon className="size-full" />
                 </span>
               </span>
             </span>
-            {/* The dot marks a bot that waits for the operator or is unread, the spinner a working bot. Their place opens and closes, so the status line does not jump. */}
-            <span
-              aria-hidden
-              className={`grid shrink-0 items-center justify-items-end overflow-hidden transition-[width] duration-200 ease-out ${dotShown || spinnerShown ? "w-4" : "w-0"}`}
-            >
-              <span
-                className={`col-start-1 row-start-1 size-2 shrink-0 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
-                  dotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
-                }`}
-              />
-              {/* The turn runs on a box around the icon, so the browser does not draw the page again on every frame. A hidden spinner does not turn. */}
-              <span
-                className={`col-start-1 row-start-1 inline-flex size-3 shrink-0 text-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
-                  spinnerShown
-                    ? "scale-100 animate-spin opacity-100 motion-reduce:animate-none"
-                    : "scale-50 opacity-0"
-                }`}
-              >
-                <LoaderCircleIcon className="size-full" />
-              </span>
-            </span>
           </span>
-        </span>
-      </Link>
-    </BotMenu>
+        </Link>
+      </BotMenu>
+    </RunsOnCard>
+  );
+}
+
+/** Shows where a bot of another server runs, in a card on hover. A bot of the page's server and an app with one server show none. */
+function RunsOnCard({ bot, children }: { bot: BotSummary; children: ReactNode }) {
+  const server = useBotServer(bot.id);
+  if (!server.shown || server.primary) {
+    return children;
+  }
+
+  return (
+    <PreviewCard.Root>
+      <PreviewCard.Trigger render={<div />}>{children}</PreviewCard.Trigger>
+      <PreviewCard.Portal>
+        <PreviewCard.Positioner side="right" align="center" sideOffset={8} className="isolate z-50">
+          <PreviewCard.Popup className={HOVER_CARD}>
+            <p className="text-[0.8125rem] text-muted-foreground">{runsOnText(server)}</p>
+          </PreviewCard.Popup>
+        </PreviewCard.Positioner>
+      </PreviewCard.Portal>
+    </PreviewCard.Root>
   );
 }
 
@@ -549,6 +580,7 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
     transition: reduceMotion ? null : SLIDE,
   });
   const projectName = projects.find((project) => project.id === bot.projectId)?.name ?? "Personal";
+  const server = useBotServer(bot.id);
 
   // A drag hides the card, so it does not cover the grid while the operator aims.
   return (
@@ -566,7 +598,7 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
               <Link
                 to="/bots/$botId"
                 params={{ botId: bot.id }}
-                className={`${TILE} relative transition-colors duration-150 hover:bg-sidebar-accent`}
+                className={`${TILE} relative transition-colors duration-150 hover:bg-sidebar-accent ${server.offline ? "*:opacity-50" : ""}`}
                 activeProps={{ className: "bg-sidebar-accent" }}
               />
             }
@@ -588,7 +620,7 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
               sideOffset={8}
               className="isolate z-50"
             >
-              <PreviewCard.Popup className="w-56 origin-(--transform-origin) rounded-xl bg-popover px-3 py-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100">
+              <PreviewCard.Popup className={`w-56 ${HOVER_CARD}`}>
                 <div className="flex min-w-0 items-center gap-1.5">
                   <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={16} />
                   <span className="truncate text-sm font-medium">{bot.name}</span>
@@ -599,6 +631,11 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
                 <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">
                   {bot.statusLine}
                 </p>
+                {server.shown && !server.primary && (
+                  <p className="mt-1 text-[0.8125rem] text-muted-foreground">
+                    {runsOnText(server)}
+                  </p>
+                )}
               </PreviewCard.Popup>
             </PreviewCard.Positioner>
           </PreviewCard.Portal>
@@ -830,6 +867,11 @@ function useBotDrag(storeGroups: Groups, botsById: ReadonlyMap<BotId, BotSummary
       return;
     }
 
+    // A bot moves only into a project on its own server.
+    if (to !== PINNED && to !== PERSONAL && !client.canMoveTo(active.id as BotId, to)) {
+      return;
+    }
+
     const target = [...(groups[to] ?? [])];
     const overIndex = target.indexOf(over.id as BotId);
     target.splice(overIndex === -1 ? target.length : overIndex, 0, active.id as BotId);
@@ -1013,12 +1055,15 @@ function GroupToggle({
   onToggle,
   rows,
   title,
+  servers,
 }: {
   name: string;
   open: boolean;
   onToggle: () => void;
   rows: ReadonlyArray<Row>;
   title?: string;
+  /** Marks a group that more than one server holds, or the group of an unlinked server whose name another group has too. */
+  servers?: ReactNode;
 }) {
   // A closed group hides the dots of its bots, so the header shows one for them.
   const dotShown =
@@ -1037,25 +1082,58 @@ function GroupToggle({
         className={`size-3.5 shrink-0 transition-[rotate] duration-200 ease-out motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
       />
       <span className="truncate">{name}</span>
+      {servers}
       {dotShown && <span className="ml-auto size-2 shrink-0 rounded-full bg-attention" />}
     </button>
   );
 }
 
 /** Shows one project as a header that opens and closes the list of its bots. */
+/** Marks a group's servers after its name: an icon when it merges projects of linked servers, a label when an unlinked server has a group with the same name. */
+function GroupServers({ group }: { group: ProjectGroup }) {
+  const list = useStore(servers.list);
+  const nameOf = (key: string) => list.find((server) => server.key === key)?.name ?? key;
+
+  if (group.label !== null) {
+    return (
+      <span
+        className="shrink-0 opacity-70"
+        title={`Another server. Link ${group.label} in Settings → Servers to merge these projects.`}
+      >
+        · {group.label}
+      </span>
+    );
+  }
+
+  const others = [...new Set(group.members.slice(1).map((member) => nameOf(member.server)))];
+  if (others.length === 0) {
+    return null;
+  }
+
+  return (
+    <ServerIcon
+      className="size-3 shrink-0 opacity-70"
+      aria-label={`Also on ${others.join(" and ")}`}
+    >
+      <title>{`Also on ${others.join(" and ")}`}</title>
+    </ServerIcon>
+  );
+}
+
 function ProjectSection({
   project,
   rows,
   botCount,
   highlighted,
 }: {
-  project: Project;
+  project: ProjectGroup;
   rows: ReadonlyArray<Row>;
   botCount: number;
   highlighted: boolean;
 }) {
   const [open, toggleOpen] = useGroupOpen(project.id);
   const [renaming, setRenaming] = useState(false);
+  const projectRename = useProjectRename(project);
   const renameField = useRef<HTMLInputElement>(null);
 
   // While the name is in edit, a drag on the header would steal the selection in the field.
@@ -1076,7 +1154,7 @@ function ProjectSection({
                     ref={renameField}
                     name={project.name}
                     label="Project name"
-                    onSave={(name) => void client.renameProject(project.id, name)}
+                    onSave={projectRename.rename}
                     onDone={() => setRenaming(false)}
                   />
                 </div>
@@ -1087,6 +1165,7 @@ function ProjectSection({
                   onToggle={toggleOpen}
                   rows={rows}
                   {...(project.directory === null ? {} : { title: project.directory })}
+                  servers={<GroupServers group={project} />}
                 />
               )}
             </ProjectMenu>
@@ -1098,6 +1177,7 @@ function ProjectSection({
               {rows.length === 0 && <p className={EMPTY_HINT}>Drag bots here</p>}
             </div>
           </Collapse>
+          {projectRename.dialog}
         </BotDropZone>
       )}
     </SortableGroup>

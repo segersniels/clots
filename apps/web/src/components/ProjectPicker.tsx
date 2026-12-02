@@ -1,4 +1,5 @@
-import { FolderIcon } from "lucide-react";
+import type { AppServer } from "@clots/client-runtime";
+import { FolderIcon, ServerIcon } from "lucide-react";
 
 import {
   Select,
@@ -59,6 +60,47 @@ export function ProjectSelect({
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Chooses the server of a new bot or project, for a dialog footer. Offline servers show but cannot be picked. */
+export function ServerSelect({
+  serverKey,
+  onChange,
+  choices,
+  className = "",
+}: {
+  serverKey: string;
+  onChange: (serverKey: string) => void;
+  choices: ReadonlyArray<AppServer>;
+  className?: string;
+}) {
+  const options = choices.map((server) => ({ label: server.name, value: server.key }));
+
+  return (
+    <Select
+      items={options}
+      value={serverKey}
+      onValueChange={(value) => value !== null && onChange(value as string)}
+    >
+      <SelectTrigger
+        aria-label="Server"
+        title="Server"
+        className={`${FOOTER_SELECT_TRIGGER} ${className}`}
+      >
+        <ServerIcon className="text-muted-foreground" />
+        <SelectValue className="max-w-32 truncate" />
+      </SelectTrigger>
+      <SelectContent align="start">
+        <SelectGroup>
+          {choices.map((server) => (
+            <SelectItem key={server.key} value={server.key} disabled={server.state !== "connected"}>
+              {server.name}
             </SelectItem>
           ))}
         </SelectGroup>

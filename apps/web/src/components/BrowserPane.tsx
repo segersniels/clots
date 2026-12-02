@@ -13,7 +13,7 @@ import { SquareIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
-import { client, useStore } from "../client.ts";
+import { client, servers, useStore } from "../client.ts";
 import {
   AddressBar,
   BrowserNavigation,
@@ -119,7 +119,9 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
 
     const connect = () => {
       heldAck = undefined;
-      const url = `${window.location.origin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${botId}`;
+      // A bot of another server streams from its own server.
+      const origin = servers.originOf(botId) || window.location.origin;
+      const url = `${origin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${botId}`;
       const opened = new WebSocket(url);
       opened.binaryType = "arraybuffer";
       socket.current = opened;

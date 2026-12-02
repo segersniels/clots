@@ -1,6 +1,5 @@
-import { describeProjectDelete } from "@clots/client-runtime";
-import type { Project } from "@clots/contracts";
-import { FolderXIcon, PencilIcon, UserRoundPlusIcon } from "lucide-react";
+import { describeProjectDelete, type AppServer, type ProjectGroup } from "@clots/client-runtime";
+import { CheckIcon, FolderXIcon, PencilIcon, UserRoundPlusIcon } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
@@ -21,11 +20,97 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 
-import { client } from "../client.ts";
+import { Button } from "@/components/ui/button";
+
+import { client, servers, useStore } from "../client.ts";
 import { NewBotDialog } from "./CreateDialog.tsx";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
 const ICON = "text-muted-foreground";
+
+/** The delete choice that removes a group from every server that has it. */
+const ALL = "all";
+
+/** Gives a server's name for a sentence: "this device" in lowercase in the middle of a sentence. */
+const nameOf = (list: ReadonlyArray<AppServer>, key: string, inSentence = true) => {
+  const name = list.find((server) => server.key === key)?.name ?? key;
+
+  return inSentence && name === "This device" ? "this device" : name;
+};
+
+/** Joins names as a sentence does: "a", "a and b", "a, b and c". */
+const joinNames = (names: ReadonlyArray<string>) =>
+  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * Renames a group on its servers, after a confirm when that is not plain: a server of the group is
+ * offline, so its project keeps the old name, or the new name merges it with a project on a linked server.
+ */
+export function useProjectRename(project: ProjectGroup) {
+  const list = useStore(servers.list);
+  const [pending, setPending] = useState<{ kind: "offline" | "merge"; name: string } | null>(null);
+  const memberServers = [...new Set(project.members.map((member) => member.server))];
+  const offline = memberServers.filter(
+    (key) => list.find((server) => server.key === key)?.state !== "connected",
+  );
+  const online = memberServers.filter((key) => !offline.includes(key));
+
+  const rename = (name: string) => {
+    if (name === project.name) {
+      return;
+    }
+
+    if (offline.length > 0) {
+      return setPending({ kind: "offline", name });
+    }
+
+    if (servers.mergesWith(project.id, name).length > 0) {
+      return setPending({ kind: "merge", name });
+    }
+
+    void client.renameProject(project.id, name);
+  };
+
+  const confirm = () => {
+    if (pending !== null) {
+      void client.renameProject(project.id, pending.name);
+    }
+
+    setPending(null);
+  };
+
+  let title = "";
+  let description = "";
+  if (pending?.kind === "offline") {
+    const onlineNames = joinNames(online.map((key) => nameOf(list, key)));
+    title = `Rename ${project.name} on ${onlineNames} only?`;
+    description = `${joinNames(offline.map((key) => nameOf(list, key, false)))} is offline. Its ${project.name} keeps the old name until you rename it there.`;
+  } else if (pending?.kind === "merge") {
+    const joining = servers.mergesWith(project.id, pending.name).map((member) => member.server);
+    const linked = joinNames(
+      [...new Set([...joining, ...memberServers])].map((key) => nameOf(list, key, false)),
+    );
+    title = `Rename ${project.name} to ${pending.name}?`;
+    description = `${linked} are linked, so this project merges with ${pending.name} on ${joinNames([...new Set(joining)].map((key) => nameOf(list, key)))}. Each bot stays on its own server.`;
+  }
+
+  const dialog = (
+    <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+      <AlertDialogContent size="sm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={confirm}>Rename</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  return { rename, dialog };
+}
 
 /**
  * Opens the actions for one project on a right-click or a long press on `children`.
@@ -38,13 +123,18 @@ export function ProjectMenu({
   renameField,
   children,
 }: {
-  project: Project;
+  project: ProjectGroup;
   botCount: number;
   onRename: () => void;
   renameField: RefObject<HTMLInputElement | null>;
   children: ReactNode;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const list = useStore(servers.list);
+  const memberServers = [...new Set(project.members.map((member) => member.server))];
+  // A group on several servers deletes from one server or from all; the first server of the app is picked.
+  const [deleteFrom, setDeleteFrom] = useState<string | null>(null);
+  const deleteTarget = deleteFrom ?? memberServers[0] ?? "";
   const [creatingBot, setCreatingBot] = useState(false);
   // The menu closes after the dialog opens, so it must leave the focus in the dialog's name field.
   const openingDialog = useRef(false);
@@ -67,7 +157,7 @@ export function ProjectMenu({
 
   const remove = () => {
     setConfirmingDelete(false);
-    void client.deleteProject(project.id);
+    void client.deleteProject(project.id, deleteTarget === ALL ? undefined : [deleteTarget]);
   };
 
   return (
@@ -104,9 +194,32 @@ export function ProjectMenu({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {project.name}?</AlertDialogTitle>
             <AlertDialogDescription>
+              {memberServers.length > 1 && (
+                <>
+                  {project.name} is on {joinNames(memberServers.map((key) => nameOf(list, key)))}
+                  .{" "}
+                </>
+              )}
               {describeProjectDelete(project, botCount)}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {memberServers.length > 1 && (
+            <div role="radiogroup" aria-label="Delete from" className="flex flex-col gap-0.5">
+              {[...memberServers, ALL].map((key) => (
+                <Button
+                  key={key}
+                  role="radio"
+                  aria-checked={deleteTarget === key}
+                  variant="ghost"
+                  className="justify-between"
+                  onClick={() => setDeleteFrom(key)}
+                >
+                  {key === ALL ? "From all servers" : `From ${nameOf(list, key, true)}`}
+                  {deleteTarget === key && <CheckIcon className={ICON} />}
+                </Button>
+              ))}
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={remove}>

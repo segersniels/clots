@@ -7,7 +7,8 @@ import { Pressable, View } from "react-native";
 import { Character } from "@/components/character";
 
 import { CharacterPicker } from "@/components/character-picker";
-import { TextInput } from "@/components/ui/text";
+import { Text, TextInput } from "@/components/ui/text";
+import { useBotServer } from "@/hooks/use-bot-server";
 
 /**
  * Shows the character and the name of a bot. A press on the character opens its picker, and the
@@ -15,6 +16,7 @@ import { TextInput } from "@/components/ui/text";
  */
 export function BotIdentity({ client, bot }: { client: ClotsClient; bot: BotSummary }) {
   const [name, setName] = useState(bot.name);
+  const botServer = useBotServer(bot.id);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const saveName = () => {
@@ -60,6 +62,12 @@ export function BotIdentity({ client, bot }: { client: ClotsClient; bot: BotSumm
         // Android ignores the padding classes on a text field, so the padding is a style.
         style={{ paddingHorizontal: 12, paddingVertical: 6 }}
       />
+      {botServer.shown && (
+        <Text className="text-[13px] text-muted-foreground">
+          Runs on {botServer.name}
+          {botServer.offline ? " · offline" : ""}
+        </Text>
+      )}
 
       {pickerOpen && bot.clonedFrom === null && (
         <View className="w-full pt-3">

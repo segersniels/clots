@@ -16,11 +16,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
-import { client } from "../client.ts";
+import { client, servers, useStore } from "../client.ts";
 import { TEMPLATES, type BotTemplate } from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, FILLED_FIELD } from "./Dialog.tsx";
-import { ProjectSelect } from "./ProjectPicker.tsx";
+import { ProjectSelect, ServerSelect } from "./ProjectPicker.tsx";
 import { TemplateList, TemplatePage } from "./Templates.tsx";
 
 /** The motion of the views of the New bot dialog: they slide 16 px and fade. Reduced motion keeps the fade. */
@@ -235,6 +235,22 @@ function NewBotForm({
   const [color, setColor] = useState<BotColor>("blue");
   const [shape, setShape] = useState<BotShape>("bean");
   const [projectId, setProjectId] = useState(proposedProject);
+  const serverList = useStore(servers.list);
+  const projects = useStore(client.projects);
+
+  // Only servers that already have the project can hold the bot. New bot never creates a project.
+  const serverChoices = serverList.filter(
+    (server) =>
+      server.state !== "cannot_connect" &&
+      (projectId === null ||
+        projects
+          .find((project) => project.id === projectId)
+          ?.members.some((member) => member.server === server.key) === true),
+  );
+  const [chosenServer, setChosenServer] = useState<string>();
+  const serverKey = serverChoices.some((server) => server.key === chosenServer)
+    ? chosenServer!
+    : (serverChoices[0]?.key ?? "");
   const [gaze, setGaze] = useState<Gaze>();
   const [creating, setCreating] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
@@ -316,7 +332,7 @@ function NewBotForm({
     };
 
     try {
-      const bot = await client.createBot(request);
+      const bot = await client.createBot(request, serverKey);
       await untilListed(bot.id);
       createdBot = bot.id;
       onCreated();
@@ -420,11 +436,24 @@ function NewBotForm({
           </div>
 
           <DialogFooter submitLabel="Create bot" disabled={creating || name.trim() === ""}>
-            <ProjectSelect
-              projectId={projectId}
-              onChange={setProjectId}
-              className="mb-2 w-full sm:mr-auto sm:mb-0 sm:w-fit"
-            />
+            <div className="mb-2 flex w-full gap-2 sm:mr-auto sm:mb-0 sm:w-fit">
+              <ProjectSelect
+                projectId={projectId}
+                onChange={(next) => {
+                  setProjectId(next);
+                  setChosenServer(undefined);
+                }}
+                className="flex-1 sm:flex-none"
+              />
+              {serverList.length > 1 && (
+                <ServerSelect
+                  serverKey={serverKey}
+                  onChange={setChosenServer}
+                  choices={serverChoices}
+                  className="flex-1 sm:flex-none"
+                />
+              )}
+            </div>
           </DialogFooter>
         </CreateDialogForm>
 
@@ -469,12 +498,25 @@ export function NewProjectDialog({
   );
 }
 
+/** Names the server of a new project in its hints: the server, this device, or the server's name. */
+const placeName = (serverName: string | undefined) => {
+  if (serverName === undefined) {
+    return "the server";
+  }
+
+  return serverName === "This device" ? "this device" : serverName;
+};
+
 /** Holds the fields of a new project. It mounts with the dialog, so each open starts fresh. */
 function NewProjectForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState("");
   const [directoryMissing, setDirectoryMissing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const serverList = useStore(servers.list);
+  const [serverKey, setServerKey] = useState(() => servers.list.get()[0]?.key ?? "");
+  const serverName = serverList.find((server) => server.key === serverKey)?.name;
+  const place = placeName(serverList.length > 1 ? serverName : undefined);
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -482,7 +524,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
     const projectDirectory = directory.trim() === "" ? null : directory.trim();
 
     try {
-      await client.createProject(name.trim(), projectDirectory);
+      await client.createProject(name.trim(), projectDirectory, serverKey);
       onCreated();
     } catch {
       // The server rejects a directory that does not exist on the host.
@@ -521,16 +563,25 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
           className={`h-10 px-3 font-mono text-[13.5px] md:text-[13.5px] ${FILLED_FIELD}`}
         />
         <p id="project-directory-hint" className="px-1 text-[12.5px] text-muted-foreground">
-          Optional. A folder on the server. The bots of this project work in it.
+          Optional. A folder on {place}. The bots of this project work in it.
         </p>
         {directoryMissing && (
           <p role="alert" className="px-1 text-[12.5px] text-destructive">
-            This directory does not exist on the server.
+            This directory does not exist on {place}.
           </p>
         )}
       </div>
 
-      <DialogFooter submitLabel="Create project" disabled={creating || name.trim() === ""} />
+      <DialogFooter submitLabel="Create project" disabled={creating || name.trim() === ""}>
+        {serverList.length > 1 && (
+          <ServerSelect
+            serverKey={serverKey}
+            onChange={setServerKey}
+            choices={serverList.filter((server) => server.state !== "cannot_connect")}
+            className="mb-2 w-full sm:mr-auto sm:mb-0 sm:w-fit"
+          />
+        )}
+      </DialogFooter>
     </CreateDialogForm>
   );
 }

@@ -1,7 +1,12 @@
 import "expo-sqlite/localStorage/install";
 
-import { needsOperator, type BotRow as Row, type ClotsClient } from "@clots/client-runtime";
-import type { Project } from "@clots/contracts";
+import {
+  needsOperator,
+  type BotRow as Row,
+  type ProjectGroup,
+  type Servers,
+} from "@clots/client-runtime";
+import { Server as ServerIcon } from "lucide-react-native";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -9,9 +14,10 @@ import { Chevron } from "@/components/chevron";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useStore } from "@/hooks/use-store";
 
 import { BOT_ROWS, BotRow, CloneGroup } from "./bot-row";
-import { ProjectMenu } from "./project-menu";
+import { otherServers, ProjectMenu, renameWithConfirm } from "./project-menu";
 import { SwipeDismissLayer } from "./swipe-row";
 import { Text, TextInput } from "@/components/ui/text";
 
@@ -94,12 +100,15 @@ function GroupToggle({
   onToggle,
   rows,
   onLongPress,
+  suffix,
 }: {
   name: string;
   open: boolean;
   onToggle: () => void;
   rows: ReadonlyArray<Row>;
   onLongPress?: () => void;
+  /** Marks a group that more than one server holds, or the group of an unlinked server with a name that another group has too. */
+  suffix?: ReactNode;
 }) {
   // A closed group hides the dots of its bots, so the header shows one for them.
   const dotShown =
@@ -115,9 +124,12 @@ function GroupToggle({
       className="h-7 flex-row items-center gap-1.5 px-2.5"
     >
       <Chevron open={open} />
-      <Text numberOfLines={1} className="flex-1 text-sm text-muted-foreground">
-        {name}
-      </Text>
+      <View className="flex-1 flex-row items-center gap-1.5">
+        <Text numberOfLines={1} className="shrink text-sm text-muted-foreground">
+          {name}
+        </Text>
+        {suffix}
+      </View>
       {dotShown && <View className="size-2 rounded-full bg-attention" />}
       <SwipeDismissLayer />
     </Pressable>
@@ -134,10 +146,10 @@ export function BotGroup({
   rows,
   empty,
 }: {
-  client: ClotsClient;
+  client: Servers;
   group: string;
   /** The project of the group. Personal has none, and so it has no menu. */
-  project: Project | undefined;
+  project: ProjectGroup | undefined;
   name: string;
   /** The bots of the project, with its pinned bots and its clones, which the group does not list as rows. */
   botCount: number;
@@ -146,16 +158,25 @@ export function BotGroup({
 }) {
   const [open, toggleOpen] = useGroupOpen(group);
   const [renaming, setRenaming] = useState(false);
-  const toggle = <GroupToggle name={name} open={open} onToggle={toggleOpen} rows={rows} />;
+  const list = useStore(client.list);
+  const muted = useCssVariable("--muted-foreground");
+  const others = project === undefined ? [] : otherServers(project, list);
+  let suffix: ReactNode = null;
+  if (project?.label != null) {
+    suffix = <Text className="text-sm text-muted-foreground opacity-70">· {project.label}</Text>;
+  } else if (others.length > 0) {
+    suffix = <ServerIcon size={12} color={muted} style={{ opacity: 0.7 }} />;
+  }
+
+  const rename = renameWithConfirm(client, project, list);
+  const toggle = (
+    <GroupToggle name={name} open={open} onToggle={toggleOpen} rows={rows} suffix={suffix} />
+  );
 
   return (
     <View>
       {project !== undefined && renaming && (
-        <RenameField
-          name={project.name}
-          onSave={(newName) => void client.renameProject(project.id, newName)}
-          onDone={() => setRenaming(false)}
-        />
+        <RenameField name={project.name} onSave={rename} onDone={() => setRenaming(false)} />
       )}
       {project !== undefined && !renaming && (
         <ProjectMenu

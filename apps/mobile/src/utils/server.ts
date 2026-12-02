@@ -1,16 +1,22 @@
 import "expo-sqlite/localStorage/install";
 
-import { makeClotsClient, makeStore, type ClotsClient } from "@clots/client-runtime";
+import { makeServers, makeStore, type Servers } from "@clots/client-runtime";
 
 const STORAGE_KEY = "clots.server-address";
 
-/** A clots server and the one connection of the app to it. */
+/**
+ * The phone's servers: the one it connected to first, and the ones the operator added. `client` sends
+ * each bot call to the bot's own server, and `origin` is the first server's address.
+ */
 export interface Server {
   readonly origin: string;
-  readonly client: ClotsClient;
+  readonly client: Servers;
 }
 
-const open = (origin: string): Server => ({ origin, client: makeClotsClient(origin) });
+const open = (origin: string): Server => ({
+  origin,
+  client: makeServers({ primaryOrigin: origin, storage: localStorage }),
+});
 
 const savedOrigin = localStorage.getItem(STORAGE_KEY);
 

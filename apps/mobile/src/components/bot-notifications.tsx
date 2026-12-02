@@ -104,6 +104,11 @@ export async function setNotificationsWanted(client: ClotsClient, wanted: boolea
     return;
   }
 
+  await unregisterPhone(client);
+}
+
+/** Takes this phone out of the notifications of a server, such as one that the operator removes from the phone. */
+export async function unregisterPhone(client: ClotsClient) {
   // A phone that never allowed notifications has no address at the server.
   const { granted } = await Notifications.getPermissionsAsync();
   if (granted) {

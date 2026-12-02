@@ -21,7 +21,7 @@ const bridge: DesktopBridge = {
       ipcRenderer.removeListener("setup:install-step", listener);
     }
   },
-  openLocal: () => ipcRenderer.invoke("setup:open-local"),
+  openLocal: (addServer) => ipcRenderer.invoke("setup:open-local", addServer),
   connect: (address) => ipcRenderer.invoke("setup:connect", address),
 };
 
@@ -50,6 +50,12 @@ const appBridge: DesktopAppBridge = {
   installUpdate: () => ipcRenderer.invoke("app:install-update"),
   setBadgeCount: (count) => ipcRenderer.invoke("app:set-badge-count", count),
   serverMode: () => ipcRenderer.invoke("app:server-mode"),
+  onAddServer: (onAdd) => {
+    const listener = () => onAdd();
+    ipcRenderer.on("app:add-server-requested", listener);
+
+    return () => ipcRenderer.removeListener("app:add-server-requested", listener);
+  },
 };
 
 contextBridge.exposeInMainWorld("clotsApp", appBridge);

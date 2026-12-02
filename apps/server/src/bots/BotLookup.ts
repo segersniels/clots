@@ -1,27 +1,45 @@
 import type { BotId } from "@clots/contracts";
 
-import type { StoredBot } from "./BotRepository.ts";
+/** The fields of a bot that the lookup reads. A bot of this server and a bot of a linked server both have them. */
+interface ReachableBot {
+  readonly id: BotId;
+  readonly name: string;
+  readonly projectId: string | null;
+  readonly projectName: string | null;
+}
 
 /**
  * Lists the bots that a bot reaches with the clots tools: those in its project now, and itself.
- * Bots without a project are a group of their own.
+ * Bots without a project are a group of their own. A linked server's ids are its own, so its bots
+ * are reached by the project name instead, Personal with Personal.
  */
-export const botsInProjectOf = (bots: ReadonlyArray<StoredBot>, callerId: BotId) => {
+export const botsInProjectOf = <Bot extends ReachableBot>(
+  bots: ReadonlyArray<Bot>,
+  callerId: BotId,
+  linkedBots: ReadonlyArray<Bot> = [],
+) => {
   const caller = bots.find((bot) => bot.id === callerId);
+  if (caller === undefined) {
+    return [];
+  }
 
-  return caller === undefined ? [] : bots.filter((bot) => bot.projectId === caller.projectId);
+  return [
+    ...bots.filter((bot) => bot.projectId === caller.projectId),
+    ...linkedBots.filter((bot) => bot.projectName === caller.projectName),
+  ];
 };
 
 /**
  * Finds a bot that the caller reaches, by its id or by its name, which the operator writes as `@Name`.
  * Gives the reason for the caller when the reference does not point to exactly one bot.
  */
-export const lookUpBot = (
-  bots: ReadonlyArray<StoredBot>,
+export const lookUpBot = <Bot extends ReachableBot>(
+  bots: ReadonlyArray<Bot>,
   callerId: BotId,
   reference: string,
-): StoredBot | string => {
-  const reachable = botsInProjectOf(bots, callerId);
+  linkedBots: ReadonlyArray<Bot> = [],
+): Bot | string => {
+  const reachable = botsInProjectOf(bots, callerId, linkedBots);
   const byId = reachable.find((bot) => bot.id === reference);
 
   if (byId !== undefined) {

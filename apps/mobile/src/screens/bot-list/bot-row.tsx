@@ -16,6 +16,7 @@ import { Character } from "@/components/character";
 import { Chevron } from "@/components/chevron";
 import { Spinner } from "@/components/ui/spinner";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useBotServer } from "@/hooks/use-bot-server";
 import { useStore } from "@/hooks/use-store";
 import { drafts } from "@/utils/drafts";
 import { server } from "@/utils/server";
@@ -60,6 +61,7 @@ function Mark({ shown, children }: { shown: boolean; children: ReactNode }) {
 /** Shows one bot: its character, its name, when it last spoke and what it does now. */
 export function BotRow({ bot }: { bot: BotSummary }) {
   const client = useStore(server)?.client;
+  const botServer = useBotServer(bot.id);
   const swipeCount = useSwipeCount();
   // A swipe does not end the press of the row, so the highlight holds only until a swipe starts.
   const [pressedInSwipe, setPressedInSwipe] = useState<number>();
@@ -98,7 +100,7 @@ export function BotRow({ bot }: { bot: BotSummary }) {
             }}
             onPressIn={() => setPressedInSwipe(swipeCount)}
             onPressOut={() => setPressedInSwipe(undefined)}
-            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""}`}
+            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""} ${botServer.offline ? "opacity-50" : ""}`}
             // The row of an open menu stays marked, lighter than a pressed row, as in the web client.
             style={menuOpen && !pressed ? { backgroundColor: translucent(accent, 0.6) } : undefined}
           >

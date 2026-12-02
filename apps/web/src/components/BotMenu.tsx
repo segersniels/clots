@@ -117,7 +117,11 @@ export function BotMenu({
                   }
                 >
                   {projects.map((project) => (
-                    <ContextMenuRadioItem key={project.id} value={project.id}>
+                    <ContextMenuRadioItem
+                      key={project.id}
+                      value={project.id}
+                      disabled={!client.canMoveTo(bot.id, project.id)}
+                    >
                       <span className="truncate">{project.name}</span>
                     </ContextMenuRadioItem>
                   ))}

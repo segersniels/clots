@@ -20,6 +20,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { servers } from "../client.ts";
+
 /**
  * Shows an image of a message. A click opens it large inside the app, so the desktop app does not
  * send it to a browser. An image that the operator just sent shows its local `previewUrl` until the
@@ -104,7 +106,9 @@ export function MessageAttachments({
       }
     >
       {message.attachments.map((attachment, index) => {
-        const url = sending ? undefined : `${ATTACHMENTS_PATH}/${message.botId}/${attachment.id}`;
+        const url = sending
+          ? undefined
+          : `${servers.originOf(message.botId)}${ATTACHMENTS_PATH}/${message.botId}/${attachment.id}`;
 
         // The server gives the files of a sent message new ids, so the files keep their place by their order.
         if (attachment.mediaType.startsWith("image/")) {

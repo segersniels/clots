@@ -1,4 +1,4 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import type { AppServer, ClotsClient } from "@clots/client-runtime";
 import { View } from "react-native";
 
 import {
@@ -41,6 +41,35 @@ export function ProjectSelect({
           {projects.map((project) => (
             <SelectItem key={project.id} value={project.id}>
               {project.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </View>
+  );
+}
+
+/** Chooses the server of a new bot or project. Only an app with more than one server shows it. */
+export function ServerSelect({
+  serverKey,
+  choices,
+  onChange,
+}: {
+  serverKey: string;
+  choices: ReadonlyArray<AppServer>;
+  onChange: (serverKey: string) => void;
+}) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className="px-1 text-base text-muted-foreground">Server</Text>
+      <Select value={serverKey} onValueChange={onChange}>
+        <SelectTrigger accessibilityLabel="Server">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((server) => (
+            <SelectItem key={server.key} value={server.key}>
+              {server.name}
             </SelectItem>
           ))}
         </SelectContent>

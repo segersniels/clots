@@ -1,0 +1,765 @@
+import {
+  normalizeServerUrl,
+  type BotId,
+  type BotSummary,
+  type Project,
+  type Schedule,
+  type ServerInfo,
+  type ServerLink,
+} from "@clots/contracts";
+
+import { makeClotsClient, type ClotsClient } from "./client.ts";
+import type { Store } from "./store.ts";
+
+/** What the app knows about one server of its list: live, or remembered while it is offline. */
+export interface ServerView {
+  /** The address that the app connects to. It identifies the server in the app. */
+  readonly key: string;
+  readonly name: string;
+  /** The server's normalized tailnet address, which other servers know it by. */
+  readonly tailnetUrl: string | undefined;
+  /** The tailnet addresses of the servers that it is linked with. */
+  readonly linkedUrls: ReadonlyArray<string>;
+  readonly bots: ReadonlyArray<BotSummary>;
+  readonly projects: ReadonlyArray<Project>;
+  readonly personalIndex: number;
+}
+
+/** One project of a server in a group. */
+export interface ProjectMember {
+  readonly server: string;
+  readonly projectId: string;
+}
+
+/**
+ * A sidebar group: the projects with one name on servers that are linked. Its id is the id of the
+ * project on the first of its servers, so a group on one server keeps the id of its project.
+ */
+export interface ProjectGroup extends Project {
+  readonly members: ReadonlyArray<ProjectMember>;
+  /** The names of its servers, when an unlinked server has a group with the same name. Otherwise null. */
+  readonly label: string | null;
+}
+
+/** The sidebar of all servers: the groups, the place of Personal, and the bots with the group as their project. */
+export interface MergedView {
+  readonly projects: ReadonlyArray<ProjectGroup>;
+  readonly personalIndex: number;
+  readonly bots: ReadonlyArray<BotSummary>;
+  readonly botServer: ReadonlyMap<BotId, string>;
+}
+
+/** Checks whether two servers are linked. One side is enough, so a half-done unlink does not split a group on one device only. */
+const areLinked = (a: ServerView, b: ServerView) =>
+  (b.tailnetUrl !== undefined && a.linkedUrls.includes(b.tailnetUrl)) ||
+  (a.tailnetUrl !== undefined && b.linkedUrls.includes(a.tailnetUrl));
+
+/**
+ * Merges the servers of the app into one sidebar. Projects with the same name merge when their servers
+ * are linked, also through a third server. The groups follow the first server's order, then the groups
+ * that only the other servers have. The bots of a group come in blocks per server, in the app's order.
+ */
+export const mergeServerViews = (servers: ReadonlyArray<ServerView>): MergedView => {
+  const members = servers.flatMap((server) =>
+    server.projects.map((project) => ({ server, project })),
+  );
+
+  // Each project starts as its own group. Same-name projects of linked servers join one group.
+  const groupOf = new Map(members.map((member) => [member.project.id, member.project.id]));
+  const rootOf = (projectId: string): string => {
+    // A bot can name a project that its server's list does not hold yet; it stays in its own group.
+    const parent = groupOf.get(projectId) ?? projectId;
+
+    return parent === projectId ? projectId : rootOf(parent);
+  };
+
+  for (const [index, a] of members.entries()) {
+    for (const b of members.slice(index + 1)) {
+      if (
+        a.server !== b.server &&
+        a.project.name === b.project.name &&
+        areLinked(a.server, b.server)
+      ) {
+        groupOf.set(rootOf(b.project.id), rootOf(a.project.id));
+      }
+    }
+  }
+
+  const groups = new Map<string, Array<(typeof members)[number]>>();
+  for (const member of members) {
+    const root = rootOf(member.project.id);
+    groups.set(root, [...(groups.get(root) ?? []), member]);
+  }
+
+  const [first] = servers;
+  let personalIndex = 0;
+  const order: Array<string> = [];
+  for (const { server, project } of members) {
+    const root = rootOf(project.id);
+    if (!order.includes(root)) {
+      order.push(root);
+    }
+
+    // Personal sits where the first server puts it, among the groups of that server.
+    if (server === first && first.projects.indexOf(project) < first.personalIndex) {
+      personalIndex = order.length;
+    }
+  }
+
+  const projects = order.map((root): ProjectGroup => {
+    const [head, ...rest] = groups.get(root)!;
+    const clashes = order.filter(
+      (other) => groups.get(other)![0]!.project.name === head!.project.name,
+    );
+    const isFirstOfName = clashes[0] === root;
+
+    return {
+      ...head!.project,
+      members: [head!, ...rest].map((member) => ({
+        server: member.server.key,
+        projectId: member.project.id,
+      })),
+      label: isFirstOfName
+        ? null
+        : [...new Set([head!, ...rest].map((member) => member.server.name))].join(", "),
+    };
+  });
+
+  const botServer = new Map<BotId, string>();
+  const bots = servers.flatMap((server) =>
+    server.bots.map((bot) => {
+      botServer.set(bot.id, server.key);
+      if (bot.projectId === null) {
+        return bot;
+      }
+
+      const group = rootOf(bot.projectId);
+
+      return group === bot.projectId ? bot : { ...bot, projectId: group };
+    }),
+  );
+
+  return { projects, personalIndex, bots, botServer };
+};
+
+/** The state of a server in the app's list. */
+export type ServerState = "connected" | "offline" | "cannot_connect";
+
+/** A server of the app's list, as Settings and the sidebar show it. */
+export interface AppServer {
+  readonly key: string;
+  /** The name to show: "This device" for the desktop app's own server, else the name that the server reports. */
+  readonly name: string;
+  readonly state: ServerState;
+  /** The page's own server, which the app cannot hide. */
+  readonly primary: boolean;
+  readonly info: ServerInfo | null;
+}
+
+/** Why adding a server failed. */
+export type AddServerFailure = "unreachable" | "outdated";
+
+/** Why linking two servers failed, and which server is at fault. */
+export interface LinkFailure {
+  readonly reason: "not_exposed" | "unreachable";
+  /** The server that is not on the tailnet, for `not_exposed`. */
+  readonly server: string;
+}
+
+/** The part of `localStorage` that the server list uses. Mobile passes its own. */
+export interface ServerStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** The app's servers behind one client: each bot call goes to the bot's own server. */
+export interface Servers extends ClotsClient {
+  /** The servers of this app: the page's own server first, then the added ones in the order they were added. */
+  readonly list: Store<ReadonlyArray<AppServer>>;
+  /** Holds the sidebar groups of all servers, each with the projects that it merges. */
+  readonly projects: Store<ReadonlyArray<ProjectGroup>>;
+  /** Gives the server that a bot runs on, or undefined for a bot that no server of this app has. */
+  serverOfBot(botId: BotId): AppServer | undefined;
+  clientOf(key: string): ClotsClient;
+  /** Gives the address of a bot's server, for its attachments, its files and its browser stream. The page's own server gives "", a relative address. */
+  originOf(botId: BotId): string;
+  /** Lists the servers whose projects a group would merge with after a rename to `name`, because their servers are linked. */
+  mergesWith(groupId: string, name: string): ReadonlyArray<ProjectMember>;
+  /** Checks whether a bot can move into a group: the group must have a project on the bot's server. Personal always can. */
+  canMoveTo(botId: BotId, groupId: string | null): boolean;
+  /** Adds a server to this app only. It links nothing. Resolves with the servers that it is linked with and this app does not show yet. */
+  add(address: string): Promise<ReadonlyArray<ServerLink>>;
+  /** Hides a server on this device. Its links stay. */
+  hide(key: string): void;
+  /** Links two servers of this app. Rejects with a `LinkFailure`. */
+  link(fromKey: string, toKey: string): Promise<void>;
+  /** Unlinks a server from the server with the tailnet address `url`. */
+  unlink(key: string, url: string): Promise<{ readonly bothSides: boolean }>;
+  /** Creates a bot on a server; by default the first server of its project's group, or the page's server. */
+  createBot(
+    bot: Parameters<ClotsClient["createBot"]>[0],
+    serverKey?: string,
+  ): ReturnType<ClotsClient["createBot"]>;
+  /** Creates a project on a server, by default the page's server. */
+  createProject(name: string, directory: string | null, serverKey?: string): Promise<Project>;
+  /** Renames a group on each of its online servers. */
+  renameProject(groupId: string, name: string): Promise<void>;
+  /** Deletes a group from the given servers, by default from all of its servers. */
+  deleteProject(groupId: string, serverKeys?: ReadonlyArray<string>): Promise<void>;
+}
+
+/** The storage key of the servers that the operator added on this device. */
+const ADDED_SERVERS_KEY = "clots.servers";
+
+/** The storage key of a server's last lists, which show while it is offline. */
+const rememberedKey = (key: string) => `clots.server.${key}`;
+
+/** How long an added server may take to describe itself. */
+const ADD_TIMEOUT_MS = 8000;
+
+/** Reads a stored value, or the fallback when it is missing or does not parse. */
+const readStored = <T>(storage: ServerStorage, key: string, fallback: T): T => {
+  try {
+    const stored = storage.getItem(key);
+
+    return stored === null ? fallback : (JSON.parse(stored) as T);
+  } catch {
+    return fallback;
+  }
+};
+
+/** Waits for a store to hold a value that passes the check, and gives up after `timeoutMs`. */
+const waitForStore = <T>(store: Store<T>, check: (value: T) => boolean, timeoutMs: number) =>
+  new Promise<boolean>((resolve) => {
+    const finish = (passed: boolean) => {
+      clearTimeout(timer);
+      stop();
+      resolve(passed);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const stop = store.subscribe(() => {
+      if (check(store.get())) {
+        finish(true);
+      }
+    });
+
+    if (check(store.get())) {
+      finish(true);
+    }
+  });
+
+/**
+ * Makes the app's servers: the page's own server and the servers that the operator added on this device.
+ * `primaryName` names the page's server, such as "This device" in the desktop app.
+ */
+export const makeServers = (options: {
+  readonly primaryOrigin: string;
+  readonly primaryName?: string;
+  readonly storage: ServerStorage;
+  readonly connect?: (origin: string) => ClotsClient;
+}): Servers => {
+  const { storage, primaryName } = options;
+  const connect = options.connect ?? makeClotsClient;
+  const primaryKey = normalizeServerUrl(options.primaryOrigin);
+  const clients = new Map<string, ClotsClient>([[primaryKey, connect(options.primaryOrigin)]]);
+  for (const key of readStored<ReadonlyArray<string>>(storage, ADDED_SERVERS_KEY, [])) {
+    if (!clients.has(key)) {
+      clients.set(key, connect(key));
+    }
+  }
+
+  const primary = clients.get(primaryKey)!;
+  const keys = () => [...clients.keys()];
+  const clientOf = (key: string) => clients.get(key) ?? primary;
+
+  /** The last lists of each server, kept while it is offline and across restarts. */
+  const remembered = new Map<string, Omit<ServerView, "key">>(
+    keys().flatMap((key) => {
+      const view = readStored<Omit<ServerView, "key"> | null>(storage, rememberedKey(key), null);
+
+      return view === null ? [] : [[key, view]];
+    }),
+  );
+
+  const viewOf = (key: string): ServerView => {
+    const client = clientOf(key);
+    const info = client.server.get();
+    const last = remembered.get(key);
+    if (client.connection.get() !== "connected" && last !== undefined) {
+      return { key, ...last };
+    }
+
+    return {
+      key,
+      name: info?.name ?? last?.name ?? new URL(key).hostname,
+      tailnetUrl: info?.url ?? last?.tailnetUrl,
+      linkedUrls: info?.links.map((link) => link.url) ?? last?.linkedUrls ?? [],
+      bots: client.bots.get(),
+      projects: client.projects.get(),
+      personalIndex: client.personalIndex.get(),
+    };
+  };
+
+  const stateOf = (key: string): ServerState => {
+    if (clientOf(key).connection.get() === "connected") {
+      return "connected";
+    }
+
+    return remembered.has(key) ? "offline" : "cannot_connect";
+  };
+
+  const appServerOf = (key: string): AppServer => {
+    const info = clientOf(key).server.get();
+
+    return {
+      key,
+      name:
+        key === primaryKey && primaryName !== undefined
+          ? primaryName
+          : (info?.name ?? remembered.get(key)?.name ?? new URL(key).hostname),
+      state: stateOf(key),
+      primary: key === primaryKey,
+      info,
+    };
+  };
+
+  /** Keeps a connected server's lists, so they show after a restart while it is offline. */
+  const remember = (key: string) => {
+    if (clientOf(key).connection.get() !== "connected") {
+      return;
+    }
+
+    const { key: _, ...view } = viewOf(key);
+    remembered.set(key, view);
+    try {
+      storage.setItem(rememberedKey(key), JSON.stringify(view));
+    } catch {
+      // A full or blocked storage only loses the offline list.
+    }
+  };
+
+  /** The source values that the merged state was built from, so it is built again only after a change. */
+  let inputs: ReadonlyArray<unknown> = [];
+  let merged = mergeServerViews([]);
+  let servers: ReadonlyArray<AppServer> = [];
+  const listeners = new Set<() => void>();
+  let stopSources: (() => void) | undefined;
+
+  /** Builds the merged state again when a source changed. React needs the same value while nothing changed. */
+  const update = () => {
+    const next = keys().flatMap((key) => {
+      const client = clientOf(key);
+
+      return [
+        key,
+        client.connection.get(),
+        client.server.get(),
+        client.bots.get(),
+        client.projects.get(),
+        client.personalIndex.get(),
+      ];
+    });
+
+    if (next.length === inputs.length && next.every((value, index) => value === inputs[index])) {
+      return false;
+    }
+
+    inputs = next;
+    for (const key of keys()) {
+      remember(key);
+    }
+
+    merged = mergeServerViews(keys().map(viewOf));
+    servers = keys().map(appServerOf);
+
+    return true;
+  };
+
+  const refresh = () => {
+    if (!update()) {
+      return;
+    }
+
+    for (const listener of listeners) {
+      listener();
+    }
+  };
+
+  /** Follows every store that the merged view reads, on every server of the list. */
+  const followSources = () => {
+    stopSources?.();
+    const stops = [...clients.values()].flatMap((client) => [
+      client.connection.subscribe(refresh),
+      client.server.subscribe(refresh),
+      client.bots.subscribe(refresh),
+      client.projects.subscribe(refresh),
+    ]);
+    stopSources = () => {
+      for (const stop of stops) {
+        stop();
+      }
+    };
+  };
+
+  /** Makes a store that reads the merged state. The sources run while one of these stores has a listener. */
+  const mergedStore = <T>(read: () => T): Store<T> => ({
+    get: () => {
+      update();
+
+      return read();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      if (listeners.size === 1) {
+        followSources();
+        refresh();
+      }
+
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          stopSources?.();
+          stopSources = undefined;
+        }
+      };
+    },
+  });
+
+  const saveAdded = () => {
+    storage.setItem(ADDED_SERVERS_KEY, JSON.stringify(keys().filter((key) => key !== primaryKey)));
+  };
+
+  const changeList = () => {
+    saveAdded();
+    inputs = [];
+    if (listeners.size > 0) {
+      followSources();
+    }
+
+    refresh();
+  };
+
+  /** Reads the merged state as it is now, also while no view follows it. */
+  const current = () => {
+    update();
+
+    return merged;
+  };
+
+  const groupById = (groupId: string) => current().projects.find((group) => group.id === groupId);
+
+  /** Gives the server of a bot. A bot that no list holds yet goes to the page's server. */
+  const keyOfBot = (botId: BotId) => current().botServer.get(botId) ?? primaryKey;
+  const forBot = (botId: BotId) => clientOf(keyOfBot(botId));
+
+  /** Maps a group id to the id of its project on one server. */
+  const projectOn = (groupId: string | null, key: string) =>
+    groupId === null
+      ? null
+      : (groupById(groupId)?.members.find((member) => member.server === key)?.projectId ?? groupId);
+
+  /** Each routine belongs to the server of the bot whose routines listed it. */
+  const scheduleServers = new Map<string, string>();
+  const scheduleStores = new Map<BotId, Store<ReadonlyArray<Schedule> | null>>();
+
+  return {
+    list: mergedStore(() => servers),
+    bots: mergedStore(() => merged.bots),
+    projects: mergedStore(() => merged.projects),
+    personalIndex: mergedStore(() => merged.personalIndex),
+    connection: primary.connection,
+    server: primary.server,
+    remoteAccess: primary.remoteAccess,
+
+    serverOfBot: (botId) => {
+      const key = current().botServer.get(botId);
+
+      return key === undefined ? undefined : appServerOf(key);
+    },
+    clientOf,
+
+    originOf: (botId) => {
+      const key = keyOfBot(botId);
+
+      return key === primaryKey ? "" : key;
+    },
+
+    mergesWith: (groupId, name) => {
+      const group = groupById(groupId);
+      if (group === undefined) {
+        return [];
+      }
+
+      const isMember = (key: string, projectId: string) =>
+        group.members.some((member) => member.server === key && member.projectId === projectId);
+      const renamed = keys().map((key) => {
+        const view = viewOf(key);
+
+        return {
+          ...view,
+          projects: view.projects.map((project) =>
+            isMember(key, project.id) ? { ...project, name } : project,
+          ),
+        };
+      });
+      const after = mergeServerViews(renamed).projects.find((each) =>
+        each.members.some((member) => isMember(member.server, member.projectId)),
+      );
+
+      return (after?.members ?? []).filter((member) => !isMember(member.server, member.projectId));
+    },
+
+    canMoveTo: (botId, groupId) => {
+      const key = keyOfBot(botId);
+      const group = groupId === null ? undefined : groupById(groupId);
+
+      return group === undefined || group.members.some((member) => member.server === key);
+    },
+
+    add: async (address) => {
+      const key = normalizeServerUrl(address);
+      if (clients.has(key)) {
+        return [];
+      }
+
+      const client = connect(key);
+      const described = await waitForStore(client.server, (info) => info !== null, ADD_TIMEOUT_MS);
+      if (!described) {
+        const failure: AddServerFailure =
+          client.connection.get() === "connected" ? "outdated" : "unreachable";
+        void client.dispose();
+
+        throw failure;
+      }
+
+      clients.set(key, client);
+      changeList();
+      const known = new Set(keys().map((each) => clientOf(each).server.get()?.url));
+
+      return client.server.get()!.links.filter((link) => !known.has(link.url));
+    },
+
+    hide: (key) => {
+      const client = clients.get(key);
+      if (key === primaryKey || client === undefined) {
+        return;
+      }
+
+      clients.delete(key);
+      remembered.delete(key);
+      storage.removeItem(rememberedKey(key));
+      void client.dispose();
+      changeList();
+    },
+
+    link: async (fromKey, toKey) => {
+      const from = clientOf(fromKey).server.get();
+      const to = clientOf(toKey).server.get();
+      if (from?.url === undefined) {
+        throw { reason: "not_exposed", server: fromKey } satisfies LinkFailure;
+      }
+
+      if (to?.url === undefined) {
+        throw { reason: "not_exposed", server: toKey } satisfies LinkFailure;
+      }
+
+      try {
+        await clientOf(fromKey).linkServer(to.url);
+      } catch (error) {
+        const reason =
+          (error as { reason?: LinkFailure["reason"] }).reason === "not_exposed"
+            ? "not_exposed"
+            : "unreachable";
+
+        throw { reason, server: reason === "not_exposed" ? fromKey : toKey } satisfies LinkFailure;
+      }
+    },
+
+    unlink: (key, url) => clientOf(key).unlinkServer(url),
+
+    thread: (botId) => forBot(botId).thread(botId),
+    loadOlderMessages: (botId) => forBot(botId).loadOlderMessages(botId),
+    readMessages: (botId, place, limit) => forBot(botId).readMessages(botId, place, limit),
+    viewBot: (botId, focused) => forBot(botId).viewBot(botId, focused),
+
+    schedules: (botId) => {
+      const existing = scheduleStores.get(botId);
+      if (existing !== undefined) {
+        return existing;
+      }
+
+      const key = keyOfBot(botId);
+      const store = clientOf(key).schedules(botId);
+      const tracked: Store<ReadonlyArray<Schedule> | null> = {
+        get: () => {
+          const list = store.get();
+          for (const schedule of list ?? []) {
+            scheduleServers.set(schedule.id, key);
+          }
+
+          return list;
+        },
+        subscribe: store.subscribe,
+      };
+      scheduleStores.set(botId, tracked);
+
+      return tracked;
+    },
+
+    skills: (botId) => forBot(botId).skills(botId),
+    botSkills: (botId) => forBot(botId).botSkills(botId),
+    saveBotSkill: (botId, skill, previousName) =>
+      forBot(botId).saveBotSkill(botId, skill, previousName),
+    deleteBotSkill: (botId, name) => forBot(botId).deleteBotSkill(botId, name),
+
+    createBot: (bot, serverKey) => {
+      const groupId = bot.projectId ?? null;
+      const key = serverKey ?? groupById(groupId ?? "")?.members[0]?.server ?? primaryKey;
+
+      return clientOf(key).createBot({ ...bot, projectId: projectOn(groupId, key) });
+    },
+
+    updateBot: (botId, changes) => forBot(botId).updateBot(botId, changes),
+    setBotModel: (botId, model) => forBot(botId).setBotModel(botId, model),
+    setBotUnread: (botId, unread) => forBot(botId).setBotUnread(botId, unread),
+    setBotPinned: (botId, pinned) => forBot(botId).setBotPinned(botId, pinned),
+
+    reorderBots: async (botIds) => {
+      // Each server orders its own bots, so a group's order splits into one block per server.
+      await Promise.all(
+        keys().map((key) => {
+          const own = botIds.filter((botId) => keyOfBot(botId) === key);
+
+          return own.length === 0 ? undefined : clientOf(key).reorderBots(own);
+        }),
+      );
+    },
+
+    stopBrowser: (botId) => forBot(botId).stopBrowser(botId),
+    navigateBrowser: (botId, action, target) =>
+      forBot(botId).navigateBrowser(botId, action, target),
+    duplicateBot: (botId) => forBot(botId).duplicateBot(botId),
+    deleteBot: (botId) => forBot(botId).deleteBot(botId),
+
+    createProject: (name, directory, serverKey) =>
+      clientOf(serverKey ?? primaryKey).createProject(name, directory),
+
+    renameProject: async (groupId, name) => {
+      const members = groupById(groupId)?.members ?? [{ server: primaryKey, projectId: groupId }];
+      await Promise.all(
+        members
+          .filter((member) => stateOf(member.server) === "connected")
+          .map((member) => clientOf(member.server).renameProject(member.projectId, name)),
+      );
+    },
+
+    reorderProjects: async (groupIds, personalIndex) => {
+      // Each server keeps its own order: its projects in the order of the groups, with Personal where it falls.
+      await Promise.all(
+        keys()
+          .filter((key) => stateOf(key) === "connected")
+          .map((key) => {
+            const ownIds = (ids: ReadonlyArray<string>) =>
+              ids.flatMap(
+                (groupId) =>
+                  groupById(groupId)
+                    ?.members.filter((member) => member.server === key)
+                    .map((member) => member.projectId) ?? [],
+              );
+
+            return clientOf(key).reorderProjects(
+              ownIds(groupIds),
+              ownIds(groupIds.slice(0, personalIndex)).length,
+            );
+          }),
+      );
+    },
+
+    deleteProject: async (groupId, serverKeys) => {
+      const members = groupById(groupId)?.members ?? [{ server: primaryKey, projectId: groupId }];
+      await Promise.all(
+        members
+          .filter((member) => serverKeys === undefined || serverKeys.includes(member.server))
+          .map((member) => clientOf(member.server).deleteProject(member.projectId)),
+      );
+    },
+
+    setBotProject: (botId, groupId) => {
+      const key = keyOfBot(botId);
+
+      return clientOf(key).setBotProject(botId, projectOn(groupId, key));
+    },
+
+    sendMessage: (botId, messageId, text, attachments) =>
+      forBot(botId).sendMessage(botId, messageId, text, attachments),
+    interruptBot: (botId) => forBot(botId).interruptBot(botId),
+    stopTask: (botId, taskId) => forBot(botId).stopTask(botId, taskId),
+    resolveApproval: (botId, approvalId, decision) =>
+      forBot(botId).resolveApproval(botId, approvalId, decision),
+    resolveHandoff: (botId, handoffId) => forBot(botId).resolveHandoff(botId, handoffId),
+    findLogins: (botId, url) => forBot(botId).findLogins(botId, url),
+    copyLogin: (botId, fromBotId, url) => forBot(botId).copyLogin(botId, fromBotId, url),
+    resolveLoginRequest: (botId, requestId, decision) =>
+      forBot(botId).resolveLoginRequest(botId, requestId, decision),
+
+    createSchedule: (botId, cron, prompt, place) =>
+      forBot(botId).createSchedule(botId, cron, prompt, place),
+    updateSchedule: (id, cron, prompt, place) =>
+      clientOf(scheduleServers.get(id) ?? primaryKey).updateSchedule(id, cron, prompt, place),
+    setSchedulePaused: (id, paused) =>
+      clientOf(scheduleServers.get(id) ?? primaryKey).setSchedulePaused(id, paused),
+    deleteSchedule: (id) => clientOf(scheduleServers.get(id) ?? primaryKey).deleteSchedule(id),
+
+    getUpdateInfo: () => primary.getUpdateInfo(),
+    getAccount: () => primary.getAccount(),
+    setRemoteAccess: (enabled) => primary.setRemoteAccess(enabled),
+
+    searchMessages: async (query, limit) => {
+      // Each server finds its own hits. The newest hits of all servers come first.
+      const found = await Promise.all(
+        keys()
+          .filter((key) => stateOf(key) === "connected")
+          .map((key) =>
+            clientOf(key)
+              .searchMessages(query, limit)
+              .catch(() => []),
+          ),
+      );
+
+      return found.length === 1
+        ? found[0]!
+        : found
+            .flat()
+            .toSorted((a, b) => b.createdAt - a.createdAt)
+            .slice(0, limit);
+    },
+
+    readStreamCounts: () => primary.readStreamCounts(),
+    reportDiagnostics: (report) => primary.reportDiagnostics(report),
+
+    registerPushDevice: async (token) => {
+      await Promise.all([...clients.values()].map((client) => client.registerPushDevice(token)));
+    },
+    unregisterPushDevice: async (token) => {
+      await Promise.all(
+        [...clients.values()].map((client) => client.unregisterPushDevice(token).catch(() => {})),
+      );
+    },
+
+    resubscribe: () => {
+      for (const client of clients.values()) {
+        client.resubscribe();
+      }
+    },
+
+    updateServer: () => primary.updateServer(),
+    linkServer: (url, linkBack) => primary.linkServer(url, linkBack),
+    unlinkServer: (url) => primary.unlinkServer(url),
+
+    dispose: async () => {
+      stopSources?.();
+      await Promise.all([...clients.values()].map((client) => client.dispose()));
+    },
+  };
+};

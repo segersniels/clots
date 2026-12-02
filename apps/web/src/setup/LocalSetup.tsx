@@ -135,10 +135,10 @@ function ExternalButton({ href, children }: { href: string; children: ReactNode 
   );
 }
 
-/** Opens clots after a short pause on the done state. Leaving the checklist first cancels it. */
-function OpenLocalSoon() {
+/** Moves on after a short pause on the done state. Leaving the checklist first cancels it. */
+function ContinueSoon({ onReady }: { onReady: () => void }) {
   useMountEffect(() => {
-    const timer = setTimeout(() => void desktop.openLocal(), OPEN_DELAY_MS);
+    const timer = setTimeout(onReady, OPEN_DELAY_MS);
 
     return () => clearTimeout(timer);
   });
@@ -148,9 +148,9 @@ function OpenLocalSoon() {
 
 /**
  * Checks what a local clots server needs, helps to fix what is missing, then installs and starts
- * the server. When it runs, the app opens clots.
+ * the server. When it runs, the first run goes on to connect a server; a later start opens clots.
  */
-export function LocalSetup({ onBack }: { onBack: () => void }) {
+export function LocalSetup({ firstRun, onReady }: { firstRun: boolean; onReady: () => void }) {
   const [checks, setChecks] = useState<SetupChecks>();
   const [loggingIn, setLoggingIn] = useState(false);
   const [server, setServer] = useState<ServerPhase>({ name: "waiting" });
@@ -237,7 +237,7 @@ export function LocalSetup({ onBack }: { onBack: () => void }) {
     server.name === "installing" ? INSTALL_STEPS.findIndex(({ step }) => step === server.step) : -1;
 
   return (
-    <Screen onBack={onBack}>
+    <Screen>
       <ScreenTitle>Set up clots on this machine</ScreenTitle>
       <ScreenDescription>
         Each check runs on its own. Fix what is missing, and it checks again.
@@ -349,7 +349,7 @@ export function LocalSetup({ onBack }: { onBack: () => void }) {
 
       {server.name === "running" && (
         <div className="mt-4 flex items-center gap-4 animate-in fade-in slide-in-from-bottom-1 duration-300 ease-out motion-reduce:animate-none">
-          <OpenLocalSoon />
+          <ContinueSoon onReady={onReady} />
           <Character shape="tumble" color="green" mood="waiting" size={40} />
           <div>
             <p className="text-[0.9375rem] font-medium">clots runs on this machine</p>
@@ -362,10 +362,12 @@ export function LocalSetup({ onBack }: { onBack: () => void }) {
 
       <ScreenFooter>
         <p className="text-sm text-muted-foreground">
-          {server.name === "running" ? "Opening clots…" : `${readyCount} of 4 ready`}
+          {server.name === "running" && firstRun && "clots is ready"}
+          {server.name === "running" && !firstRun && "Opening clots…"}
+          {server.name !== "running" && `${readyCount} of 4 ready`}
         </p>
-        <Button disabled={server.name !== "running"} onClick={() => void desktop.openLocal()}>
-          Open clots
+        <Button disabled={server.name !== "running"} onClick={onReady}>
+          {firstRun ? "Continue" : "Open clots"}
         </Button>
       </ScreenFooter>
     </Screen>

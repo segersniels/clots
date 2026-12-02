@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/code-block";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 
+import { servers } from "../client.ts";
 import { ImageAttachment } from "./MessageAttachments.tsx";
 import { ReferenceChip } from "./ReferenceText.tsx";
 
@@ -87,7 +88,9 @@ const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
 function MarkdownMedia({ botId, src, alt }: { botId: BotId; src: string; alt: string }) {
   const path = decodePath(src.replace(/^file:\/\//, ""));
   const onHost = path.startsWith("/") && !path.startsWith("//");
-  const url = onHost ? `${BOT_FILES_PATH}/${botId}?path=${encodeURIComponent(path)}` : src;
+  const url = onHost
+    ? `${servers.originOf(botId)}${BOT_FILES_PATH}/${botId}?path=${encodeURIComponent(path)}`
+    : src;
 
   if (!VIDEO_FILE.test(path)) {
     return <ImageAttachment url={url} name={alt || path.split("/").at(-1) || "Image"} />;

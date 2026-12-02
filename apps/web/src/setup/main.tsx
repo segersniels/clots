@@ -3,29 +3,47 @@ import { createRoot } from "react-dom/client";
 
 import { followSystemColorScheme } from "../lib/color-scheme.ts";
 import "../styles.css";
-import { ChooseScreen } from "./ChooseScreen.tsx";
+import { desktop } from "./bridge.ts";
+import { ConnectScreen } from "./ConnectScreen.tsx";
 import { LocalSetup } from "./LocalSetup.tsx";
 import { RemoteSetup } from "./RemoteSetup.tsx";
 
-type SetupScreen = "choose" | "local" | "remote";
+type SetupScreen = "local" | "connect" | "remote";
 
-/** The desktop app opens a given screen when the server it remembers does not answer at start. */
-const startScreen = (new URLSearchParams(location.search).get("screen") ?? "choose") as SetupScreen;
+const params = new URLSearchParams(location.search);
 
-/** The desktop app's first-run flow: choose where clots runs, then set up that server. */
+/**
+ * The app opens the checklist with a `screen` when its server does not answer at start. Without one,
+ * it is the first run, which offers to connect a server of another machine after the checklist.
+ */
+const firstRun = params.get("screen") === null;
+
+/** A server of another machine that the page adds once the app's own server runs. */
+const addServer = params.get("addServer") ?? undefined;
+
+/** The desktop app's first-run flow: set up the server on this machine, then optionally connect another. */
 function SetupApp() {
-  const [screen, setScreen] = useState<SetupScreen>(startScreen);
-  const choose = () => setScreen("choose");
-
-  if (screen === "local") {
-    return <LocalSetup onBack={choose} />;
-  }
+  const [screen, setScreen] = useState<SetupScreen>("local");
 
   if (screen === "remote") {
-    return <RemoteSetup onBack={choose} />;
+    return <RemoteSetup onBack={() => setScreen("connect")} />;
   }
 
-  return <ChooseScreen onChoose={setScreen} />;
+  if (screen === "connect") {
+    return (
+      <ConnectScreen
+        onConnect={() => setScreen("remote")}
+        onSkip={() => void desktop.openLocal()}
+      />
+    );
+  }
+
+  return (
+    <LocalSetup
+      firstRun={firstRun}
+      onReady={() => (firstRun ? setScreen("connect") : void desktop.openLocal(addServer))}
+    />
+  );
 }
 
 followSystemColorScheme();

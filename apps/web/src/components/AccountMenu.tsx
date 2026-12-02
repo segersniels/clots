@@ -336,13 +336,33 @@ export function AccountMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const [account, setAccount] = useState<Account>();
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  // Onboarding opens clots with `?addServer=` when the operator connected a server of another machine there.
+  const [serverToAdd] = useState(
+    () => new URLSearchParams(location.search).get("addServer") ?? undefined,
+  );
+  const [preferencesOpen, setPreferencesOpen] = useState(serverToAdd !== undefined);
+  const [addServerOpen, setAddServerOpen] = useState(serverToAdd !== undefined);
   const [runsOnThisMachine, setRunsOnThisMachine] = useState(false);
   const highest = highestOf(account?.usage);
 
-  // The preferences set how this machine runs its server. A browser and an app that connects to another machine have none.
+  // Only the app that runs the server on this machine sets how other devices reach it. Every app shows its servers.
   useMountEffect(() => {
     void window.clotsApp?.serverMode?.().then((mode) => setRunsOnThisMachine(mode === "local"));
+  });
+
+  // Server → Add Server… in the app menu opens Servers with the paste row.
+  useMountEffect(() =>
+    window.clotsApp?.onAddServer?.(() => {
+      setAddServerOpen(true);
+      setPreferencesOpen(true);
+    }),
+  );
+
+  // The address leaves the page's URL, so a reload does not add the server again.
+  useMountEffect(() => {
+    if (serverToAdd !== undefined) {
+      history.replaceState(history.state, "", location.pathname);
+    }
   });
 
   return (
@@ -409,23 +429,30 @@ export function AccountMenu({
               <ThemeToggle />
             </span>
           </div>
-          {runsOnThisMachine && (
-            <button
-              type="button"
-              onClick={() => {
-                onOpenChange(false);
-                setPreferencesOpen(true);
-              }}
-              className={cn(MENU_ROW, "hover:bg-muted")}
-            >
-              <SettingsIcon className="size-4 shrink-0 text-muted-foreground" />
-              <span>Preferences</span>
-              <ChevronRightIcon className="-mr-1 ml-auto size-4 shrink-0 text-muted-foreground" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenChange(false);
+              setPreferencesOpen(true);
+            }}
+            className={cn(MENU_ROW, "hover:bg-muted")}
+          >
+            <SettingsIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span>Preferences</span>
+            <ChevronRightIcon className="-mr-1 ml-auto size-4 shrink-0 text-muted-foreground" />
+          </button>
         </PopoverContent>
       </Popover>
-      <PreferencesDialog open={preferencesOpen} onOpenChange={setPreferencesOpen} />
+      <PreferencesDialog
+        open={preferencesOpen}
+        onOpenChange={(open) => {
+          setPreferencesOpen(open);
+          setAddServerOpen(false);
+        }}
+        runsOnThisMachine={runsOnThisMachine}
+        addServerOpen={addServerOpen}
+        {...(serverToAdd === undefined ? {} : { serverToAdd })}
+      />
       {connecting && <span className="truncate text-xs text-muted-foreground">Connecting…</span>}
     </div>
   );

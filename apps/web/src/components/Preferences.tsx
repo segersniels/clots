@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
 import { Collapse } from "./Collapse.tsx";
 import { Dialog } from "./Dialog.tsx";
+import { ServersSetting } from "./ServersSetting.tsx";
 
 /** The Tailscale page where the operator enables HTTPS certificates for the tailnet. */
 const HTTPS_SETTINGS_URL = "https://login.tailscale.com/admin/dns";
@@ -233,18 +234,35 @@ function RemoteAccessSetting({ open }: { open: boolean }) {
   );
 }
 
-/** Shows the settings of the server on this machine. Only the app that runs the server shows them. */
+/**
+ * Shows the settings of this app: how the server on this machine is reached, when the app runs one,
+ * and the servers that this app shows.
+ */
 export function PreferencesDialog({
   open,
   onOpenChange,
+  runsOnThisMachine,
+  addServerOpen,
+  serverToAdd,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  runsOnThisMachine: boolean;
+  /** Opens the paste row of Servers, as Server → Add Server… does. */
+  addServerOpen?: boolean;
+  /** A server that onboarding connected, which Servers adds at once. */
+  serverToAdd?: string;
 }) {
   return (
     <Dialog title="Preferences" open={open} onOpenChange={onOpenChange}>
       <div className="mt-4">
-        <RemoteAccessSetting open={open} />
+        {runsOnThisMachine && <RemoteAccessSetting open={open} />}
+        <ServersSetting
+          key={addServerOpen === true ? "add" : "list"}
+          open={open}
+          addOpen={addServerOpen === true}
+          {...(serverToAdd === undefined ? {} : { serverToAdd })}
+        />
       </div>
     </Dialog>
   );

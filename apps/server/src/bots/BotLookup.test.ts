@@ -6,7 +6,7 @@ import type { StoredBot } from "./BotRepository.ts";
 
 /** Builds a bot with only the fields that the lookup reads. */
 const bot = (id: string, name: string, projectId: string | null) =>
-  ({ id: id as BotId, name, projectId }) as StoredBot;
+  ({ id: id as BotId, name, projectId, projectName: projectId }) as StoredBot;
 
 const bots = [
   bot("yapper-engineer", "Engineer", "yapper"),
@@ -62,4 +62,45 @@ test("a bot that moved reaches the bots of its current project", () => {
 
   expect(idOf("clots-designer", "Engineer", moved)).toBe("yapper-engineer");
   expect(idOf("clots-designer", "clots-engineer", moved)).toBeUndefined();
+});
+
+/** Builds a bot of a linked server, whose project id differs from this server's id for the same project. */
+const linkedBot = (id: string, name: string, projectName: string | null) =>
+  ({
+    id: id as BotId,
+    name,
+    projectId: `mbp-${projectName}`,
+    projectName,
+  }) as StoredBot;
+
+const linked = [
+  linkedBot("mbp-qa", "iOS QA", "clots"),
+  linkedBot("mbp-yapper", "Tester", "yapper"),
+  linkedBot("mbp-scout", "Scout", null),
+];
+
+test("a bot of a linked server in a project with the same name is reached by its name and its id", () => {
+  const idOfLinked = (caller: string, reference: string) => {
+    const found = lookUpBot(bots, caller as BotId, reference, linked);
+
+    return typeof found === "string" ? undefined : (found.id as string);
+  };
+
+  expect(idOfLinked("clots-designer", "@ios qa")).toBe("mbp-qa");
+  expect(idOfLinked("clots-designer", "mbp-qa")).toBe("mbp-qa");
+  expect(idOfLinked("clots-designer", "Tester")).toBeUndefined();
+});
+
+test("Personal bots reach the Personal bots of a linked server", () => {
+  expect(
+    botsInProjectOf(bots, "personal-engineer" as BotId, linked).map((each) => each.id as string),
+  ).toEqual(["personal-engineer", "personal-scout", "mbp-scout"]);
+});
+
+test("a name that a local bot and a linked bot share gives their ids instead of a bot", () => {
+  const found = lookUpBot(bots, "clots-engineer" as BotId, "Designer", [
+    linkedBot("mbp-designer", "Designer", "clots"),
+  ]);
+
+  expect(found).toContain("clots-designer, mbp-designer");
 });

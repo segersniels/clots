@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { BotRepository } from "../bots/BotRepository.ts";
 import { BotSessions } from "../bots/BotSessions.ts";
+import { Peers } from "../bots/Peers.ts";
 import { ClotsConfig } from "../config.ts";
 import { MigrationsLayer } from "../persistence/Migrations.ts";
 import { ProjectRepository } from "../projects/ProjectRepository.ts";
@@ -36,6 +37,7 @@ const makeServices = () => {
         ScheduleRepository.layer,
         PushDevices.layer,
         Layer.mock(Sidecar, {}),
+        Layer.mock(Peers, { ownName: "test", bots: () => [], links: () => [] }),
       ),
     ),
     Layer.provide(MigrationsLayer),

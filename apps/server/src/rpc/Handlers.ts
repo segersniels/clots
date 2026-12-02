@@ -6,6 +6,8 @@ import {
   ProjectDirectoryNotFound,
   UpdateFailed,
   botsToNotify,
+  normalizeServerUrl,
+  type ServerInfo,
   type BotId,
   type BotSummary,
 } from "@clots/contracts";
@@ -17,6 +19,7 @@ import { join, resolve } from "node:path";
 import { readAccount } from "../account/Account.ts";
 import { deleteBotSkill, readBotSkills, saveBotSkill, writeBotSkills } from "../bots/BotPlugin.ts";
 import { BotRepository, type StoredBot } from "../bots/BotRepository.ts";
+import { Peers } from "../bots/Peers.ts";
 import { BotSessions } from "../bots/BotSessions.ts";
 import { ClotsConfig } from "../config.ts";
 import { closeBrowser, navigateBrowser } from "../browser/BrowserEnvironment.ts";
@@ -44,6 +47,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
     const pushDevices = yield* PushDevices;
     const config = yield* ClotsConfig;
     const sidecar = yield* Sidecar;
+    const peers = yield* Peers;
 
     const requireBot = (botId: BotId) =>
       bots
@@ -322,6 +326,18 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           Effect.flatMap((bot) => sessions.send(bot, "user", text, attachments, messageId)),
         ),
 
+      DeliverBotMessage: ({ botId, from, text }) =>
+        requireBot(botId).pipe(
+          // A linked server reaches only the bots of the project with the same name, Personal with Personal.
+          Effect.filterOrFail(
+            (bot) => from.project === undefined || bot.projectName === from.project,
+            () => new BotNotFound({ botId }),
+          ),
+          Effect.flatMap((bot) =>
+            sessions.send(bot, "bot", `@${from.name} (on ${from.server}): ${text}`),
+          ),
+        ),
+
       InterruptBot: ({ botId }) =>
         requireBot(botId).pipe(Effect.andThen(sessions.interrupt(botId))),
 
@@ -455,6 +471,25 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         ),
 
       SetRemoteAccess: ({ enabled }) => sidecar.setEnabled(enabled),
+
+      // The links' names and states change without an event, so the server looks again each second.
+      WatchServer: () =>
+        Stream.tick("1 second").pipe(
+          Stream.mapEffect(() =>
+            sidecar.status.pipe(
+              Effect.map((remote): ServerInfo => ({
+                name: peers.ownName,
+                ...(remote.url === undefined ? {} : { url: normalizeServerUrl(remote.url) }),
+                links: peers.links(),
+              })),
+            ),
+          ),
+          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+        ),
+
+      LinkServer: ({ url, linkBack = true }) => peers.link(url, linkBack),
+
+      UnlinkServer: ({ url, unlinkBack = true }) => peers.unlink(url, unlinkBack),
 
       SearchMessages: ({ query, limit }) => bots.searchMessages(query, limit),
 

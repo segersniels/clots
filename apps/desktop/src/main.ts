@@ -42,7 +42,10 @@ const configPath = () => join(app.getPath("userData"), "config.json");
 /** The web client reads this tag to make room for the window frame, and to offer a newer app. */
 const USER_AGENT_TAG = ` clots-desktop/${process.platform === "darwin" ? "mac" : "other"}/${app.getVersion()}`;
 
-/** Where the operator chose to run clots. A config from before the local mode has only a server address. */
+/**
+ * How the app opened clots. The app always runs its own server now. A `remote` config comes from an
+ * app version that showed one server of another machine instead; that server becomes an added server.
+ */
 interface Config {
   readonly mode: "local" | "remote";
   readonly serverUrl: string;
@@ -90,6 +93,17 @@ const showSetup = (query: Record<string, string> = {}) =>
 const showServer = (serverUrl: string) =>
   window?.loadURL(serverUrl, { extraHeaders: "pragma: no-cache\n" });
 
+/** Opens the app's own server. `addServer` is a server on another machine that the page adds to its list. */
+const openLocal = (addServer?: string) => {
+  writeConfig({ mode: "local", serverUrl: LOCAL_SERVER_URL });
+  const page =
+    addServer === undefined
+      ? LOCAL_SERVER_URL
+      : `${LOCAL_SERVER_URL}/?addServer=${encodeURIComponent(addServer)}`;
+
+  return showServer(page);
+};
+
 const createWindow = () => {
   window = new BrowserWindow({
     width: 1320,
@@ -113,8 +127,8 @@ const createWindow = () => {
     window?.hide();
   });
 
-  // The server does not answer. A local server gets its checklist again, which starts it. A remote one shows the error.
-  webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
+  // The app's own server does not answer, so its checklist shows again, which starts it.
+  webContents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
     // Code -3 means that a newer navigation replaced this one.
     const replaced = code === -3;
 
@@ -122,13 +136,7 @@ const createWindow = () => {
       return;
     }
 
-    if (readConfig()?.mode === "local") {
-      void showSetup({ screen: "local" });
-
-      return;
-    }
-
-    void showSetup({ screen: "remote", address: new URL(url).host, error: `net::${description}` });
+    void showSetup({ screen: "local" });
   });
 
   /** Only the clots server and the setup page show in the app. Other links open in the browser. */
@@ -163,22 +171,25 @@ const showStart = async () => {
     return showSetup();
   }
 
-  if (config.mode === "local") {
-    const installed = await installedVersion();
+  // An app that showed a server of another machine now runs its own server and adds that one to the list.
+  if (config.mode === "remote") {
+    return showSetup({ screen: "local", addServer: config.serverUrl });
+  }
 
-    if (installed !== undefined && isNewerVersion(app.getVersion(), installed)) {
-      return showSetup({ screen: "local", reinstall: "1" });
-    }
+  const installed = await installedVersion();
 
-    // The server stops with the app, so it starts with it. When it does not start, the checklist shows why.
-    const started = await runServer().then(
-      () => true,
-      () => false,
-    );
+  if (installed !== undefined && isNewerVersion(app.getVersion(), installed)) {
+    return showSetup({ screen: "local", reinstall: "1" });
+  }
 
-    if (!started) {
-      return showSetup({ screen: "local" });
-    }
+  // The server stops with the app, so it starts with it. When it does not start, the checklist shows why.
+  const started = await runServer().then(
+    () => true,
+    () => false,
+  );
+
+  if (!started) {
+    return showSetup({ screen: "local" });
   }
 
   return showServer(config.serverUrl);
@@ -200,7 +211,10 @@ const handleSetup = <A extends ReadonlyArray<unknown>>(
     return handler(event, ...(args as unknown as A));
   });
 
-/** Checks a remote server and opens it. Electron's network errors name the cause, such as `net::ERR_NAME_NOT_RESOLVED`. */
+/**
+ * Checks a server on another machine, then opens the app's own server with it added. Electron's
+ * network errors name the cause, such as `net::ERR_NAME_NOT_RESOLVED`.
+ */
 const connect = async (input: string): Promise<ConnectResult> => {
   let serverUrl: string;
 
@@ -219,8 +233,7 @@ const connect = async (input: string): Promise<ConnectResult> => {
     return { ok: false, code: /net::\w+/.exec(message)?.[0] ?? message };
   }
 
-  writeConfig({ mode: "remote", serverUrl });
-  void showServer(serverUrl);
+  void openLocal(serverUrl);
 
   return { ok: true };
 };
@@ -256,10 +269,7 @@ handleSetup("setup:install", (event) =>
 );
 handleSetup("setup:connect", (_event, address: string) => connect(address));
 
-handleSetup("setup:open-local", () => {
-  writeConfig({ mode: "local", serverUrl: LOCAL_SERVER_URL });
-  void showServer(LOCAL_SERVER_URL);
-});
+handleSetup("setup:open-local", (_event, addServer?: string) => void openLocal(addServer));
 
 void app.whenReady().then(() => {
   // A packaged app takes its icon from the bundle. `electron .` would show the Electron icon instead.
@@ -280,7 +290,15 @@ void app.whenReady().then(() => {
 
   const menu = Menu.buildFromTemplate([
     ...(defaultMenu?.items ?? []),
-    { label: "Server", submenu: [{ label: "Change Server…", click: () => void showSetup() }] },
+    {
+      label: "Server",
+      submenu: [
+        {
+          label: "Add Server…",
+          click: () => window?.webContents.send("app:add-server-requested"),
+        },
+      ],
+    },
   ]);
   Menu.setApplicationMenu(menu);
 

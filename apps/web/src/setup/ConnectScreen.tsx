@@ -45,8 +45,14 @@ function Choice({
   );
 }
 
-/** Asks where the clots server runs: on this machine, or on another machine. */
-export function ChooseScreen({ onChoose }: { onChoose: (where: "local" | "remote") => void }) {
+/** Offers to connect a clots server of another machine, after the server on this machine runs. */
+export function ConnectScreen({
+  onConnect,
+  onSkip,
+}: {
+  onConnect: () => void;
+  onSkip: () => void;
+}) {
   return (
     <Screen className="justify-center pb-16">
       <div className="mb-6 flex items-end justify-center gap-4">
@@ -54,26 +60,27 @@ export function ChooseScreen({ onChoose }: { onChoose: (where: "local" | "remote
         <Character shape="tumble" color="pink" size={56} />
         <Character shape="grape" color="blue" size={44} />
       </div>
-      <ScreenTitle className="text-center">Where should clots run?</ScreenTitle>
+      <ScreenTitle className="text-center">Connect a server</ScreenTitle>
       <ScreenDescription className="text-center">
-        clots runs your bots on a server that you own.
+        Your bots run on this machine. Add a clots server on another machine to see its bots here
+        too.
       </ScreenDescription>
       <ItemGroup className="mt-8 gap-2">
         <Choice
-          icon={<LaptopIcon className="size-5" />}
-          title="On this machine"
-          description="Runs in the background, also when the window is closed."
-          onSelect={() => onChoose("local")}
+          icon={<ServerIcon className="size-5" />}
+          title="Connect a server"
+          description="A clots server at home or on a VPS, over Tailscale."
+          onSelect={onConnect}
         />
         <Choice
-          icon={<ServerIcon className="size-5" />}
-          title="On another machine"
-          description="Connect to your server at home or on a VPS, over Tailscale."
-          onSelect={() => onChoose("remote")}
+          icon={<LaptopIcon className="size-5" />}
+          title="I'll figure it out"
+          description="Open clots with the bots on this machine."
+          onSelect={onSkip}
         />
       </ItemGroup>
       <p className="mt-5 text-center text-xs text-muted-foreground">
-        You can switch later with Server → Change Server…
+        You can add one later with Server → Add Server…
       </p>
     </Screen>
   );

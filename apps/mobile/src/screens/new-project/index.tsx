@@ -5,7 +5,10 @@ import { ScrollView, View } from "react-native";
 import { Character } from "@/components/character";
 import { Button } from "@/components/ui/button";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
+
+import { ServerSelect } from "../new-bot/project-select";
 import { Text, TextInput } from "@/components/ui/text";
 
 /** Creates a project. The new project then shows in the bot list. */
@@ -16,6 +19,11 @@ export function NewProject({ server: { client } }: { server: Server }) {
   const [directory, setDirectory] = useState("");
   const [directoryMissing, setDirectoryMissing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const serverList = useStore(client.list);
+  const [serverKey, setServerKey] = useState(() => client.list.get()[0]?.key ?? "");
+  const chosenName = serverList.find((server) => server.key === serverKey)?.name;
+  // One server needs no name: it is the server.
+  const place = serverList.length > 1 && chosenName !== undefined ? chosenName : "the server";
   const disabled = creating || name.trim() === "";
 
   const create = async () => {
@@ -27,7 +35,7 @@ export function NewProject({ server: { client } }: { server: Server }) {
     const projectDirectory = directory.trim() === "" ? null : directory.trim();
 
     try {
-      await client.createProject(name.trim(), projectDirectory);
+      await client.createProject(name.trim(), projectDirectory, serverKey);
       router.back();
     } catch {
       // The server rejects a directory that does not exist on the host.
@@ -86,14 +94,24 @@ export function NewProject({ server: { client } }: { server: Server }) {
           style={{ paddingHorizontal: 12 }}
         />
         <Text className="px-1 text-[12.5px] text-muted-foreground">
-          Optional. A folder on the server. The bots of this project work in it.
+          Optional. A folder on {place}. The bots of this project work in it.
         </Text>
         {directoryMissing && (
           <Text accessibilityRole="alert" className="px-1 text-[12.5px] text-destructive">
-            This directory does not exist on the server.
+            This directory does not exist on {place}.
           </Text>
         )}
       </View>
+
+      {serverList.length > 1 && (
+        <View className="mt-[22px]">
+          <ServerSelect
+            serverKey={serverKey}
+            choices={serverList.filter((server) => server.state === "connected")}
+            onChange={setServerKey}
+          />
+        </View>
+      )}
 
       <View className="mt-[30px]">
         <Button disabled={disabled} onPress={() => void create()}>

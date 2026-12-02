@@ -29,9 +29,9 @@ export interface DesktopBridge {
   cancelLogin(): Promise<void>;
   /** Installs and starts the local server. Reports each step as it starts. */
   installServer(onStep: (step: InstallStep) => void): Promise<InstallResult>;
-  /** Opens the local server in the app and remembers the choice. */
-  openLocal(): Promise<void>;
-  /** Tries a remote server. On success, the app remembers it and opens it. */
+  /** Opens the app's own server. `addServer` is a server on another machine that the page then adds to its list. */
+  openLocal(addServer?: string): Promise<void>;
+  /** Tries a server on another machine. On success, the app opens its own server with that server added. */
   connect(address: string): Promise<ConnectResult>;
 }
 
@@ -70,4 +70,6 @@ export interface DesktopAppBridge {
   setBadgeCount?(count: number): Promise<void>;
   /** Reads where the operator chose to run clots at the first start: on this machine, or on another machine. An older app has no answer. */
   serverMode?(): Promise<"local" | "remote" | undefined>;
+  /** Follows Server → Add Server… in the app menu. Returns a function that stops following. */
+  onAddServer?(onAdd: () => void): () => void;
 }
