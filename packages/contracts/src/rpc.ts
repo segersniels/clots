@@ -75,7 +75,14 @@ export class UpdateFailed extends Schema.TaggedError<UpdateFailed>()("UpdateFail
  * other cannot reach it. `unreachable`: the other server did not answer.
  */
 export class LinkFailed extends Schema.TaggedError<LinkFailed>()("LinkFailed", {
-  reason: Schema.Literals(["not_exposed", "unreachable", "no_answer", "other_server"]),
+  /** `same_server` is a link with the server's own address. */
+  reason: Schema.Literals([
+    "not_exposed",
+    "unreachable",
+    "no_answer",
+    "other_server",
+    "same_server",
+  ]),
   /** How long this server waited, for `no_answer`. */
   seconds: Schema.optional(Schema.Number),
   /** The name of the server that answered at the address, for `other_server`. */
@@ -366,7 +373,7 @@ export class ClotsRpcs extends RpcGroup.make(
         name: Schema.String,
         server: Schema.String,
         /** The name of the sender's project, or null for Personal. The receiver refuses a bot of another project. */
-        project: Schema.optional(Schema.NullOr(Schema.String)),
+        project: Schema.NullOr(Schema.String),
       }),
       text: Schema.String,
     },

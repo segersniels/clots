@@ -339,19 +339,28 @@ export class Peers extends Context.Service<
 
         bots: () =>
           [...peers.values()].flatMap((peer) =>
-            peer.state.bots.map((bot) => ({
-              id: bot.id,
-              name: bot.name,
-              projectId: bot.projectId,
-              projectName:
-                bot.projectId === null
-                  ? null
-                  : (peer.state.projectNames.get(bot.projectId) ?? null),
-              status: bot.status,
-              serverUrl: peer.url,
-              server: peer.state.name ?? new URL(peer.url).hostname,
-              online: peer.state.online,
-            })),
+            peer.state.bots.flatMap((bot) => {
+              const projectName =
+                bot.projectId === null ? null : peer.state.projectNames.get(bot.projectId);
+
+              // A project bot whose project name has not come yet would count as Personal, so it waits.
+              if (projectName === undefined) {
+                return [];
+              }
+
+              return [
+                {
+                  id: bot.id,
+                  name: bot.name,
+                  projectId: bot.projectId,
+                  projectName,
+                  status: bot.status,
+                  serverUrl: peer.url,
+                  server: peer.state.name ?? new URL(peer.url).hostname,
+                  online: peer.state.online,
+                },
+              ];
+            }),
           ),
 
         links: () =>
@@ -372,7 +381,18 @@ export class Peers extends Context.Service<
               return;
             }
 
+            // A link with its own address would list each bot of this server twice, as its own and as a remote bot.
+            const own = yield* sidecar.status;
+            if (own.url !== undefined && normalizeServerUrl(own.url) === url) {
+              return yield* new LinkFailed({ reason: "same_server" });
+            }
+
             const peer = linkBack ? yield* linkOtherSide(url) : connect(url);
+
+            // Two link calls for one address can both get here. The first connection stays.
+            if (peers.has(url)) {
+              return yield* disconnect(peer);
+            }
 
             yield* sql`INSERT OR IGNORE INTO peers (url, created_at) VALUES (${url}, ${Date.now()})`.pipe(
               Effect.orDie,

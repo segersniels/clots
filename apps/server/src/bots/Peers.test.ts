@@ -20,6 +20,11 @@ const OWN_URL = "https://clots-titus.tail1234.ts.net";
 const otherServer = (
   calls: Array<string>,
   answer: { readonly as: string } | "silent" | "itself" = "itself",
+  bots: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly projectId: string | null;
+  }> = [],
 ) =>
   HttpRouter.serve(
     Layer.merge(
@@ -43,11 +48,32 @@ const otherServer = (
       RpcServer.layer(ClotsRpcs).pipe(
         Layer.provide(RpcServer.layerProtocolWebsocket({ path: RPC_PATH })),
         Layer.provide(RpcSerialization.layerJson),
-        // The streams that a linked server follows stay silent: these tests check the link calls only.
+        // The streams that a linked server follows stay silent, but for the given bots: the project names never come.
         Layer.provide(
           ClotsRpcs.toLayer({
             WatchServer: () => Stream.never,
-            WatchBots: () => Stream.never,
+            WatchBots: () =>
+              bots.length === 0
+                ? Stream.never
+                : Stream.concat(
+                    Stream.make(
+                      bots.map((bot) => ({
+                        ...bot,
+                        instructions: "",
+                        color: "blue",
+                        shape: "drop",
+                        model: "haiku",
+                        clonedFrom: null,
+                        createdAt: 0,
+                        status: "idle",
+                        statusLine: "",
+                        lastMessageAt: null,
+                        unread: false,
+                        pinned: false,
+                      })),
+                    ),
+                    Stream.never,
+                  ),
             WatchProjects: () => Stream.never,
             LinkServer: ({ url }: { url: string }) =>
               Effect.sync(() => {
@@ -237,3 +263,43 @@ test("an unlink while the other server is offline removes this side and says so"
 
   expect(result).toEqual({ unlinked: { bothSides: false }, links: [] });
 }, 10_000);
+
+test("a link with the server's own address fails as the same server", async () => {
+  const program = Effect.gen(function* () {
+    const peers = yield* Peers;
+    const linkBack = yield* Effect.flip(peers.link(OWN_URL, true));
+    const asked = yield* Effect.flip(peers.link(`${OWN_URL}/`, false));
+
+    return { reasons: [linkBack.reason, asked.reason], links: peers.links() };
+  });
+
+  const result = await Effect.runPromise(
+    program.pipe(Effect.provide(peersLayer(OWN_URL)), Effect.scoped),
+  );
+
+  expect(result).toEqual({ reasons: ["same_server", "same_server"], links: [] });
+});
+
+test("a linked server's project bot stays hidden until its project name comes, so it never counts as Personal", async () => {
+  const calls: Array<string> = [];
+  const bots = [
+    { id: "writer", name: "Writer", projectId: "p-site" },
+    { id: "helper", name: "Helper", projectId: null },
+  ];
+  const program = Effect.gen(function* () {
+    const peers = yield* Peers;
+    yield* peers.link(yield* otherAddress, false);
+    yield* Effect.sleep("300 millis");
+
+    return peers.bots().map((bot) => [bot.name, bot.projectName]);
+  });
+
+  const shown = await Effect.runPromise(
+    program.pipe(
+      Effect.provide(Layer.merge(peersLayer(OWN_URL), otherServer(calls, "itself", bots))),
+      Effect.scoped,
+    ),
+  );
+
+  expect(shown).toEqual([["Helper", null]]);
+});

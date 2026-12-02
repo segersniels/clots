@@ -145,8 +145,10 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       CreateProject: ({ name, directory }) =>
         Effect.gen(function* () {
+          // Same-name projects merge across linked servers, so a space around a name must not split them.
+          const trimmed = name.trim();
           if (directory === null || directory.trim() === "") {
-            return yield* projects.create(name, null);
+            return yield* projects.create(trimmed, null);
           }
 
           // The operator types the path, often with `~` for the home directory.
@@ -156,10 +158,10 @@ export const HandlersLayer = ClotsRpcs.toLayer(
             return yield* new ProjectDirectoryNotFound({ directory: absolute });
           }
 
-          return yield* projects.create(name, absolute);
+          return yield* projects.create(trimmed, absolute);
         }),
 
-      RenameProject: ({ projectId, name }) => projects.rename(projectId, name),
+      RenameProject: ({ projectId, name }) => projects.rename(projectId, name.trim()),
 
       ReorderProjects: ({ projectIds, personalIndex }) =>
         projects.reorder(projectIds, personalIndex),
@@ -330,7 +332,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         requireBot(botId).pipe(
           // A linked server reaches only the bots of the project with the same name, Personal with Personal.
           Effect.filterOrFail(
-            (bot) => from.project === undefined || bot.projectName === from.project,
+            (bot) => bot.projectName === from.project,
             () => new BotNotFound({ botId }),
           ),
           Effect.flatMap((bot) =>

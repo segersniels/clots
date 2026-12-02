@@ -119,3 +119,66 @@ test("only a focused view counts as the operator who looks at the conversation",
 
   expect(focus).toEqual({ inBackground: false, inFront: true, afterBlur: false });
 });
+
+test("a linked server's bot reaches no bot of another project, and Personal reaches no project bot", async () => {
+  const program = Effect.gen(function* () {
+    const bots = yield* BotRepository;
+    const projects = yield* ProjectRepository;
+    const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+    const site = yield* projects.create("Site", null);
+    const scout = yield* bots.create({
+      name: "Scout",
+      instructions: "",
+      color: "blue",
+      shape: "drop",
+      projectId: site.id,
+    });
+    const from = (project: string | null) => ({
+      id: scout.id,
+      name: "Writer",
+      server: "mbp",
+      project,
+    });
+
+    // An accepted message would start a Claude session, so the test checks the refusals only.
+    const fromOtherProject = yield* Effect.flip(
+      rpc.DeliverBotMessage({ botId: scout.id, from: from("Blog"), text: "hi" }),
+    );
+    const fromPersonal = yield* Effect.flip(
+      rpc.DeliverBotMessage({ botId: scout.id, from: from(null), text: "hi" }),
+    );
+
+    return [fromOtherProject._tag, fromPersonal._tag];
+  });
+
+  const refusals = await Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+    ),
+  );
+
+  expect(refusals).toEqual(["BotNotFound", "BotNotFound"]);
+});
+
+test("a project name is stored without spaces around it, so same-name projects merge", async () => {
+  const program = Effect.gen(function* () {
+    const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+    const created = yield* rpc.CreateProject({ name: " Site ", directory: null });
+    const other = yield* rpc.CreateProject({ name: "Blog", directory: null });
+    yield* rpc.RenameProject({ projectId: other.id, name: "  Notes\t" });
+    const projects = yield* ProjectRepository;
+    const list = yield* projects.list;
+
+    return { created: created.name, names: list.projects.map((project) => project.name) };
+  });
+
+  const result = await Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+    ),
+  );
+
+  expect(result).toEqual({ created: "Site", names: ["Site", "Notes"] });
+});
