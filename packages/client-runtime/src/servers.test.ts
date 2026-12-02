@@ -1,6 +1,7 @@
 import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
 import { expect, setSystemTime, test } from "bun:test";
 
+import { groupBots, PINNED } from "./bot-groups.ts";
 import type { ClotsClient } from "./client.ts";
 import {
   makeServers,
@@ -364,4 +365,66 @@ test("a device without its own order shows the servers' order, so nothing moves 
 
   expect(merged.projects.map((group) => group.id)).toEqual(["t-b", "t-a"]);
   expect(merged.personalIndex).toBe(1);
+});
+
+/** Types bot ids for the tests. */
+const botIds = (...ids: Array<string>) => ids as Array<BotId>;
+
+/** Makes the servers of an app on titus that added mbp before, each with two bots in a linked "clots" project. */
+const linkedPair = (storage: ServerStorage, pinned = false) => {
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net"]));
+  const botsOf = (prefix: string) =>
+    [`${prefix}1`, `${prefix}2`].map((id) => ({ ...bot(id, `${prefix}-clots`), pinned }));
+
+  return makeServers({
+    primaryOrigin: "https://titus.ts.net",
+    storage,
+    connect: (origin) => {
+      const name = origin.includes("titus") ? "titus" : "mbp";
+      const prefix = name === "titus" ? "t" : "m";
+
+      return fakeClient(origin, {
+        info: info(name, [name === "titus" ? "mbp" : "titus"]),
+        bots: botsOf(prefix),
+        projects: [project(`${prefix}-clots`, "clots")],
+      });
+    },
+  });
+};
+
+test("a bot dragged between the bots of another server holds, calls no server, and survives a restart", async () => {
+  const storage = memoryStorage();
+  const servers = linkedPair(storage);
+  const groupOf = (each: typeof servers) =>
+    groupBots(each.bots.get(), each.projects.get())["t-clots"];
+  calls.length = 0;
+
+  expect(groupOf(servers)).toEqual(botIds("t1", "t2", "m1", "m2"));
+
+  await servers.reorderBots(botIds("m1", "t1", "m2", "t2"));
+  const restarted = linkedPair(storage);
+
+  expect(calls.filter((call) => call.includes("reorderBots"))).toEqual([]);
+  expect(groupOf(servers)).toEqual(botIds("m1", "t1", "m2", "t2"));
+  expect(groupOf(restarted)).toEqual(botIds("m1", "t1", "m2", "t2"));
+});
+
+test("bots that this device's order does not know go to the end of their group", () => {
+  const titus = server("titus", [project("t-a", "a")], [bot("t1", "t-a"), bot("t2", "t-a")]);
+  const mbp = server("mbp", [], [bot("m1", null), bot("m2", null)]);
+
+  const merged = mergeServerViews([titus, mbp], null, botIds("m2", "gone", "t2"));
+  const groups = groupBots(merged.bots, merged.projects);
+
+  expect(groups["t-a"]).toEqual(botIds("t2", "t1"));
+  expect(groups.personal).toEqual(botIds("m2", "m1"));
+});
+
+test("the pinned bots of two servers mix in this device's order", async () => {
+  const servers = linkedPair(memoryStorage(), true);
+  const pinnedOf = () => groupBots(servers.bots.get(), servers.projects.get())[PINNED];
+
+  await servers.reorderBots(botIds("t2", "m1", "t1", "m2"));
+
+  expect(pinnedOf()).toEqual(botIds("t2", "m1", "t1", "m2"));
 });

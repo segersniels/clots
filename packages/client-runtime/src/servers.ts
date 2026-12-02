@@ -68,11 +68,13 @@ const areLinked = (a: ServerView, b: ServerView) =>
  * Merges the servers of the app into one sidebar. Projects with the same name merge when their servers
  * are linked, also through a third server. The groups follow `projectOrder`, this device's order, with
  * the groups it does not know at the end. Without it, they follow the first server's order, then the
- * groups that only the other servers have. The bots of a group come in blocks per server, in the app's order.
+ * groups that only the other servers have. The bots follow `botOrder`, this device's order, with the
+ * bots it does not know at the end of their group. Without it, the bots of a group come in blocks per server.
  */
 export const mergeServerViews = (
   servers: ReadonlyArray<ServerView>,
   projectOrder: ProjectOrder | null = null,
+  botOrder: ReadonlyArray<BotId> | null = null,
 ): MergedView => {
   const members = servers.flatMap((server) =>
     server.projects.map((project) => ({ server, project })),
@@ -149,7 +151,7 @@ export const mergeServerViews = (
   });
 
   const botServer = new Map<BotId, string>();
-  const bots = servers.flatMap((server) =>
+  const serverBots = servers.flatMap((server) =>
     server.bots.map((bot) => {
       botServer.set(bot.id, server.key);
       if (bot.projectId === null) {
@@ -161,6 +163,16 @@ export const mergeServerViews = (
       return group === bot.projectId ? bot : { ...bot, projectId: group };
     }),
   );
+
+  // A group shows its bots in the order of this device. The sort is stable, so unknown bots keep the servers' order.
+  const rankOf = new Map(botOrder?.map((botId, index) => [botId, index]));
+  const unknownRank = rankOf.size;
+  const bots =
+    botOrder === null
+      ? serverBots
+      : [...serverBots].sort(
+          (a, b) => (rankOf.get(a.id) ?? unknownRank) - (rankOf.get(b.id) ?? unknownRank),
+        );
 
   return { projects, personalIndex, bots, botServer };
 };
@@ -318,6 +330,9 @@ export interface Servers extends ClotsClient {
 
 /** The storage key of this device's order of the project groups, and of Personal's place among them. */
 const PROJECT_ORDER_KEY = "clots.projectOrder";
+
+/** The storage key of this device's order of the bots. One list holds every group, the pinned bots too. */
+const BOT_ORDER_KEY = "clots.botOrder";
 
 /** The storage key of the servers that the operator added on this device. */
 const ADDED_SERVERS_KEY = "clots.servers";
@@ -486,6 +501,8 @@ export const makeServers = (options: {
   let inputs: ReadonlyArray<unknown> = [];
   /** This device's order of the groups. A device without one shows the order of the servers. */
   let projectOrder = readStored<ProjectOrder | null>(storage, PROJECT_ORDER_KEY, null);
+  /** This device's order of the bots. A device without one shows the order of the servers. */
+  let botOrder = readStored<ReadonlyArray<BotId> | null>(storage, BOT_ORDER_KEY, null);
   let merged = mergeServerViews([]);
   let servers: ReadonlyArray<AppServer> = [];
   const listeners = new Set<() => void>();
@@ -517,7 +534,7 @@ export const makeServers = (options: {
       remember(key);
     }
 
-    merged = mergeServerViews(keys().map(viewOf), projectOrder);
+    merged = mergeServerViews(keys().map(viewOf), projectOrder, botOrder);
     servers = keys().map(appServerOf);
 
     return true;
@@ -800,14 +817,23 @@ export const makeServers = (options: {
     setBotPinned: (botId, pinned) => forBot(botId).setBotPinned(botId, pinned),
 
     reorderBots: async (botIds) => {
-      // Each server orders its own bots, so a group's order splits into one block per server.
-      await Promise.all(
-        keys().map((key) => {
-          const own = botIds.filter((botId) => keyOfBot(botId) === key);
+      // The order belongs to this device, so the bots of several servers can mix in a group. Other groups keep theirs.
+      const shown = merged.bots.map((bot) => bot.id);
+      const rest = shown.filter((botId) => !botIds.includes(botId));
+      const first = shown.findIndex((botId) => botIds.includes(botId));
+      const place =
+        first === -1
+          ? rest.length
+          : shown.slice(0, first).filter((botId) => !botIds.includes(botId)).length;
+      botOrder = [...rest.slice(0, place), ...botIds, ...rest.slice(place)];
+      try {
+        storage.setItem(BOT_ORDER_KEY, JSON.stringify(botOrder));
+      } catch {
+        // A full or blocked storage keeps the order until the app restarts.
+      }
 
-          return own.length === 0 ? undefined : clientOf(key).reorderBots(own);
-        }),
-      );
+      inputs = [];
+      refresh();
     },
 
     stopBrowser: (botId) => forBot(botId).stopBrowser(botId),
