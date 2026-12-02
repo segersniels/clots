@@ -161,6 +161,13 @@ const compactNote = (trigger: "manual" | "auto" | "idle") => {
   return trigger === "auto" ? "Conversation compacted automatically" : "Conversation compacted";
 };
 
+/**
+ * Tells a bot how to write to another bot. The other bot reads every word of it, so a long message
+ * costs tokens on both sides.
+ */
+const BOT_MESSAGE_STYLE =
+  "Keep it short, at most about 100 words: the request or the result first, then only the facts that the bot needs, such as paths, ids and commits. No greeting, no recap of what the bot knows, no headings. Point to a file for long details.";
+
 /** Gives a clone a name that no other bot has, so that `@Name` finds exactly one bot. */
 const uniqueName = (wanted: string, bots: ReadonlyArray<StoredBot>) => {
   const taken = new Set(bots.map((bot) => bot.name.toLowerCase()));
@@ -920,7 +927,7 @@ export class BotSessions extends Context.Service<
                 task: z
                   .string()
                   .describe(
-                    "The clone's first message: what to do and what to report. It can contain a skill, such as /review <url>.",
+                    `The clone's first message: what to do and what to report. It can contain a skill, such as /review <url>. ${BOT_MESSAGE_STYLE}`,
                   ),
                 bot: z
                   .string()
@@ -978,7 +985,7 @@ export class BotSessions extends Context.Service<
                   send(
                     clone,
                     "bot",
-                    `@${self.name}: ${task}\n\nWhen you are done, report the result to @${self.name} with send_bot_message. Then stay: @${self.name} or the operator deletes you when you are no longer needed.`,
+                    `@${self.name}: ${task}\n\nWhen you are done, report the result to @${self.name} with send_bot_message. ${BOT_MESSAGE_STYLE} Then stay: @${self.name} or the operator deletes you when you are no longer needed.`,
                   ),
                 );
 
@@ -1276,7 +1283,7 @@ export class BotSessions extends Context.Service<
                 text: z
                   .string()
                   .describe(
-                    "The message. Say what you need and why, so the bot can act without asking.",
+                    `The message. Say what you need and why, so the bot can act without asking. ${BOT_MESSAGE_STYLE}`,
                   ),
               },
               async ({ bot: reference, text }) => {
