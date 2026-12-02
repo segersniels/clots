@@ -187,21 +187,24 @@ const CHIP_CODE = new RegExp(`${CHIP_MARK}\\d+`);
 /**
  * Renders the Markdown of a message with the looks of the web client. `inverted` is for the
  * operator's dark bubble. `files` lets a bot reply show the images and videos of its host. With
- * `references`, it renders what the operator wrote, with its chips.
+ * `references`, each reference to a known skill or bot shows as a chip. A message that the operator
+ * `typed` keeps each line break.
  */
 export function Markdown({
   children,
   inverted = false,
   files,
   references,
+  typed = false,
 }: {
   children: string;
   inverted?: boolean;
   files?: MessageFiles;
   references?: References;
+  typed?: boolean;
 }) {
-  const typed =
-    references === undefined ? undefined : prepareReferences(children, references.known, true);
+  const prepared =
+    references === undefined ? undefined : prepareReferences(children, references.known, typed);
   const foreground = useCssVariable(inverted ? "--primary-foreground" : "--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   const background = useCssVariable("--background");
@@ -299,7 +302,7 @@ export function Markdown({
 
   const characterPictures = useCharacterPictures(references?.bots ?? NO_BOTS);
   const linkPillContent = Object.fromEntries(
-    (typed?.chips ?? []).map((chip, index) => {
+    (prepared?.chips ?? []).map((chip, index) => {
       const picture = chip.kind === "skill" ? SKILL_PICTURE : characterPictures.get(chip.name);
       const content: LinkPillContent = { label: chip.name };
 
@@ -319,7 +322,7 @@ export function Markdown({
 
   return (
     <EnrichedMarkdownText
-      markdown={makeRoomForCode(typed?.markdown ?? children)}
+      markdown={makeRoomForCode(prepared?.markdown ?? children)}
       flavor="github"
       // On Android, a text that the operator can select takes the focus, and the system then draws a gray band over it.
       selectable={process.env.EXPO_OS === "ios"}

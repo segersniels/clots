@@ -84,7 +84,9 @@ export function ThreadItem({
       {fromBot ? (
         <Message>
           <Bubble variant="muted">
-            <Markdown files={{ origin, botId: message.botId }}>{message.text}</Markdown>
+            <Markdown files={{ origin, botId: message.botId }} references={references}>
+              {message.text}
+            </Markdown>
           </Bubble>
         </Message>
       ) : (
@@ -97,7 +99,7 @@ export function ThreadItem({
           {/* A message can be files only. */}
           {message.text !== "" && (
             <Bubble variant={senderLabel === undefined ? "default" : "outline"}>
-              <Markdown inverted={senderLabel === undefined} references={references}>
+              <Markdown inverted={senderLabel === undefined} references={references} typed>
                 {message.text}
               </Markdown>
             </Bubble>
