@@ -2,7 +2,7 @@ import type { AddServerFailure, AppServer, LinkFailure } from "@clots/client-run
 import type { ServerLink } from "@clots/contracts";
 import { ChevronDown, EyeOff, Link2, Plus, X } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
 import { registerPhone, unregisterPhone } from "@/components/bot-notifications";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ function ServerCard({
   onLine: (line: Line) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [linkingTo, setLinkingTo] = useState<string | null>(null);
   const muted = useCssVariable("--muted-foreground");
   const links = server.info?.links ?? [];
   const linkable = list.filter(
@@ -46,16 +47,20 @@ function ServerCard({
 
   const link = (toKey: string) => {
     onLine(null);
-    client.link(server.key, toKey).catch((failure: LinkFailure) => {
-      const other = failure.server === server.key ? toKey : server.key;
-      onLine({
-        kind: "error",
-        text:
-          failure.reason === "not_exposed"
-            ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
-            : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
-      });
-    });
+    setLinkingTo(toKey);
+    client
+      .link(server.key, toKey)
+      .catch((failure: LinkFailure) => {
+        const other = failure.server === server.key ? toKey : server.key;
+        onLine({
+          kind: "error",
+          text:
+            failure.reason === "not_exposed"
+              ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
+              : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
+        });
+      })
+      .finally(() => setLinkingTo(null));
   };
 
   const confirmUnlink = (target: ServerLink) =>
@@ -141,7 +146,15 @@ function ServerCard({
               </Pressable>
             </View>
           ))}
-          {linkable.length > 0 && (
+          {linkingTo !== null && (
+            <View className="h-11 flex-row items-center gap-2 pl-2">
+              <ActivityIndicator size="small" color={muted} />
+              <Text className="text-[15px] text-muted-foreground">
+                Linking with {nameOf(linkingTo)}…
+              </Text>
+            </View>
+          )}
+          {linkingTo === null && linkable.length > 0 && (
             <NativeMenu
               actions={linkable.map((other) => ({
                 id: other.key,

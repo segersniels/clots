@@ -136,7 +136,7 @@ test("a server that does not answer is not linked", async () => {
   );
 
   expect(result).toEqual({ reason: "unreachable", links: [] });
-}, 10_000);
+}, 40_000);
 
 test("an unlink while the other server is offline removes this side and says so", async () => {
   const program = Effect.gen(function* () {

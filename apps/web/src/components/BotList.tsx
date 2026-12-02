@@ -448,7 +448,7 @@ function BotRow({ bot }: { bot: BotSummary }) {
   );
 }
 
-/** Shows where a bot of another server runs, in a card on hover. A bot of the page's server and an app with one server show none. */
+/** Shows the card of a bot of another server on hover, as a pinned tile does. A bot of the page's server and an app with one server show none. */
 function RunsOnCard({ bot, children }: { bot: BotSummary; children: ReactNode }) {
   const server = useBotServer(bot.id);
   if (!server.shown || server.primary) {
@@ -459,13 +459,34 @@ function RunsOnCard({ bot, children }: { bot: BotSummary; children: ReactNode })
     <PreviewCard.Root>
       <PreviewCard.Trigger render={<div />}>{children}</PreviewCard.Trigger>
       <PreviewCard.Portal>
-        <PreviewCard.Positioner side="right" align="center" sideOffset={8} className="isolate z-50">
-          <PreviewCard.Popup className={HOVER_CARD}>
-            <p className="text-[0.8125rem] text-muted-foreground">{runsOnText(server)}</p>
+        <PreviewCard.Positioner side="right" align="start" sideOffset={8} className="isolate z-50">
+          <PreviewCard.Popup className={`w-56 ${HOVER_CARD}`}>
+            <BotCard bot={bot} />
           </PreviewCard.Popup>
         </PreviewCard.Positioner>
       </PreviewCard.Portal>
     </PreviewCard.Root>
+  );
+}
+
+/** Shows a bot's character, name, project and last message, and where it runs when it runs on another server. */
+function BotCard({ bot }: { bot: BotSummary }) {
+  const projects = useStore(client.projects);
+  const projectName = projects.find((project) => project.id === bot.projectId)?.name ?? "Personal";
+  const server = useBotServer(bot.id);
+
+  return (
+    <>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={16} />
+        <span className="truncate text-sm font-medium">{bot.name}</span>
+        <span className="shrink-0 text-[0.8125rem] text-muted-foreground">{projectName}</span>
+      </div>
+      <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">{bot.statusLine}</p>
+      {server.shown && !server.primary && (
+        <p className="mt-1 text-xs text-muted-foreground">{runsOnText(server)}</p>
+      )}
+    </>
   );
 }
 
@@ -573,13 +594,11 @@ function BotRows({ rows }: { rows: ReadonlyArray<Row> }) {
  */
 function PinnedTile({ bot }: { bot: BotSummary }) {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const projects = useStore(client.projects);
   const [cardOpen, setCardOpen] = useState(false);
   const { setNodeRef, listeners, transform, transition, isDragging, active } = useSortable({
     id: bot.id,
     transition: reduceMotion ? null : SLIDE,
   });
-  const projectName = projects.find((project) => project.id === bot.projectId)?.name ?? "Personal";
   const server = useBotServer(bot.id);
 
   // A drag hides the card, so it does not cover the grid while the operator aims.
@@ -621,21 +640,7 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
               className="isolate z-50"
             >
               <PreviewCard.Popup className={`w-56 ${HOVER_CARD}`}>
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={16} />
-                  <span className="truncate text-sm font-medium">{bot.name}</span>
-                  <span className="shrink-0 text-[0.8125rem] text-muted-foreground">
-                    {projectName}
-                  </span>
-                </div>
-                <p className="mt-1 line-clamp-2 text-[0.8125rem] text-muted-foreground">
-                  {bot.statusLine}
-                </p>
-                {server.shown && !server.primary && (
-                  <p className="mt-1 text-[0.8125rem] text-muted-foreground">
-                    {runsOnText(server)}
-                  </p>
-                )}
+                <BotCard bot={bot} />
               </PreviewCard.Popup>
             </PreviewCard.Positioner>
           </PreviewCard.Portal>

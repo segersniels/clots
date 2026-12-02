@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { client } from "@/client.ts";
+import { client, servers } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -341,7 +341,8 @@ export function AccountMenu({
     () => new URLSearchParams(location.search).get("addServer") ?? undefined,
   );
   const [preferencesOpen, setPreferencesOpen] = useState(serverToAdd !== undefined);
-  const [addServerOpen, setAddServerOpen] = useState(serverToAdd !== undefined);
+  const [addServerOpen, setAddServerOpen] = useState(false);
+  const [addressToRetry, setAddressToRetry] = useState<string>();
   const [runsOnThisMachine, setRunsOnThisMachine] = useState(false);
   const highest = highestOf(account?.usage);
 
@@ -358,11 +359,19 @@ export function AccountMenu({
     }),
   );
 
-  // The address leaves the page's URL, so a reload does not add the server again.
+  // Onboarding's server is added once. The address leaves the page's URL, so a reload does not add it again.
   useMountEffect(() => {
-    if (serverToAdd !== undefined) {
-      history.replaceState(history.state, "", location.pathname);
+    if (serverToAdd === undefined) {
+      return;
     }
+
+    history.replaceState(history.state, "", location.pathname);
+
+    // A failed add opens the paste row with the address, so the operator can try again.
+    servers.add(serverToAdd).catch(() => {
+      setAddressToRetry(serverToAdd);
+      setAddServerOpen(true);
+    });
   });
 
   return (
@@ -448,10 +457,11 @@ export function AccountMenu({
         onOpenChange={(open) => {
           setPreferencesOpen(open);
           setAddServerOpen(false);
+          setAddressToRetry(undefined);
         }}
         runsOnThisMachine={runsOnThisMachine}
         addServerOpen={addServerOpen}
-        {...(serverToAdd === undefined ? {} : { serverToAdd })}
+        {...(addressToRetry === undefined ? {} : { addressToRetry })}
       />
       {connecting && <span className="truncate text-xs text-muted-foreground">Connecting…</span>}
     </div>

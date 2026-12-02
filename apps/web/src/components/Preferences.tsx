@@ -243,15 +243,15 @@ export function PreferencesDialog({
   onOpenChange,
   runsOnThisMachine,
   addServerOpen,
-  serverToAdd,
+  addressToRetry,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   runsOnThisMachine: boolean;
   /** Opens the paste row of Servers, as Server → Add Server… does. */
   addServerOpen?: boolean;
-  /** A server that onboarding connected, which Servers adds at once. */
-  serverToAdd?: string;
+  /** The address of onboarding's server when adding it failed, which the paste row shows. */
+  addressToRetry?: string;
 }) {
   return (
     <Dialog title="Preferences" open={open} onOpenChange={onOpenChange}>
@@ -261,7 +261,7 @@ export function PreferencesDialog({
           key={addServerOpen === true ? "add" : "list"}
           open={open}
           addOpen={addServerOpen === true}
-          {...(serverToAdd === undefined ? {} : { serverToAdd })}
+          {...(addressToRetry === undefined ? {} : { addressToRetry })}
         />
       </div>
     </Dialog>

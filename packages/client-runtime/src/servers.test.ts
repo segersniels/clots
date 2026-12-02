@@ -114,6 +114,8 @@ const fakeClient = (
     readonly bots?: ReadonlyArray<BotSummary>;
     readonly projects?: ReadonlyArray<Project>;
     readonly connected?: boolean;
+    /** The calls that fail, as a slow server's call does. */
+    readonly failing?: ReadonlyArray<string>;
   },
 ): ClotsClient => {
   const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
@@ -131,6 +133,9 @@ const fakeClient = (
         ? stores[name as keyof ClotsClient]
         : (...args: ReadonlyArray<unknown>) => {
             calls.push(`${new URL(origin).hostname.split(".")[0]} ${name} ${JSON.stringify(args)}`);
+            if (lists.failing?.includes(name)) {
+              return Promise.reject(new Error("timeout"));
+            }
 
             return Promise.resolve({ id: "new" });
           },
@@ -155,7 +160,10 @@ const info = (name: string, links: ReadonlyArray<string> = []): ServerInfo => ({
 });
 
 /** Makes the servers of an app on titus that added mbp before. */
-const titusWithMbp = (mbpLists: Parameters<typeof fakeClient>[1]) => {
+const titusWithMbp = (
+  mbpLists: Parameters<typeof fakeClient>[1],
+  titusLinks: ReadonlyArray<string> = ["mbp"],
+) => {
   const storage = memoryStorage();
   storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net"]));
   calls.length = 0;
@@ -166,7 +174,8 @@ const titusWithMbp = (mbpLists: Parameters<typeof fakeClient>[1]) => {
     connect: (origin) =>
       origin.includes("titus")
         ? fakeClient(origin, {
-            info: info("titus", ["mbp"]),
+            info: info("titus", titusLinks),
+            failing: ["linkServer"],
             bots: [bot("t1", "t-clots")],
             projects: [project("t-clots", "clots")],
           })
@@ -248,4 +257,16 @@ test("a rename to the name of a project on a linked server says that the groups 
     { server: "https://mbp.ts.net", projectId: "m-ios" },
   ]);
   expect(servers.mergesWith("t-clots", "other")).toEqual([]);
+});
+
+test("a link call that fails while the server still keeps the link counts as linked", async () => {
+  const linked = titusWithMbp({ info: info("mbp", ["titus"]) });
+  const unlinked = titusWithMbp({ info: info("mbp") }, []);
+
+  await linked.link("https://titus.ts.net", "https://mbp.ts.net");
+  const failure = await unlinked
+    .link("https://titus.ts.net", "https://mbp.ts.net")
+    .catch((error) => error);
+
+  expect(failure).toEqual({ reason: "unreachable", server: "https://mbp.ts.net" });
 });

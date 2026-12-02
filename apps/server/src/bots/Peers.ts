@@ -19,6 +19,9 @@ import { Sidecar } from "../sidecar/Sidecar.ts";
 /** How long a call to a linked server may take before the bot hears that the server did not answer. */
 const CALL_TIMEOUT = Duration.seconds(5);
 
+/** How long a link may wait for the other server. The first connection over the tailnet can take many seconds. */
+const LINK_TIMEOUT = Duration.seconds(30);
+
 /** The longest server name. The sidebar and the hover cards have little room. */
 const MAX_SERVER_NAME_LENGTH = 20;
 
@@ -97,13 +100,17 @@ const connect = (url: string): Peer => {
 };
 
 /** Runs a call on a server's connection, and fails when it does not answer in time. */
-const callPeer = <A>(peer: Peer, use: (rpc: PeerRpc["Service"]) => Effect.Effect<A, unknown>) =>
+const callPeer = <A>(
+  peer: Peer,
+  use: (rpc: PeerRpc["Service"]) => Effect.Effect<A, unknown>,
+  timeout = CALL_TIMEOUT,
+) =>
   Effect.tryPromise({
     try: () =>
       peer.rpc.runPromise(
         Effect.service(PeerRpc).pipe(
           Effect.flatMap(use),
-          Effect.timeoutOrElse({ duration: CALL_TIMEOUT, orElse: () => Effect.fail("timeout") }),
+          Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail("timeout") }),
         ),
       ),
     catch: (error) => error,
@@ -238,9 +245,12 @@ export class Peers extends Context.Service<
           }
 
           const ownUrl = normalizeServerUrl(own.url);
-          yield* callPeer(peer, (rpc) => rpc.LinkServer({ url: ownUrl, linkBack: false })).pipe(
-            Effect.mapError(() => new LinkFailed({ reason: "unreachable" })),
-          );
+          // A new connection opens first, so the call waits for it longer than a call on a live link.
+          yield* callPeer(
+            peer,
+            (rpc) => rpc.LinkServer({ url: ownUrl, linkBack: false }),
+            LINK_TIMEOUT,
+          ).pipe(Effect.mapError(() => new LinkFailed({ reason: "unreachable" })));
         });
 
       /** Asks a linked server to unlink this server too. Tells whether it did. */

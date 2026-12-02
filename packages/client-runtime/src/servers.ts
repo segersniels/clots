@@ -229,6 +229,9 @@ const readStored = <T>(storage: ServerStorage, key: string, fallback: T): T => {
   }
 };
 
+/** How long a failed link waits for the server's link list to show the link anyway. The server sends the list each second. */
+const LINK_CHECK_MS = 3000;
+
 /** Waits for a store to hold a value that passes the check, and gives up after `timeoutMs`. */
 const waitForStore = <T>(store: Store<T>, check: (value: T) => boolean, timeoutMs: number) =>
   new Promise<boolean>((resolve) => {
@@ -567,6 +570,17 @@ export const makeServers = (options: {
       try {
         await clientOf(fromKey).linkServer(to.url);
       } catch (error) {
+        // A slow answer can fail the call while both servers still keep the link, so the stored link decides.
+        const stored = await waitForStore(
+          clientOf(fromKey).server,
+          (info) => info?.links.some((link) => link.url === to.url) === true,
+          LINK_CHECK_MS,
+        );
+
+        if (stored) {
+          return;
+        }
+
         const reason =
           (error as { reason?: LinkFailure["reason"] }).reason === "not_exposed"
             ? "not_exposed"

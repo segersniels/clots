@@ -25,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 import { Collapse } from "./Collapse.tsx";
 
 /** The height of the caption above the links, and of each link row, which the connector lines up with. */
@@ -79,6 +78,7 @@ function ServerCard({
 }) {
   const [open, setOpen] = useState(false);
   const [unlinking, setUnlinking] = useState<ServerLink | null>(null);
+  const [linkingTo, setLinkingTo] = useState<string | null>(null);
   const links = server.info?.links ?? [];
   const linkable = list.filter(
     (other) =>
@@ -91,16 +91,20 @@ function ServerCard({
 
   const link = (toKey: string) => {
     onLine(null);
-    servers.link(server.key, toKey).catch((failure: LinkFailure) => {
-      const other = failure.server === server.key ? toKey : server.key;
-      onLine({
-        kind: "error",
-        text:
-          failure.reason === "not_exposed"
-            ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
-            : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
-      });
-    });
+    setLinkingTo(toKey);
+    servers
+      .link(server.key, toKey)
+      .catch((failure: LinkFailure) => {
+        const other = failure.server === server.key ? toKey : server.key;
+        onLine({
+          kind: "error",
+          text:
+            failure.reason === "not_exposed"
+              ? `${nameOf(failure.server)} is not exposed over Tailscale, so ${nameOf(other)} cannot reach it. Turn on Expose over Tailscale on ${nameOf(failure.server)}, then link again.`
+              : `${nameOf(toKey)} cannot reach ${nameOf(server.key)}.`,
+        });
+      })
+      .finally(() => setLinkingTo(null));
   };
 
   const unlink = (target: ServerLink) => {
@@ -125,14 +129,27 @@ function ServerCard({
       {links.length > 0 && (
         <Elbow height={CAPTION_HEIGHT + links.length * LINK_ROW_HEIGHT + 16} width="w-1.5" />
       )}
-      <Select value={null} onValueChange={(key) => key !== null && link(key as string)}>
+      <Select
+        value={null}
+        disabled={linkingTo !== null}
+        onValueChange={(key) => key !== null && link(key as string)}
+      >
         <SelectTrigger
           size="sm"
           aria-label="Link with"
           className="gap-1.5 border-transparent bg-background/70 px-2 dark:bg-background/70"
         >
-          <Link2Icon className="size-3.5 text-muted-foreground" />
-          <SelectValue placeholder="Link with…" />
+          {linkingTo === null ? (
+            <>
+              <Link2Icon className="size-3.5 text-muted-foreground" />
+              <SelectValue placeholder="Link with…" />
+            </>
+          ) : (
+            <>
+              <Spinner className="size-3.5 text-muted-foreground" />
+              <span className="text-muted-foreground">Linking with {nameOf(linkingTo)}…</span>
+            </>
+          )}
         </SelectTrigger>
         <SelectContent align="start">
           {linkable.map((other) => (
@@ -294,7 +311,7 @@ function AddServerRow({
   onLine,
   onSuggestions,
 }: {
-  /** An address to add at once, from onboarding. */
+  /** An address to show in the field, from onboarding. */
   initialAddress?: string;
   onDone: () => void;
   onLine: (line: Line) => void;
@@ -325,12 +342,6 @@ function AddServerRow({
       .finally(() => setAdding(false));
   };
 
-  useMountEffect(() => {
-    if (initialAddress !== undefined) {
-      add(initialAddress);
-    }
-  });
-
   return (
     <form
       className="flex h-9 items-center gap-1 rounded-xl bg-muted pr-1 pl-2.5 ring-1 ring-ring/40"
@@ -360,11 +371,11 @@ function AddServerRow({
 export function ServersSetting({
   open,
   addOpen,
-  serverToAdd,
+  addressToRetry,
 }: {
   open: boolean;
   addOpen: boolean;
-  serverToAdd?: string;
+  addressToRetry?: string;
 }) {
   const list = useStore(servers.list, open);
   useStore(servers.bots, open);
@@ -431,7 +442,7 @@ export function ServersSetting({
         <Collapse open={adding}>
           {adding && (
             <AddServerRow
-              {...(serverToAdd === undefined ? {} : { initialAddress: serverToAdd })}
+              {...(addressToRetry === undefined ? {} : { initialAddress: addressToRetry })}
               onDone={() => setAdding(false)}
               onLine={setLine}
               onSuggestions={setSuggestions}
