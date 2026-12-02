@@ -6,7 +6,12 @@ import { useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, View, type FlatList } from "react-native";
-import { KeyboardAvoidingView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
+import {
+  KeyboardAvoidingView,
+  KeyboardController,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import Animated, {
   ReduceMotion,
   useAnimatedReaction,
@@ -37,6 +42,9 @@ import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
 import { TasksPill } from "./tasks-pill";
 import { ThreadItem } from "./thread-item";
+
+/** Closes the keyboard and takes the focus from the composer. */
+const dismissKeyboard = () => void KeyboardController.dismiss();
 
 /** A message that the operator sent from this phone, until the server's copy takes its place. */
 interface SentMessage {
@@ -200,6 +208,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     }
   };
 
+  /**
+   * Closes the keyboard on a tap in the messages, and the composer then shrinks. The list does not
+   * do this itself, because it only knows the text fields of React Native, and the composer is a
+   * native view. A tap on a message still does what it does.
+   */
+  const closeKeyboard = useTapGesture({
+    cancelsTouchesInView: false,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(dismissKeyboard);
+    },
+  });
+
   return (
     <View className="flex-1 bg-background">
       <KeyboardAvoidingView
@@ -220,36 +241,38 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             bottomRoom={listInset}
           />
         ) : (
-          <Animated.FlatList
-            ref={list}
-            inverted
-            onScroll={followScroll}
-            scrollEventThrottle={16}
-            data={newestFirst}
-            keyExtractor={(message) => message.id}
-            renderItem={({ item, index }) => (
-              <ThreadItem
-                message={item}
-                previous={newestFirst[index + 1]}
-                sending={sendingIds.has(item.id)}
-                // A bot of an added server serves its files from there.
-                origin={client.originOf(bot.id) || origin}
-                references={references}
-              />
-            )}
-            ListHeaderComponent={
-              // The messages scroll under the dock, so the newest one rests above it.
-              <Animated.View style={listInsetStyle}>
-                <Live live={thread.live} />
-              </Animated.View>
-            }
-            // The oldest message scrolls clear of the header that lies over the list on iOS.
-            ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
-            onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
-            onEndReachedThreshold={0.5}
-            keyboardDismissMode="interactive"
-            contentContainerClassName="gap-1.5 px-3 py-3"
-          />
+          <GestureDetector gesture={closeKeyboard}>
+            <Animated.FlatList
+              ref={list}
+              inverted
+              onScroll={followScroll}
+              scrollEventThrottle={16}
+              data={newestFirst}
+              keyExtractor={(message) => message.id}
+              renderItem={({ item, index }) => (
+                <ThreadItem
+                  message={item}
+                  previous={newestFirst[index + 1]}
+                  sending={sendingIds.has(item.id)}
+                  // A bot of an added server serves its files from there.
+                  origin={client.originOf(bot.id) || origin}
+                  references={references}
+                />
+              )}
+              ListHeaderComponent={
+                // The messages scroll under the dock, so the newest one rests above it.
+                <Animated.View style={listInsetStyle}>
+                  <Live live={thread.live} />
+                </Animated.View>
+              }
+              // The oldest message scrolls clear of the header that lies over the list on iOS.
+              ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
+              onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
+              onEndReachedThreshold={0.5}
+              keyboardDismissMode="interactive"
+              contentContainerClassName="gap-1.5 px-3 py-3"
+            />
+          </GestureDetector>
         )}
       </KeyboardAvoidingView>
       <TopFade />
