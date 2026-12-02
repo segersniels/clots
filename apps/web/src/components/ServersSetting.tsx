@@ -420,7 +420,7 @@ export function ServersSetting({
       <p
         role={shown.kind === "error" ? "alert" : undefined}
         className={cn(
-          "mt-0.5 px-1 text-[12.5px]",
+          "px-1 text-[12.5px]",
           shown.kind === "error" ? "text-destructive" : "text-muted-foreground",
         )}
       >
@@ -430,7 +430,7 @@ export function ServersSetting({
   }
 
   return (
-    <div className="not-first:mt-6">
+    <div className="flex flex-col gap-1 not-first:mt-6">
       <div className="flex h-7 items-center justify-between">
         <span className="px-1 text-[0.8125rem] text-muted-foreground">Servers</span>
         <Button
