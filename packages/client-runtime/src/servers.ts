@@ -53,6 +53,12 @@ export interface MergedView {
   readonly botServer: ReadonlyMap<BotId, string>;
 }
 
+/** The order of the project groups on one device: the group ids, and how many groups come before Personal. */
+export interface ProjectOrder {
+  readonly groups: ReadonlyArray<string>;
+  readonly personalIndex: number;
+}
+
 /** Checks whether two servers are linked. One side is enough, so a half-done unlink does not split a group on one device only. */
 const areLinked = (a: ServerView, b: ServerView) =>
   (b.tailnetUrl !== undefined && a.linkedUrls.includes(b.tailnetUrl)) ||
@@ -60,10 +66,14 @@ const areLinked = (a: ServerView, b: ServerView) =>
 
 /**
  * Merges the servers of the app into one sidebar. Projects with the same name merge when their servers
- * are linked, also through a third server. The groups follow the first server's order, then the groups
- * that only the other servers have. The bots of a group come in blocks per server, in the app's order.
+ * are linked, also through a third server. The groups follow `projectOrder`, this device's order, with
+ * the groups it does not know at the end. Without it, they follow the first server's order, then the
+ * groups that only the other servers have. The bots of a group come in blocks per server, in the app's order.
  */
-export const mergeServerViews = (servers: ReadonlyArray<ServerView>): MergedView => {
+export const mergeServerViews = (
+  servers: ReadonlyArray<ServerView>,
+  projectOrder: ProjectOrder | null = null,
+): MergedView => {
   const members = servers.flatMap((server) =>
     server.projects.map((project) => ({ server, project })),
   );
@@ -108,6 +118,15 @@ export const mergeServerViews = (servers: ReadonlyArray<ServerView>): MergedView
     if (server === first && first.projects.indexOf(project) < first.personalIndex) {
       personalIndex = order.length;
     }
+  }
+
+  // This device's order wins. Groups that it does not know yet, such as a new project, go to the end.
+  if (projectOrder !== null) {
+    const known = projectOrder.groups.filter((group) => order.includes(group));
+    personalIndex = projectOrder.groups
+      .slice(0, projectOrder.personalIndex)
+      .filter((group) => order.includes(group)).length;
+    order.splice(0, order.length, ...known, ...order.filter((group) => !known.includes(group)));
   }
 
   const projects = order.map((root): ProjectGroup => {
@@ -297,6 +316,9 @@ export interface Servers extends ClotsClient {
   deleteProject(groupId: string, serverKeys?: ReadonlyArray<string>): Promise<void>;
 }
 
+/** The storage key of this device's order of the project groups, and of Personal's place among them. */
+const PROJECT_ORDER_KEY = "clots.projectOrder";
+
 /** The storage key of the servers that the operator added on this device. */
 const ADDED_SERVERS_KEY = "clots.servers";
 
@@ -462,6 +484,8 @@ export const makeServers = (options: {
 
   /** The source values that the merged state was built from, so it is built again only after a change. */
   let inputs: ReadonlyArray<unknown> = [];
+  /** This device's order of the groups. A device without one shows the order of the servers. */
+  let projectOrder = readStored<ProjectOrder | null>(storage, PROJECT_ORDER_KEY, null);
   let merged = mergeServerViews([]);
   let servers: ReadonlyArray<AppServer> = [];
   const listeners = new Set<() => void>();
@@ -493,7 +517,7 @@ export const makeServers = (options: {
       remember(key);
     }
 
-    merged = mergeServerViews(keys().map(viewOf));
+    merged = mergeServerViews(keys().map(viewOf), projectOrder);
     servers = keys().map(appServerOf);
 
     return true;
@@ -805,25 +829,16 @@ export const makeServers = (options: {
     },
 
     reorderProjects: async (groupIds, personalIndex) => {
-      // Each server keeps its own order: its projects in the order of the groups, with Personal where it falls.
-      await Promise.all(
-        keys()
-          .filter((key) => stateOf(key) === "connected")
-          .map((key) => {
-            const ownIds = (ids: ReadonlyArray<string>) =>
-              ids.flatMap(
-                (groupId) =>
-                  groupById(groupId)
-                    ?.members.filter((member) => member.server === key)
-                    .map((member) => member.projectId) ?? [],
-              );
+      // The order of the groups belongs to this device, so another device keeps its own.
+      projectOrder = { groups: groupIds, personalIndex };
+      try {
+        storage.setItem(PROJECT_ORDER_KEY, JSON.stringify(projectOrder));
+      } catch {
+        // A full or blocked storage keeps the order until the app restarts.
+      }
 
-            return clientOf(key).reorderProjects(
-              ownIds(groupIds),
-              ownIds(groupIds.slice(0, personalIndex)).length,
-            );
-          }),
-      );
+      inputs = [];
+      refresh();
     },
 
     deleteProject: async (groupId, serverKeys) => {

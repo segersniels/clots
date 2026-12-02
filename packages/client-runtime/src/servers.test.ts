@@ -323,3 +323,45 @@ test("a new server links with every connected server, and the failed links come 
   ]);
   expect(failures).toEqual([]);
 });
+
+test("this device's order wins, a group it does not know goes to the end, and Personal keeps its place", () => {
+  const titus = server(
+    "titus",
+    [project("t-a", "a"), project("t-b", "b"), project("t-c", "c")],
+    [],
+  );
+  const order = { groups: ["t-c", "gone", "t-a"], personalIndex: 2 };
+
+  const merged = mergeServerViews([titus], order);
+
+  expect(merged.projects.map((group) => group.id)).toEqual(["t-c", "t-a", "t-b"]);
+  expect(merged.personalIndex).toBe(1);
+});
+
+test("a reorder stays on this device: no server gets a call, and the order survives a restart", async () => {
+  const storage = memoryStorage();
+  const connect = (origin: string) =>
+    fakeClient(origin, {
+      info: info("titus"),
+      projects: [project("t-a", "a"), project("t-b", "b")],
+    });
+  const servers = makeServers({ primaryOrigin: "https://titus.ts.net", storage, connect });
+  calls.length = 0;
+
+  await servers.reorderProjects(["t-b", "t-a"], 0);
+  const restarted = makeServers({ primaryOrigin: "https://titus.ts.net", storage, connect });
+
+  expect(calls.filter((call) => call.includes("reorderProjects"))).toEqual([]);
+  expect(servers.projects.get().map((group) => group.id)).toEqual(["t-b", "t-a"]);
+  expect(restarted.projects.get().map((group) => group.id)).toEqual(["t-b", "t-a"]);
+  expect(restarted.personalIndex.get()).toBe(0);
+});
+
+test("a device without its own order shows the servers' order, so nothing moves on the first start", () => {
+  const titus = server("titus", [project("t-b", "b"), project("t-a", "a")], [], [], 1);
+
+  const merged = mergeServerViews([titus]);
+
+  expect(merged.projects.map((group) => group.id)).toEqual(["t-b", "t-a"]);
+  expect(merged.personalIndex).toBe(1);
+});
