@@ -47,6 +47,8 @@ The sidecar also supports `--admission tailscale_identified` to allow any authen
 
 For every admitted request, the sidecar sets the `Clots-User-Login` header to the caller's Tailscale login (stripping any client-supplied value).
 
+The server also checks the address that each request is for. It accepts only a loopback address (`127.0.0.1`, `localhost`) or its own Tailscale name. Any other address receives `403 Forbidden`, with the message "clots: this page may not use this server". This blocks DNS rebinding attacks. It also blocks setups that reach the server under another name, such as the Android emulator on `10.0.2.2`, or a reverse proxy with your own domain while `CLOTS_TAILNET=off`.
+
 ## Sidecar state and cleanup
 
 The sidecar stores its Tailscale state in `~/.clots/tailscale/` and writes `status.json`, which `clots up`, `clots status`, and **Preferences** read:
