@@ -1,25 +1,48 @@
-import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, GlobeIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { useState, type FormEvent } from "react";
 
-import { ConnectServerForm, hostOf } from "@/components/ConnectServerForm.tsx";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
+import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
 
 import { desktop } from "./bridge.ts";
 import { Screen, ScreenDescription, ScreenTitle } from "./Screen.tsx";
 
+type Connection =
+  | { readonly name: "idle" }
+  | { readonly name: "connecting" }
+  | { readonly name: "failed"; readonly host: string; readonly code: string };
+
+/** Reduces an address such as `https://clots.example.ts.net/` to its host for the error message. */
+const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
 /** Adds a clots server of another machine to the app, next to the server on this machine. */
 export function RemoteSetup({ onBack }: { onBack: () => void }) {
-  const connect = async (address: string) => {
-    const result = await desktop.connect(address);
-    if (result.ok) {
-      return null;
-    }
+  const [address, setAddress] = useState("");
+  const [connection, setConnection] = useState<Connection>({ name: "idle" });
 
-    return {
-      title: `Could not reach ${hostOf(address)}`,
-      detail: "Check that the clots server runs, and that this machine is signed in to Tailscale.",
-      code: result.code,
-    };
+  const connect = async () => {
+    setConnection({ name: "connecting" });
+    const result = await desktop.connect(address);
+
+    if (!result.ok) {
+      setConnection({ name: "failed", host: hostOf(address), code: result.code });
+    }
   };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void connect();
+  };
+
+  const connecting = connection.name === "connecting";
 
   return (
     <Screen onBack={onBack}>
@@ -28,7 +51,64 @@ export function RemoteSetup({ onBack }: { onBack: () => void }) {
         Enter the address of a clots server on your tailnet. Its bots show next to the bots on this
         machine.
       </ScreenDescription>
-      <ConnectServerForm onConnect={connect} />
+
+      <form onSubmit={submit} className="mt-7">
+        <Field>
+          <FieldLabel htmlFor="address">Server address</FieldLabel>
+          <div className="flex gap-2">
+            <InputGroup className="h-10 rounded-xl border-transparent bg-muted/60 has-[[aria-invalid=true]]:border-destructive dark:bg-muted/60">
+              <InputGroupAddon>
+                <GlobeIcon />
+                <InputGroupText>https://</InputGroupText>
+              </InputGroupAddon>
+              <InputGroupInput
+                id="address"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="clots.your-tailnet.ts.net"
+                disabled={connecting}
+                aria-invalid={connection.name === "failed"}
+                autoFocus
+                spellCheck={false}
+              />
+            </InputGroup>
+            <Button
+              type="submit"
+              className="h-10 rounded-xl px-4"
+              disabled={connecting || address.trim() === ""}
+            >
+              {connecting && <Spinner />}
+              Connect
+            </Button>
+          </div>
+          <FieldDescription>
+            Find it in Preferences on the computer that runs clots.
+          </FieldDescription>
+        </Field>
+      </form>
+
+      {connection.name === "failed" && (
+        <div className="mt-5 flex gap-3 animate-in fade-in duration-150 motion-reduce:animate-none">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-destructive text-white">
+            <XIcon className="size-3.5" strokeWidth={3} />
+          </span>
+          <div className="min-w-0">
+            <p className="font-medium text-destructive">Could not reach {connection.host}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Check that the clots server runs, and that this machine is signed in to Tailscale.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void connect()}>
+                <RotateCwIcon />
+                Try again
+              </Button>
+              <code className="rounded-md bg-muted/60 px-2 py-1 font-mono text-xs select-text">
+                {connection.code}
+              </code>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="mt-10 text-sm">
         <h2 className="font-medium">No server yet?</h2>

@@ -10,14 +10,20 @@ import {
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
 import { cn } from "cn";
 import { ArrowLeftRightIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 import { servers, useStore } from "@/client.ts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { ConnectServerForm, hostOf, type ConnectFailure } from "./ConnectServerForm.tsx";
-import { Dialog } from "./Dialog.tsx";
+import {
+  ClotGroup,
+  CreateDialogForm,
+  CreateDialogHero,
+  CreateDialogName,
+} from "./CreateDialog.tsx";
+import { Dialog, DialogFooter } from "./Dialog.tsx";
 
 /** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
@@ -238,8 +244,8 @@ function LineText({ line }: { line: Line }) {
 }
 
 /**
- * The dialog that adds a server to this app, as the setup screen connects one, and whether its bots
- * work with the other bots at once. This app always has a server, so the choice always shows.
+ * The dialog that adds a server to this app, in the look of New project, and whether its bots work
+ * with the other bots at once. This app always has a server, so the choice always shows.
  */
 function AddServerDialog({
   open,
@@ -256,29 +262,6 @@ function AddServerDialog({
   onLink: (key: string) => void;
   onSuggestions: (links: ReadonlyArray<ServerLink>) => void;
 }) {
-  const [together, setTogether] = useState(true);
-
-  const add = (address: string) =>
-    servers
-      .add(address)
-      .then((suggestions): ConnectFailure | null => {
-        onSuggestions(suggestions);
-        onOpenChange(false);
-        if (together) {
-          onLink(normalizeServerUrl(address));
-        }
-
-        return null;
-      })
-      .catch((failure: AddServerFailure) =>
-        failure === "unreachable"
-          ? {
-              title: `Could not reach ${hostOf(address)}`,
-              detail: "Check that the clots server runs, and that this device is on your tailnet.",
-            }
-          : { title: addFailureText(failure, address) },
-      );
-
   return (
     // A reduced motion keeps the fade of the dialog, without its zoom.
     <Dialog
@@ -287,20 +270,100 @@ function AddServerDialog({
       onOpenChange={onOpenChange}
       className="sm:max-w-[480px] motion-reduce:data-open:zoom-in-100 motion-reduce:data-closed:zoom-out-100"
     >
-      <p className="mt-2 text-[0.9375rem] text-muted-foreground">
-        Enter the address of a clots server on your tailnet. Its bots show next to the bots on this
-        device.
-      </p>
-      <ConnectServerForm
+      <AddServerForm
         {...(initialAddress === undefined ? {} : { initialAddress })}
-        onConnect={add}
+        onAdded={(key, together, suggestions) => {
+          onSuggestions(suggestions);
+          onOpenChange(false);
+          if (together) {
+            onLink(key);
+          }
+        }}
+      />
+    </Dialog>
+  );
+}
+
+/** Holds the fields of the dialog. It mounts with the dialog, so each open starts fresh. */
+function AddServerForm({
+  initialAddress = "",
+  onAdded,
+}: {
+  initialAddress?: string;
+  onAdded: (key: string, together: boolean, suggestions: ReadonlyArray<ServerLink>) => void;
+}) {
+  const [address, setAddress] = useState(initialAddress);
+  const [together, setTogether] = useState(true);
+  const [connecting, setConnecting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const connect = (event: FormEvent) => {
+    event.preventDefault();
+    setConnecting(true);
+    setFailure(null);
+
+    // A bare host gets https://, as the server list stores it.
+    const key = normalizeServerUrl(address);
+    servers
+      .add(address)
+      .then((suggestions) => onAdded(key, together, suggestions))
+      .catch((reason: AddServerFailure) =>
+        setFailure(
+          reason === "unreachable"
+            ? `Could not reach ${key.replace(/^[a-z]+:\/\//, "")}. Check that it runs and that this device is on your tailnet.`
+            : addFailureText(reason, address),
+        ),
+      )
+      .finally(() => setConnecting(false));
+  };
+
+  return (
+    <CreateDialogForm onSubmit={connect}>
+      <CreateDialogHero>
+        <ClotGroup colors={["red", "pink", "blue"]} />
+      </CreateDialogHero>
+
+      <CreateDialogName
+        value={address}
+        onChange={(event) => {
+          setAddress(event.target.value);
+          setFailure(null);
+        }}
+        aria-label="Server address"
+        aria-invalid={failure !== null}
+        disabled={connecting}
+        spellCheck={false}
+        placeholder="clots.your-tailnet.ts.net"
+      />
+
+      {/* A failure takes the place of the hint, and a change of the address brings the hint back. */}
+      <div className="mt-[7px]">
+        {failure === null ? (
+          <p className="px-1 text-center text-[12.5px] text-muted-foreground">
+            Find it in Preferences on the computer that runs clots.
+          </p>
+        ) : (
+          <p role="alert" className="px-1 text-center text-[12.5px] text-destructive">
+            {failure}
+          </p>
+        )}
+      </div>
+
+      <DialogFooter
+        submitLabel={
+          <>
+            {connecting && <Spinner />}
+            Connect
+          </>
+        }
+        disabled={connecting || address.trim() === ""}
       >
-        <label className="mt-3 flex h-7 items-center gap-2 text-[12.5px] text-muted-foreground">
+        <label className="flex h-8 items-center gap-2 text-[12.5px] text-muted-foreground sm:mr-auto">
           <Checkbox checked={together} onCheckedChange={setTogether} />
           Let its bots work with your other bots
         </label>
-      </ConnectServerForm>
-    </Dialog>
+      </DialogFooter>
+    </CreateDialogForm>
   );
 }
 

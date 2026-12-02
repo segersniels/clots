@@ -78,7 +78,7 @@ function gazeAtCaret(event: SyntheticEvent<HTMLInputElement>): Gaze {
 }
 
 /** Holds the fields of a create dialog. Enter in a field submits it. */
-function CreateDialogForm({
+export function CreateDialogForm({
   onSubmit,
   children,
   className = "",
@@ -97,32 +97,39 @@ function CreateDialogForm({
 }
 
 /** Shows the characters at the top of a create dialog, standing on one line. */
-function CreateDialogHero({ children }: { children: ReactNode }) {
+export function CreateDialogHero({ children }: { children: ReactNode }) {
   return <div className="mt-5 mb-[22px] flex h-20 items-end justify-center gap-1">{children}</div>;
 }
 
-/** The name field of a create dialog. It has the focus when the dialog opens, and it rests lighter than the other fields. */
-function CreateDialogName(
+/**
+ * The name field of a create dialog. It has the focus when the dialog opens, and it rests lighter than
+ * the other fields. A field for something other than a name gives its own `aria-label`.
+ */
+export function CreateDialogName(
   props: Omit<ComponentProps<typeof Input>, "className" | "autoFocus" | "required">,
 ) {
   return (
     <Input
+      aria-label="Name"
       {...props}
       required
       autoFocus
-      aria-label="Name"
       className={`h-10 text-center text-[15px] md:text-[15px] ${FILLED_FIELD} bg-muted/45 dark:bg-muted/45`}
     />
   );
 }
 
-/** Shows three grey clots side by side: a group of bots, as a project is. */
-function ClotGroup() {
+/** Shows three clots side by side, grey by default: a group of bots, as a project or a server is. */
+export function ClotGroup({
+  colors = ["gray", "gray", "gray"],
+}: {
+  colors?: readonly [BotColor, BotColor, BotColor];
+}) {
   return (
     <>
-      <Character shape="drop" color="gray" size={36} />
-      <Character shape="tumble" color="gray" size={50} />
-      <Character shape="bean" color="gray" size={40} />
+      <Character shape="drop" color={colors[0]} size={36} />
+      <Character shape="tumble" color={colors[1]} size={50} />
+      <Character shape="bean" color={colors[2]} size={40} />
     </>
   );
 }

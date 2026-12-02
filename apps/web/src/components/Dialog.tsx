@@ -91,7 +91,8 @@ export function DialogFooter({
   children,
   className = "mt-[30px]",
 }: {
-  submitLabel: string;
+  /** The text of the submit button, or the text with a spinner while it works. */
+  submitLabel: ReactNode;
   disabled: boolean;
   children?: ReactNode;
   className?: string;
