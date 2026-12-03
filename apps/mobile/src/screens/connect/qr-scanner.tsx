@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
-import { StatusBar } from "expo-status-bar";
+import { setStatusBarStyle } from "expo-status-bar";
 import { CameraOff, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { AppState, Linking, Modal, Pressable, View } from "react-native";
@@ -59,6 +59,8 @@ export function QrScanner({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
+      // The modal of iOS keeps the status bar of the screen under it, unless the style changes after it shows.
+      onShow={() => setStatusBarStyle("light", true)}
     >
       <ScannerBody onClose={onClose} onScan={onScan} />
     </Modal>
@@ -93,6 +95,7 @@ function ScannerBody({
     return () => {
       subscription.remove();
       clearTimeout(wrongTimer.current);
+      setStatusBarStyle("auto", true);
     };
   });
 
@@ -224,7 +227,6 @@ function ScannerBody({
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "black" }}>
-      <StatusBar style="light" />
       <GestureDetector gesture={swipeDown}>
         <Animated.View className="flex-1 bg-black" style={followFinger}>
           {content}
