@@ -2,7 +2,7 @@ import { addFailureText, SELF_HOSTING_GUIDE, type AddServerFailure } from "@clot
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowUpRight, Globe, RotateCw, X } from "lucide-react-native";
+import { ArrowUpRight, Globe, RotateCw, ScanQrCode, X } from "lucide-react-native";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, ScrollView, Text as ReactNativeText, View } from "react-native";
 import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
@@ -18,6 +18,8 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { addServer, WorkTogetherCheckbox } from "@/screens/account/servers";
 import { connectToServer, server, toServerOrigin } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
+
+import { QrScanner } from "./qr-scanner";
 
 /** Where the screen is in a connection to the server that the operator entered. */
 type Connection =
@@ -96,6 +98,7 @@ export function Connect() {
   const [together, setTogether] = useState(true);
   const [connection, setConnection] = useState<Connection>({ name: "idle" });
   const [keyboardShown, setKeyboardShown] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const muted = useCssVariable("--muted");
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -125,12 +128,13 @@ export function Connect() {
     setConnection({ name: "failed", title, code });
   };
 
-  const connect = async () => {
-    if (empty || connecting) {
+  /** Connects to the address in the field, or to a scanned address, which the field does not hold yet. */
+  const connect = async (typed = scheme + address) => {
+    if (hostOf(typed).trim() === "" || connecting) {
       return;
     }
 
-    const origin = toServerOrigin(scheme + address);
+    const origin = toServerOrigin(typed);
     setConnection({ name: "connecting" });
     const error = await findConnectionError(origin);
 
@@ -162,6 +166,15 @@ export function Connect() {
     // The operator just chose this server, so now is the moment to ask for its notifications.
     registerPhone(server.get()!.client, true).catch(() => undefined);
     router.replace("/");
+  };
+
+  /** Shows a scanned address in the field, as if the operator typed it, and connects to it at once. */
+  const takeScan = (scanned: string) => {
+    setScanning(false);
+    const typed = splitScheme(scanned);
+    setScheme(typed.scheme ?? scheme);
+    setAddress(typed.rest.replace(/\/+$/, ""));
+    void connect(scanned);
   };
 
   return (
@@ -233,9 +246,20 @@ export function Connect() {
                 // Android gives a text field a padding of its own, which would move the text off the middle.
                 style={{ padding: 0 }}
               />
+              {!connecting && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan QR code"
+                  onPress={() => setScanning(true)}
+                  hitSlop={13}
+                  className="active:opacity-70"
+                >
+                  <ScanQrCode size={18} color={foreground} />
+                </Pressable>
+              )}
             </View>
             <Text className="text-sm text-muted-foreground">
-              Find it in Preferences on the computer that runs clots.
+              Find it in Preferences on the computer that runs clots, or scan its QR code.
             </Text>
             {adding && <WorkTogetherCheckbox checked={together} onChange={setTogether} />}
           </View>
@@ -337,6 +361,7 @@ export function Connect() {
           )}
         </View>
       </ScrollView>
+      <QrScanner open={scanning} onClose={() => setScanning(false)} onScan={takeScan} />
     </KeyboardAvoidingView>
   );
 }
