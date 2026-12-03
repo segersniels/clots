@@ -33,8 +33,8 @@ export function Switch({
       onValueChange={onValueChange}
       accessibilityLabel={accessibilityLabel}
       disabled={disabled}
-      // The smaller switch of iOS is about 21 points high, so the slop gives a tap target of 44 points.
-      hitSlop={{ top: 12, bottom: 12 }}
+      // The slop scales with the switch, so 28 + 14 + 14 points at 0.8 gives a tap target of about 45 points.
+      hitSlop={{ top: 14, bottom: 14 }}
       // The switch of iOS aligns itself to the top of its row, so it takes the alignment of the row back.
       style={{
         alignSelf: "auto",
