@@ -1,10 +1,11 @@
 import { addFailureText, SELF_HOSTING_GUIDE, type AddServerFailure } from "@clots/client-runtime";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ArrowUpRight, Globe, RotateCw, ScanQrCode, X } from "lucide-react-native";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Pressable, ScrollView, Text as ReactNativeText, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Text as ReactNativeText, View } from "react-native";
 import { KeyboardAvoidingView, KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { Easing, FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,8 +19,6 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { addServer, WorkTogetherCheckbox } from "@/screens/account/servers";
 import { connectToServer, server, toServerOrigin } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
-
-import { QrScanner } from "./qr-scanner";
 
 /** Where the screen is in a connection to the server that the operator entered. */
 type Connection =
@@ -38,6 +37,9 @@ const FAILURE_IN = FadeIn.duration(150)
 
 /** Reduces an address such as `https://clots.example.ts.net/` to its host, for the field and the error message. */
 const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+/** Checks whether a QR code holds a web address, which is what Preferences shows for a server. */
+const isServerAddress = (data: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(data);
 
 /** Splits a typed address into its scheme, such as `http://`, and the rest. An address with no scheme has none. */
 const splitScheme = (address: string) => {
@@ -98,7 +100,10 @@ export function Connect() {
   const [together, setTogether] = useState(true);
   const [connection, setConnection] = useState<Connection>({ name: "idle" });
   const [keyboardShown, setKeyboardShown] = useState(false);
-  const [scanning, setScanning] = useState(false);
+  const [, requestCameraPermission] = useCameraPermissions();
+  const scanSubscription = useRef<ReturnType<typeof CameraView.onModernBarcodeScanned> | null>(
+    null,
+  );
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const muted = useCssVariable("--muted");
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -120,6 +125,7 @@ export function Connect() {
     return () => {
       shows.remove();
       hides.remove();
+      scanSubscription.current?.remove();
     };
   });
 
@@ -168,9 +174,57 @@ export function Connect() {
     router.replace("/");
   };
 
+  /** Opens the scanner of the system: VisionKit on iOS and the Google code scanner on Android. */
+  const scan = async () => {
+    // The scanner of iOS needs the camera, and the Google code scanner of Android needs no permission.
+    if (process.env.EXPO_OS === "ios") {
+      const permission = await requestCameraPermission();
+
+      if (!permission.granted) {
+        Alert.alert(
+          "Camera is off",
+          "Allow the camera for Clots in Settings to scan the QR code of a server.",
+          [
+            { text: "Cancel", style: "cancel" },
+            { text: "Open Settings", onPress: () => void Linking.openSettings() },
+          ],
+        );
+
+        return;
+      }
+    }
+
+    // An operator who closed the last scanner left its listener, so a new scan replaces it.
+    scanSubscription.current?.remove();
+    scanSubscription.current = CameraView.onModernBarcodeScanned(({ data }) => takeScan(data));
+
+    try {
+      await CameraView.launchScanner({ barcodeTypes: ["qr"] });
+    } catch {
+      scanSubscription.current.remove();
+      scanSubscription.current = null;
+      fail("This phone cannot scan QR codes", null);
+    }
+  };
+
   /** Shows a scanned address in the field, as if the operator typed it, and connects to it at once. */
-  const takeScan = (scanned: string) => {
-    setScanning(false);
+  const takeScan = (data: string) => {
+    // The scanner reports a code many times a second, so only the first one of a scan counts.
+    if (scanSubscription.current === null) {
+      return;
+    }
+
+    scanSubscription.current.remove();
+    scanSubscription.current = null;
+    void CameraView.dismissScanner();
+    const scanned = data.trim();
+
+    if (!isServerAddress(scanned)) {
+      fail("This QR code is not a clots server address", null);
+
+      return;
+    }
+
     const typed = splitScheme(scanned);
     setScheme(typed.scheme ?? scheme);
     setAddress(typed.rest.replace(/\/+$/, ""));
@@ -246,11 +300,11 @@ export function Connect() {
                 // Android gives a text field a padding of its own, which would move the text off the middle.
                 style={{ padding: 0 }}
               />
-              {!connecting && (
+              {!connecting && CameraView.isModernBarcodeScannerAvailable && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Scan QR code"
-                  onPress={() => setScanning(true)}
+                  onPress={() => void scan()}
                   hitSlop={13}
                   className="active:opacity-70"
                 >
@@ -302,27 +356,32 @@ export function Connect() {
                     Check that the clots server runs, and that this phone is signed in to Tailscale.
                   </Text>
                 )}
-                <View className="mt-3 flex-row flex-wrap items-center gap-2">
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void connect()}
-                    hitSlop={6}
-                    className="h-8 flex-row items-center gap-1.5 rounded-[10px] bg-secondary px-2.5 active:opacity-70"
-                  >
-                    <RotateCw size={14} color={foreground} />
-                    <Text className="text-sm font-medium text-foreground">Try again</Text>
-                  </Pressable>
-                  {connection.code !== null && (
-                    <View className="rounded-md px-2 py-1" style={{ backgroundColor: fieldFill }}>
-                      <ReactNativeText
-                        selectable
-                        style={{ fontFamily: MONO_FAMILY, fontSize: 12, color: foreground }}
+                {/* A failed scan leaves the field empty, so there is no address to try again. */}
+                {(!empty || connection.code !== null) && (
+                  <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                    {!empty && (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => void connect()}
+                        hitSlop={6}
+                        className="h-8 flex-row items-center gap-1.5 rounded-[10px] bg-secondary px-2.5 active:opacity-70"
                       >
-                        {connection.code}
-                      </ReactNativeText>
-                    </View>
-                  )}
-                </View>
+                        <RotateCw size={14} color={foreground} />
+                        <Text className="text-sm font-medium text-foreground">Try again</Text>
+                      </Pressable>
+                    )}
+                    {connection.code !== null && (
+                      <View className="rounded-md px-2 py-1" style={{ backgroundColor: fieldFill }}>
+                        <ReactNativeText
+                          selectable
+                          style={{ fontFamily: MONO_FAMILY, fontSize: 12, color: foreground }}
+                        >
+                          {connection.code}
+                        </ReactNativeText>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             </Animated.View>
           )}
@@ -361,7 +420,6 @@ export function Connect() {
           )}
         </View>
       </ScrollView>
-      <QrScanner open={scanning} onClose={() => setScanning(false)} onScan={takeScan} />
     </KeyboardAvoidingView>
   );
 }
