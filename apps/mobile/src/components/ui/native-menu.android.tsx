@@ -75,6 +75,7 @@ export function NativeMenu({
   const [submenu, setSubmenu] = useState<MenuAction | null>(null);
   const popover = useCssVariable("--popover");
   const foreground = useCssVariable("--foreground");
+  const mutedForeground = useCssVariable("--muted-foreground");
   const destructive = useCssVariable("--destructive");
   const border = useCssVariable("--border");
 
@@ -101,7 +102,7 @@ export function NativeMenu({
     return (
       <DropdownMenuItem
         key={id}
-        elementColors={{ textColor }}
+        elementColors={{ textColor, disabledTextColor: mutedForeground }}
         enabled={!action.attributes?.disabled}
         onClick={() => {
           if (action.subactions?.length) {

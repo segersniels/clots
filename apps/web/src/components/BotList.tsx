@@ -6,7 +6,8 @@ import {
   formatRecent,
   groupBots,
   groupOrder,
-  groupServersLabel,
+  projectLocations,
+  projectServerLabel,
   hasContent,
   moodOf,
   needsOperator,
@@ -14,7 +15,7 @@ import {
   PINNED,
   type BotGroups as Groups,
   type BotRow as Row,
-  type GroupServersLabel,
+  type ProjectLocation,
   type ProjectGroup,
 } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
@@ -51,13 +52,13 @@ import {
   PencilLineIcon,
   PlusIcon,
   SearchIcon,
-  ServerIcon,
 } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { HOVER_CARD, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -81,10 +82,6 @@ import {
 
 /** The line of an empty group. It sits on the label line, like the empty lines of the details pane. */
 const EMPTY_HINT = "px-1 text-sm text-muted-foreground";
-
-/** The card that shows on hover over a bot, in the style of the pinned bots' card. */
-const HOVER_CARD =
-  "origin-(--transform-origin) rounded-xl bg-popover px-3 py-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100";
 
 /**
  * The label row of a group: 28 px high, with its text on the label line. The hover background reaches
@@ -1086,76 +1083,68 @@ function GroupToggle({
   open,
   onToggle,
   rows,
-  title,
-  servers,
-  labeled = false,
+  serverLabel = null,
+  locations,
 }: {
   name: string;
   open: boolean;
   onToggle: () => void;
   rows: ReadonlyArray<Row>;
-  title?: string;
-  /** Marks a group that more than one server holds, or names the servers of a group that this device does not have. */
-  servers?: ReactNode;
-  /** A label with server names follows the name. The name keeps most of the row, and the label truncates first. */
-  labeled?: boolean;
+  /** The name of the one server of a project that this device does not have. */
+  serverLabel?: string | null;
+  /** The servers of a project with its directory on each, which the hover lists. Personal has none. */
+  locations?: ReadonlyArray<ProjectLocation>;
 }) {
   // A closed group hides the dots of its bots, so the header shows one for them.
   const dotShown =
     !open && rows.some((row) => needsOperator(row.bot) || row.clones.some(needsOperator));
 
   // The right padding puts the dot in the same column as the dots of the bot rows.
-  return (
+  const toggle = (
     <button
       type="button"
       aria-expanded={open}
       onClick={onToggle}
       className={`${GROUP_LABEL} gap-1.5 pr-4 pl-2.5 text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent`}
-      title={title}
     >
       <ChevronDownIcon
         className={`size-3.5 shrink-0 transition-[rotate] duration-200 ease-out motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
       />
-      <span className={labeled ? "max-w-[60%] shrink-0 truncate" : "truncate"}>{name}</span>
-      {servers}
+      {/* The name keeps most of the row, and the server label truncates first. */}
+      <span className={serverLabel === null ? "truncate" : "max-w-[60%] shrink-0 truncate"}>
+        {name}
+      </span>
+      {serverLabel !== null && <span className="min-w-0 truncate opacity-55">{serverLabel}</span>}
       {dotShown && <span className="ml-auto size-2 shrink-0 rounded-full bg-attention" />}
     </button>
+  );
+
+  if (locations === undefined) {
+    return toggle;
+  }
+
+  // The header fills the width of the sidebar, so the tooltip opens at the pointer, not at the middle of the row.
+  return (
+    <Tooltip trackCursorAxis="x">
+      <TooltipTrigger render={toggle} />
+      <TooltipContent>
+        <p className="truncate text-sm font-medium">{name}</p>
+        <ul className="mt-1 flex flex-col gap-0.5 text-[0.8125rem]">
+          {locations.map((location, index) => (
+            <li key={index}>
+              {location.server}{" "}
+              <span className="break-all text-muted-foreground">
+                {location.directory ?? "No directory"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 /** Shows one project as a header that opens and closes the list of its bots. */
-/**
- * Marks a group's servers after its name. A group that this device does not have, or whose name
- * another visible group has, shows the names of its servers. Otherwise a group on more than one server
- * shows an icon. They never show together.
- */
-function GroupServers({ group, label }: { group: ProjectGroup; label: GroupServersLabel | null }) {
-  const list = useStore(servers.list);
-  const nameOf = (key: string) => list.find((server) => server.key === key)?.name ?? key;
-
-  if (label !== null) {
-    return (
-      <span className="min-w-0 truncate opacity-55" title={label.title}>
-        {label.text}
-      </span>
-    );
-  }
-
-  const others = [...new Set(group.members.slice(1).map((member) => nameOf(member.server)))];
-  if (others.length === 0) {
-    return null;
-  }
-
-  return (
-    <ServerIcon
-      className="size-3 shrink-0 opacity-70"
-      aria-label={`Also on ${others.join(" and ")}`}
-    >
-      <title>{`Also on ${others.join(" and ")}`}</title>
-    </ServerIcon>
-  );
-}
-
 function ProjectSection({
   project,
   rows,
@@ -1170,7 +1159,6 @@ function ProjectSection({
   const [open, toggleOpen] = useGroupOpen(project.id);
   const [renaming, setRenaming] = useState(false);
   const serverList = useStore(servers.list);
-  const serverLabel = groupServersLabel(project, serverList);
   const projectRename = useProjectRename(project);
   const renameField = useRef<HTMLInputElement>(null);
 
@@ -1202,9 +1190,8 @@ function ProjectSection({
                   open={open}
                   onToggle={toggleOpen}
                   rows={rows}
-                  {...(project.directory === null ? {} : { title: project.directory })}
-                  servers={<GroupServers group={project} label={serverLabel} />}
-                  labeled={serverLabel !== null}
+                  serverLabel={projectServerLabel(project, serverList)}
+                  locations={projectLocations(project, serverList)}
                 />
               )}
             </ProjectMenu>

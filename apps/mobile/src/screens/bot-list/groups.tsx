@@ -2,11 +2,11 @@ import "expo-sqlite/localStorage/install";
 
 import {
   needsOperator,
+  projectServerLabel,
   type BotRow as Row,
   type ProjectGroup,
   type Servers,
 } from "@clots/client-runtime";
-import { Server as ServerIcon } from "lucide-react-native";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -17,7 +17,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 
 import { BOT_ROWS, BotRow, CloneGroup } from "./bot-row";
-import { otherServers, ProjectMenu, renameWithConfirm } from "./project-menu";
+import { ProjectMenu, renameWithConfirm } from "./project-menu";
 import { SwipeDismissLayer } from "./swipe-row";
 import { Text, TextInput } from "@/components/ui/text";
 
@@ -159,14 +159,11 @@ export function BotGroup({
   const [open, toggleOpen] = useGroupOpen(group);
   const [renaming, setRenaming] = useState(false);
   const list = useStore(client.list);
-  const muted = useCssVariable("--muted-foreground");
-  const others = project === undefined ? [] : otherServers(project, list);
-  let suffix: ReactNode = null;
-  if (project?.label != null) {
-    suffix = <Text className="text-sm text-muted-foreground opacity-55">{project.label}</Text>;
-  } else if (others.length > 0) {
-    suffix = <ServerIcon size={12} color={muted} style={{ opacity: 0.7 }} />;
-  }
+  const serverLabel = project === undefined ? null : projectServerLabel(project, list);
+  const suffix =
+    serverLabel === null ? null : (
+      <Text className="text-sm text-muted-foreground opacity-55">{serverLabel}</Text>
+    );
 
   const rename = renameWithConfirm(client, project, list);
   const toggle = (

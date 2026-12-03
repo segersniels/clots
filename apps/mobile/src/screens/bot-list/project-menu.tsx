@@ -1,5 +1,6 @@
 import {
   describeProjectDelete,
+  projectLocations,
   type AppServer,
   type ProjectGroup,
   type Servers,
@@ -24,12 +25,6 @@ const joinNames = (names: ReadonlyArray<string>) =>
 const serversOf = (project: ProjectGroup) => [
   ...new Set(project.members.map((member) => member.server)),
 ];
-
-/** Names the servers of a group after its first one, for "Also on titus". */
-export const otherServers = (project: ProjectGroup, list: ReadonlyArray<AppServer>) =>
-  serversOf(project)
-    .slice(1)
-    .map((key) => nameOf(list, key));
 
 /**
  * Renames a group on its servers, after an alert when that is not plain: a server of the group is
@@ -104,7 +99,6 @@ export function ProjectMenu({
   const router = useRouter();
   const list = useStore(client.list);
   const members = serversOf(project);
-  const others = otherServers(project, list);
 
   /** Asks before a delete. Without `servers`, the project goes from each of its servers. */
   const confirmDelete = (servers?: ReadonlyArray<string>) => {
@@ -155,19 +149,26 @@ export function ProjectMenu({
           attributes: { destructive: true },
         };
 
-  // A phone has no hover, so the menu title carries what the web client shows on hover.
-  let title = "";
-  if (project.label !== null) {
-    title = `Another server. Let ${project.label} work with your other servers in Account to merge these projects.`;
-  } else if (others.length > 0) {
-    title = `Also on ${joinNames(others)}`;
-  }
+  /**
+   * A phone has no hover, so the menu lists what the web client shows on hover. The rows only
+   * inform, so they are disabled.
+   */
+  const locationsAction: MenuAction = {
+    id: "locations",
+    title: "",
+    displayInline: true,
+    subactions: projectLocations(project, list).map((location, index) => ({
+      id: `location:${index}`,
+      title: `${location.server} · ${location.directory ?? "No directory"}`,
+      attributes: { disabled: true },
+    })),
+  };
 
   return (
     <NativeMenu
       shouldOpenOnLongPress
-      title={title}
       actions={[
+        locationsAction,
         {
           id: "edit",
           title: "",

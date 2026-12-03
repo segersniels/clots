@@ -34,6 +34,8 @@ export interface ServerView {
 export interface ProjectMember {
   readonly server: string;
   readonly projectId: string;
+  /** The project's directory on that server, or null when it has none. */
+  readonly directory: string | null;
 }
 
 /**
@@ -42,8 +44,6 @@ export interface ProjectMember {
  */
 export interface ProjectGroup extends Project {
   readonly members: ReadonlyArray<ProjectMember>;
-  /** The names of its servers, when an unlinked server has a group with the same name. Otherwise null. */
-  readonly label: string | null;
 }
 
 /** The sidebar of all servers: the groups, the place of Personal, and the bots with the group as their project. */
@@ -140,20 +140,14 @@ export const mergeServerViews = (
 
   const projects = order.map((root): ProjectGroup => {
     const [head, ...rest] = groups.get(root)!;
-    const clashes = order.filter(
-      (other) => groups.get(other)![0]!.project.name === head!.project.name,
-    );
-    const isFirstOfName = clashes[0] === root;
 
     return {
       ...head!.project,
       members: [head!, ...rest].map((member) => ({
         server: member.server.key,
         projectId: member.project.id,
+        directory: member.project.directory,
       })),
-      label: isFirstOfName
-        ? null
-        : [...new Set([head!, ...rest].map((member) => member.server.name))].join(", "),
     };
   });
 
@@ -304,42 +298,43 @@ export const linkFailureText = (
   }
 };
 
-/** What the sidebar shows after a group's name: the names of its servers, and their hover. */
-export interface GroupServersLabel {
-  readonly text: string;
-  readonly title: string;
+/** One server of a project, as its hover and its menu list it. */
+export interface ProjectLocation {
+  readonly server: string;
+  readonly directory: string | null;
 }
 
+/** Finds a home directory at the start of a path on Linux or macOS. */
+const HOME_DIRECTORY = /^\/(?:home|Users)\/[^/]+(?=\/|$)/;
+
 /**
- * Names the servers of a group when two visible groups share its name, or when this device does not
- * have the group. This device is the first server of the list: the desktop app's own server, or the
- * page's server on the web. Otherwise it gives null.
+ * Lists the servers of a project, each with the project's directory on it. A home directory shows as
+ * `~`, so a path fits in the hover and in the menu of a phone.
  */
-export const groupServersLabel = (
+export const projectLocations = (
   group: ProjectGroup,
   list: ReadonlyArray<AppServer>,
-): GroupServersLabel | null => {
-  if (group.label !== null) {
-    return {
-      text: group.label,
-      title: `Another server. Let ${group.label} work with this device in Preferences to merge these projects.`,
-    };
-  }
+): ReadonlyArray<ProjectLocation> =>
+  group.members.map((member) => ({
+    server: list.find((server) => server.key === member.server)?.name ?? member.server,
+    directory: member.directory?.replace(HOME_DIRECTORY, "~") ?? null,
+  }));
 
-  const thisDevice = list[0]?.key;
-  if (group.members.some((member) => member.server === thisDevice)) {
+/**
+ * Names the server of a project that lives on one server only, when that server is not this device.
+ * This device is the first server of the list: the desktop app's own server, the page's server on
+ * the web, or the first server of the phone on mobile. A project on several servers has no label, because its hover lists them.
+ */
+export const projectServerLabel = (
+  group: ProjectGroup,
+  list: ReadonlyArray<AppServer>,
+): string | null => {
+  const [only, ...others] = new Set(group.members.map((member) => member.server));
+  if (only === undefined || others.length > 0 || only === list[0]?.key) {
     return null;
   }
 
-  const names = [
-    ...new Set(
-      group.members.map(
-        (member) => list.find((server) => server.key === member.server)?.name ?? member.server,
-      ),
-    ),
-  ];
-
-  return { text: names.join(", "), title: `Only on ${names.join(" and ")}` };
+  return list.find((server) => server.key === only)?.name ?? only;
 };
 
 /** The part of `localStorage` that the server list uses. Mobile passes its own. */

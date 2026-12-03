@@ -7,7 +7,8 @@ import { makeBackoff, retryDelayMs } from "./backoff.ts";
 import { groupBots, PINNED } from "./bot-groups.ts";
 import type { ClotsClient, ClotsClientOptions } from "./client.ts";
 import {
-  groupServersLabel,
+  projectLocations,
+  projectServerLabel,
   makeServers,
   mergeServerViews,
   serverPairs,
@@ -50,9 +51,9 @@ test("one server shows as today: its projects, its order and its bots", () => {
   );
   const merged = mergeServerViews([titus]);
 
-  expect(merged.projects.map((group) => [group.id, group.name, group.label])).toEqual([
-    ["p1", "clots", null],
-    ["p2", "yapper", null],
+  expect(merged.projects.map((group) => [group.id, group.name])).toEqual([
+    ["p1", "clots"],
+    ["p2", "yapper"],
   ]);
   expect(merged.personalIndex).toBe(1);
   expect(merged.bots).toEqual(titus.bots);
@@ -66,8 +67,8 @@ test("linked servers merge a project with the same name into one group, in block
   expect(merged.projects).toHaveLength(1);
   expect(merged.projects[0]!.id).toBe("t-clots");
   expect(merged.projects[0]!.members).toEqual([
-    { server: titus.key, projectId: "t-clots" },
-    { server: mbp.key, projectId: "m-clots" },
+    { server: titus.key, projectId: "t-clots", directory: null },
+    { server: mbp.key, projectId: "m-clots", directory: null },
   ]);
   expect(merged.bots.map((each) => [each.id, each.projectId])).toEqual([
     ["t1", "t-clots"],
@@ -76,16 +77,16 @@ test("linked servers merge a project with the same name into one group, in block
   expect(merged.botServer.get("m1" as BotId)).toBe(mbp.key);
 });
 
-test("unlinked servers keep same-name projects apart, and the other server's group gets its name", () => {
+test("unlinked servers keep same-name projects apart", () => {
   const titus = server("titus", [project("t-clots", "clots"), project("t-site", "site")], []);
   const mbp = server("mbp", [project("m-clots", "clots"), project("m-ios", "ios")], []);
   const merged = mergeServerViews([titus, mbp]);
 
-  expect(merged.projects.map((group) => [group.id, group.label])).toEqual([
-    ["t-clots", null],
-    ["t-site", null],
-    ["m-clots", "mbp"],
-    ["m-ios", null],
+  expect(merged.projects.map((group) => group.id)).toEqual([
+    "t-clots",
+    "t-site",
+    "m-clots",
+    "m-ios",
   ]);
 });
 
@@ -311,7 +312,7 @@ test("a rename to the name of a project on a linked server says that the groups 
   });
 
   expect(servers.mergesWith("t-clots", "clots-ios")).toEqual([
-    { server: "https://mbp.ts.net", projectId: "m-ios" },
+    { server: "https://mbp.ts.net", projectId: "m-ios", directory: null },
   ]);
   expect(servers.mergesWith("t-clots", "other")).toEqual([]);
 });
@@ -607,42 +608,73 @@ test("a hidden server leaves the list at once, and only a connected one is asked
   expect(calls).toEqual(['mbp unregisterPushDevice ["token"]', "pi dispose []", "mbp dispose []"]);
 });
 
-test("a group that this device does not have names its servers, and a group on this device has no label", () => {
-  const mbp = server("mbp", [project("m-site", "site")], [], ["titus", "yapper"]);
+test("only a project on one server that is not this device names its server", () => {
+  const mbp = server(
+    "mbp",
+    [project("m-site", "site"), project("m-notes", "notes")],
+    [],
+    ["titus"],
+  );
   const titus = server(
     "titus",
     [project("t-clots", "clots"), project("t-site", "site")],
     [],
     ["mbp", "yapper"],
   );
-  const yapper = server("yapper", [project("y-clots", "clots")], [], ["mbp"]);
+  const yapper = server(
+    "yapper",
+    [project("y-clots", "clots"), project("y-blog", "blog")],
+    [],
+    ["titus"],
+  );
   const list = [appServer("mbp"), appServer("titus"), appServer("yapper")];
   const merged = mergeServerViews([mbp, titus, yapper]);
   const labelOf = (name: string) =>
-    groupServersLabel(
+    projectServerLabel(
       merged.projects.find((group) => group.name === name)!,
       list,
     );
 
+  expect(labelOf("notes")).toBeNull();
   expect(labelOf("site")).toBeNull();
-  expect(labelOf("clots")).toEqual({ text: "titus, yapper", title: "Only on titus and yapper" });
+  expect(labelOf("clots")).toBeNull();
+  expect(labelOf("blog")).toBe("yapper");
 });
 
-test("a group whose name another visible group has keeps the hint to link the servers", () => {
+test("each of two unlinked same-name projects follows the same rule as any other project", () => {
   const mbp = server("mbp", [project("m-clots", "clots")], []);
   const titus = server("titus", [project("t-clots", "clots")], []);
   const merged = mergeServerViews([mbp, titus]);
   const labels = merged.projects.map((group) =>
-    groupServersLabel(group, [appServer("mbp"), appServer("titus")]),
+    projectServerLabel(group, [appServer("mbp"), appServer("titus")]),
   );
 
-  expect(labels).toEqual([
-    null,
-    {
-      text: "titus",
-      title:
-        "Another server. Let titus work with this device in Preferences to merge these projects.",
-    },
+  expect(labels).toEqual([null, "titus"]);
+});
+
+test("a project lists each of its servers with its directory there, with a home directory as ~", () => {
+  const mbp = server(
+    "mbp",
+    [{ id: "m-clots", name: "clots", directory: "/Users/n/clots" }],
+    [],
+    ["titus"],
+  );
+  const titus = server("titus", [project("t-clots", "clots")], [], ["mbp", "pi", "box"]);
+  const pi = server("pi", [{ id: "p-clots", name: "clots", directory: "/home/pi" }], [], ["titus"]);
+  const box = server(
+    "box",
+    [{ id: "b-clots", name: "clots", directory: "/srv/clots" }],
+    [],
+    ["titus"],
+  );
+  const merged = mergeServerViews([mbp, titus, pi, box]);
+  const list = [appServer("mbp"), appServer("titus"), appServer("pi"), appServer("box")];
+
+  expect(projectLocations(merged.projects[0]!, list)).toEqual([
+    { server: "mbp", directory: "~/clots" },
+    { server: "titus", directory: null },
+    { server: "pi", directory: "~" },
+    { server: "box", directory: "/srv/clots" },
   ]);
 });
 
