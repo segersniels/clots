@@ -20,12 +20,8 @@ const RECONNECT_IN = FadeIn.duration(200).delay(400).reduceMotion(ReduceMotion.S
 const RECONNECT_OUT = FadeOut.duration(150).reduceMotion(ReduceMotion.System);
 
 /** Shows a spinner while the app has no connection to its first server and tries again. */
-function ReconnectIndicator({ client }: { client: Server["client"] }) {
-  const connection = useStore(client.connection);
+function ReconnectIndicator() {
   const muted = useCssVariable("--muted-foreground");
-  if (connection === "connected") {
-    return null;
-  }
 
   return (
     <Animated.View
@@ -42,23 +38,37 @@ function ReconnectIndicator({ client }: { client: Server["client"] }) {
 /** Shows the home of the app: the bot list under a header with the account, search and "new". */
 export function BotListScreen({ server }: { server: Server }) {
   const account = useAccount(server.client);
+  const reconnecting = useStore(server.client.connection) !== "connected";
+  const accountButton = (
+    <Link href="/account" asChild>
+      <Pressable accessibilityRole="button" accessibilityLabel="Account" hitSlop={6}>
+        <UsageGauge account={account} />
+      </Pressable>
+    </Link>
+  );
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerLeft: () => (
-            <View className="flex-row items-center gap-2.5">
-              <Link href="/account" asChild>
-                <Pressable accessibilityRole="button" accessibilityLabel="Account" hitSlop={6}>
-                  <UsageGauge account={account} />
-                </Pressable>
-              </Link>
-              <ReconnectIndicator client={server.client} />
-            </View>
-          ),
-        }}
-      />
+      {process.env.EXPO_OS === "ios" ? (
+        // The glass of iOS takes all of a custom header view, so the spinner is an item of its own without glass.
+        <Stack.Toolbar placement="left">
+          <Stack.Toolbar.View>{accountButton}</Stack.Toolbar.View>
+          <Stack.Toolbar.View hidden={!reconnecting} hidesSharedBackground>
+            <ReconnectIndicator />
+          </Stack.Toolbar.View>
+        </Stack.Toolbar>
+      ) : (
+        <Stack.Screen
+          options={{
+            headerLeft: () => (
+              <View className="flex-row items-center gap-2.5">
+                {accountButton}
+                {reconnecting && <ReconnectIndicator />}
+              </View>
+            ),
+          }}
+        />
+      )}
       <HeaderActions />
       <BotList server={server} />
       <TopFade />
