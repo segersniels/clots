@@ -9,7 +9,7 @@ import {
 } from "@clots/client-runtime";
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
 import { cn } from "cn";
-import { ArrowLeftRightIcon, PlusIcon, XIcon } from "lucide-react";
+import { ArrowLeftRightIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { servers, useStore } from "@/client.ts";
@@ -73,6 +73,10 @@ function ServerState({ server }: { server: AppServer }) {
  * own server can go too: the Clots app forgets it and asks again where the bots run.
  */
 function ServerRow({ server, remoteOnly }: { server: AppServer; remoteOnly: boolean }) {
+  // An added server that stays away waits minutes between tries, so the operator can ask for one now. The page's own server tries every few seconds.
+  const canRetry =
+    !server.primary && (server.state === "offline" || server.state === "cannot_connect");
+
   return (
     <div className="flex h-9 items-center gap-0.5 rounded-xl bg-muted/60 pr-1 pl-2.5">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem]">
@@ -89,6 +93,17 @@ function ServerRow({ server, remoteOnly }: { server: AppServer; remoteOnly: bool
           <ServerState server={server} />
         </span>
       </span>
+      {canRetry && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Retry now"
+          title="Retry now"
+          onClick={() => servers.wake()}
+        >
+          <RefreshCwIcon className="text-muted-foreground" />
+        </Button>
+      )}
       {(!server.primary || remoteOnly) && (
         <Button
           variant="ghost"

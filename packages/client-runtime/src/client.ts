@@ -171,12 +171,18 @@ class Rpc extends Context.Service<
 
 type RpcService = Rpc["Service"];
 
+/** How a client connects. Each option falls back to Effect's default. */
+export interface ClotsClientOptions {
+  /** When the socket opens again after a failure. The default tries at most every 5 seconds, without end. */
+  readonly retryPolicy?: RetrySchedule.Schedule<unknown, Socket.SocketError>;
+}
+
 /**
  * Connects to a clots server. `origin` is the HTTP origin of the server, for example
  * `https://clots.example.ts.net`. The client uses only the global `WebSocket`, so it runs in a
  * browser and in React Native.
  */
-export const makeClotsClient = (origin: string): ClotsClient => {
+export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}): ClotsClient => {
   const connection = makeStore<ConnectionState>("connecting");
   const socketUrl = origin.replace(/^http/, "ws") + RPC_PATH;
 
@@ -186,7 +192,10 @@ export const makeClotsClient = (origin: string): ClotsClient => {
   });
 
   // The protocol owns the socket and opens it again after a failure.
-  const protocol = RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+  const protocol = RpcClient.layerProtocolSocket({
+    retryTransientErrors: true,
+    ...(options.retryPolicy === undefined ? {} : { retryPolicy: options.retryPolicy }),
+  }).pipe(
     Layer.provide([
       Socket.layerWebSocket(socketUrl).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal)),
       RpcSerialization.layerJson,

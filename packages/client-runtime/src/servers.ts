@@ -12,7 +12,8 @@ import {
   type ServerLink,
 } from "@clots/contracts";
 
-import { makeClotsClient, type ClotsClient } from "./client.ts";
+import { makeBackoff, type Backoff } from "./backoff.ts";
+import { makeClotsClient, type ClotsClient, type ClotsClientOptions } from "./client.ts";
 import type { Store } from "./store.ts";
 
 /** What the app knows about one server of its list: live, or remembered while it is offline. */
@@ -367,6 +368,11 @@ export interface Servers extends ClotsClient {
   add(address: string): Promise<ReadonlyArray<ServerLink>>;
   /** Hides a server on this device at once. Its links stay. A connected server stops sending this device's notifications. */
   hide(key: string): void;
+  /**
+   * Tries the added servers that are not connected again now, and starts their waits over. The app
+   * calls it when the operator comes back to it, or asks for a new try.
+   */
+  wake(): void;
   /** Links two servers of this app. Rejects with a `LinkFailure`. */
   link(fromKey: string, toKey: string): Promise<void>;
   /** Links a server with every other server of this app that is connected. Resolves with the links that failed. */
@@ -456,15 +462,44 @@ export const makeServers = (options: {
   readonly primaryOrigin: string;
   readonly primaryName?: string;
   readonly storage: ServerStorage;
-  readonly connect?: (origin: string) => ClotsClient;
+  readonly connect?: (origin: string, clientOptions?: ClotsClientOptions) => ClotsClient;
 }): Servers => {
   const { storage, primaryName } = options;
   const connect = options.connect ?? makeClotsClient;
   const primaryKey = normalizeServerUrl(options.primaryOrigin);
+
+  /** The backoff of each added server, and the end of its reset. The page's own server keeps the default retry. */
+  const backoffs = new Map<string, { readonly backoff: Backoff; readonly stopReset: () => void }>();
+
+  /**
+   * Connects to an added server with a retry that waits longer after each failure. A server that
+   * sleeps or is off the tailnet would otherwise get a new socket every few seconds without end.
+   */
+  const connectAdded = (key: string) => {
+    const backoff = makeBackoff();
+    const client = connect(key, { retryPolicy: backoff.policy });
+
+    // A connection that worked starts the waits over, so a later drop gets its next try soon.
+    const stopReset = client.connection.subscribe(() => {
+      if (client.connection.get() === "connected") {
+        backoff.reset();
+      }
+    });
+    backoffs.set(key, { backoff, stopReset });
+
+    return client;
+  };
+
+  /** Stops following the connection of an added server that leaves the list. */
+  const dropBackoff = (key: string) => {
+    backoffs.get(key)?.stopReset();
+    backoffs.delete(key);
+  };
+
   const clients = new Map<string, ClotsClient>([[primaryKey, connect(options.primaryOrigin)]]);
   for (const key of readStored<ReadonlyArray<string>>(storage, ADDED_SERVERS_KEY, [])) {
     if (!clients.has(key)) {
-      clients.set(key, connect(key));
+      clients.set(key, connectAdded(key));
     }
   }
 
@@ -852,12 +887,13 @@ export const makeServers = (options: {
         return [];
       }
 
-      const client = connect(key);
+      const client = connectAdded(key);
       const first = listsOf(client);
       const described = await waitForStore(client.server, (info) => info !== null, ADD_TIMEOUT_MS);
       if (!described) {
         const failure: AddServerFailure =
           client.connection.get() === "connected" ? "outdated" : "unreachable";
+        dropBackoff(key);
         void client.dispose();
 
         throw failure;
@@ -866,6 +902,7 @@ export const makeServers = (options: {
       // The same server at another address, such as this device's own tailnet address, would show each bot twice.
       const url = client.server.get()!.url;
       if (url !== undefined && keys().some((each) => viewOf(each).tailnetUrl === url)) {
+        dropBackoff(key);
         void client.dispose();
 
         throw "duplicate" satisfies AddServerFailure;
@@ -886,6 +923,7 @@ export const makeServers = (options: {
       }
 
       clients.delete(key);
+      dropBackoff(key);
       remembered.delete(key);
       connectedKeys.delete(key);
       firstLists.delete(key);
@@ -1115,6 +1153,14 @@ export const makeServers = (options: {
       await Promise.all(
         [...clients.values()].map((client) => client.unregisterPushDevice(token).catch(() => {})),
       );
+    },
+
+    wake: () => {
+      for (const [key, { backoff }] of backoffs) {
+        if (clientOf(key).connection.get() !== "connected") {
+          backoff.wake();
+        }
+      }
     },
 
     resubscribe: () => {

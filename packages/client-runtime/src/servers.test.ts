@@ -1,8 +1,11 @@
 import type { BotId, BotSummary, Project, ServerInfo } from "@clots/contracts";
 import { expect, jest, setSystemTime, test } from "bun:test";
+import { Effect, Fiber, type Schedule } from "effect";
+
+import { makeBackoff, retryDelayMs } from "./backoff.ts";
 
 import { groupBots, PINNED } from "./bot-groups.ts";
-import type { ClotsClient } from "./client.ts";
+import type { ClotsClient, ClotsClientOptions } from "./client.ts";
 import {
   groupServersLabel,
   makeServers,
@@ -648,4 +651,70 @@ test("Personal takes its place from the first server that has projects, not from
   const titus = server("titus", [project("t-a", "a"), project("t-b", "b")], [], ["mbp"], 2);
 
   expect(mergeServerViews([thisDevice, titus]).personalIndex).toBe(2);
+});
+
+/** Retries a connection that always fails with `policy`, and counts the tries. */
+const countTries = (policy: Schedule.Schedule<unknown, never>) => {
+  let tries = 0;
+  const fiber = Effect.runFork(
+    Effect.sync(() => {
+      tries += 1;
+    }).pipe(Effect.andThen(Effect.fail("unreachable" as never)), Effect.retry(policy)),
+  );
+
+  return { tries: () => tries, stop: () => Effect.runPromise(Fiber.interrupt(fiber)) };
+};
+
+/** Waits for timers and fibers to run. */
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("a server that does not answer waits twice as long after each failure, up to five minutes", () => {
+  expect([0, 1, 2, 3].map((failures) => retryDelayMs(failures, 1))).toEqual([
+    1000, 2000, 4000, 8000,
+  ]);
+  expect(retryDelayMs(0, 0)).toBe(500);
+  expect(retryDelayMs(20, 1)).toBe(300_000);
+});
+
+test("a wake ends the wait and starts the waits over", async () => {
+  const backoff = makeBackoff(() => 1);
+  const connection = countTries(backoff.policy);
+  await pause(50);
+  expect(connection.tries()).toBe(1);
+
+  backoff.wake();
+  await pause(50);
+  expect(connection.tries()).toBe(2);
+
+  // The wait after a wake starts at one second again, not at two.
+  await pause(1100);
+  expect(connection.tries()).toBe(3);
+  await connection.stop();
+});
+
+test("only the added servers get the backoff, and a wake tries the ones that are not connected", async () => {
+  const storage = memoryStorage();
+  storage.setItem("clots.servers", JSON.stringify(["https://mbp.ts.net", "https://dgx.ts.net"]));
+  const policies = new Map<string, ClotsClientOptions["retryPolicy"]>();
+  const servers = makeServers({
+    primaryOrigin: "https://titus.ts.net",
+    storage,
+    connect: (origin, clientOptions) => {
+      const name = new URL(origin).hostname.split(".")[0]!;
+      policies.set(name, clientOptions?.retryPolicy);
+
+      return fakeClient(origin, { info: info(name), connected: name !== "mbp" });
+    },
+  });
+
+  expect(policies.get("titus")).toBeUndefined();
+  const asleep = countTries(policies.get("mbp")!);
+  const connected = countTries(policies.get("dgx")!);
+  await pause(50);
+
+  servers.wake();
+  await pause(50);
+  expect(asleep.tries()).toBe(2);
+  expect(connected.tries()).toBe(1);
+  await Promise.all([asleep.stop(), connected.stop()]);
 });

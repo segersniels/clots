@@ -9,7 +9,7 @@ import {
   type ServerPair,
 } from "@clots/client-runtime";
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
-import { ArrowLeftRight, Check, Plus, X } from "lucide-react-native";
+import { ArrowLeftRight, Check, Plus, RefreshCw, X } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -154,6 +154,10 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
     state = { text: label, className: "text-muted-foreground" };
   }
 
+  // An added server that stays away waits minutes between tries, so the operator can ask for one now. The first server tries every few seconds.
+  const canRetry =
+    !server.primary && (server.state === "offline" || server.state === "cannot_connect");
+
   return (
     // The class layer ignores an opacity on a color variable, so the background is a style.
     <Animated.View
@@ -175,12 +179,23 @@ function ServerRow({ client, server }: { client: Server["client"]; server: AppSe
         </Text>
       )}
       {state !== null && <Text className={`text-[15px] ${state.className}`}>{state.text}</Text>}
+      {canRetry && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry now"
+          onPress={() => client.wake()}
+          hitSlop={8}
+          className="ml-auto p-1.5"
+        >
+          <RefreshCw size={16} color={muted} />
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Remove from this device"
         onPress={() => removeServer(client, server, router)}
         hitSlop={8}
-        className="ml-auto p-1.5"
+        className={canRetry ? "p-1.5" : "ml-auto p-1.5"}
       >
         <X size={16} color={muted} />
       </Pressable>

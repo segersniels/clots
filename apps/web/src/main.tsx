@@ -36,8 +36,12 @@ startDiagnostics();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     client.resubscribe();
+    client.wake();
   }
 });
+
+// An added server that was away waits minutes between tries, so the operator who comes back gets a try at once.
+window.addEventListener("focus", () => client.wake());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
