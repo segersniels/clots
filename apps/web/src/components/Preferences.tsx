@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { notificationsWanted, setNotificationsWanted } from "@/lib/notification-setting.ts";
 import { Collapse } from "./Collapse.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -192,13 +193,41 @@ function RemoteAccessStep({ access }: { access: RemoteAccess | null }) {
 /** Turns the system notifications of this device on or off. */
 function NotificationSetting() {
   const [wanted, setShownWanted] = useState(notificationsWanted);
+  const [blocked, setBlocked] = useState(false);
+
+  // The operator can allow the notifications in System Settings and come back, so the row checks again on focus.
+  useMountEffect(() => {
+    const check = window.clotsApp?.notificationsBlocked;
+    if (check === undefined) {
+      return;
+    }
+
+    const readBlocked = () => void check().then(setBlocked);
+    readBlocked();
+    window.addEventListener("focus", readBlocked);
+
+    return () => window.removeEventListener("focus", readBlocked);
+  });
 
   return (
     <div className="flex min-h-9 items-center justify-between gap-3">
       <span className="flex flex-col">
         <span>Notifications</span>
         <span className="text-xs text-muted-foreground">
-          Show a notification when a bot needs you.
+          {wanted && blocked ? (
+            <>
+              Blocked by macOS.{" "}
+              <button
+                type="button"
+                onClick={() => void window.clotsApp?.openNotificationSettings?.()}
+                className="underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:text-foreground focus-visible:text-foreground"
+              >
+                Open settings
+              </button>
+            </>
+          ) : (
+            "Show a notification when a bot needs you."
+          )}
         </span>
       </span>
       <Switch

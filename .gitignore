@@ -15,6 +15,7 @@ spikes/**/*.log
 spikes/tsnet/tsnet-spike
 apps/sidecar/clots-sidecar
 apps/desktop/resources/setup
+apps/desktop/build/notification-status
 
 # Git worktrees for parallel work. Each one is a full checkout.
 .worktrees/

@@ -70,6 +70,10 @@ export interface DesktopAppBridge {
   setBadgeCount?(count: number): Promise<void>;
   /** Reads where the operator chose to run clots at the first start: on this machine, or on another machine. An older app has no answer. */
   serverMode?(): Promise<"local" | "remote" | undefined>;
+  /** Checks whether macOS blocks the app's notifications in System Settings. Other systems never do. An older app has no answer. */
+  notificationsBlocked?(): Promise<boolean>;
+  /** Opens the app's page in the notification settings of macOS. */
+  openNotificationSettings?(): Promise<void>;
   /** Follows Server → Add Server… in the app menu. Returns a function that stops following. */
   onAddServer?(onAdd: () => void): () => void;
 }

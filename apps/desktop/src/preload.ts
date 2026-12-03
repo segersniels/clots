@@ -50,6 +50,8 @@ const appBridge: DesktopAppBridge = {
   installUpdate: () => ipcRenderer.invoke("app:install-update"),
   setBadgeCount: (count) => ipcRenderer.invoke("app:set-badge-count", count),
   serverMode: () => ipcRenderer.invoke("app:server-mode"),
+  notificationsBlocked: () => ipcRenderer.invoke("app:notifications-blocked"),
+  openNotificationSettings: () => ipcRenderer.invoke("app:open-notification-settings"),
   onAddServer: (onAdd) => {
     const listener = () => onAdd();
     ipcRenderer.on("app:add-server-requested", listener);

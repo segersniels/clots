@@ -6,8 +6,9 @@
   "main": "dist/main.cjs",
   "scripts": {
     "build": "bun run --cwd ../web build:setup && bun build src/main.ts src/preload.ts --target=node --format=cjs --external electron --outdir dist --entry-naming '[name].cjs'",
+    "build:native": "swiftc -O -o build/notification-status native/notification-status.swift",
     "start": "bun run build && electron .",
-    "package:mac": "bun run --cwd ../.. build:cli && bun run build && electron-builder --mac -c.mac.identity=- -c.mac.hardenedRuntime=false -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\") && open release/Clots.dmg",
+    "package:mac": "bun run --cwd ../.. build:cli && bun run build && bun run build:native && electron-builder --mac -c.mac.identity=- -c.mac.hardenedRuntime=false -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\") && open release/Clots.dmg",
     "lint": "oxlint . && bun fmt --check .",
     "lint:fix": "oxlint . --fix && bun fmt .",
     "typecheck": "tsc --noEmit"
@@ -45,7 +46,13 @@
       ],
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist"
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extraFiles": [
+        {
+          "from": "build/notification-status",
+          "to": "MacOS/notification-status"
+        }
+      ]
     },
     "dmg": {
       "artifactName": "Clots.${ext}"

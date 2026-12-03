@@ -10,6 +10,7 @@ import {
   shell,
   type IpcMainInvokeEvent,
 } from "electron";
+import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -38,6 +39,9 @@ app.setName("Clots");
 /** Resolves a file of the app. The bundler replaces `__dirname`, so the app path is the anchor. */
 const appFile = (path: string) => join(app.getAppPath(), path);
 const configPath = () => join(app.getPath("userData"), "config.json");
+
+/** The app's bundle id. It must match `build.appId` in package.json, which macOS files the app's settings under. */
+const BUNDLE_ID = "foo.clots.desktop";
 
 /** The web client reads this tag to make room for the window frame, and to offer a newer app. */
 const USER_AGENT_TAG = ` clots-desktop/${process.platform === "darwin" ? "mac" : "other"}/${app.getVersion()}`;
@@ -250,6 +254,33 @@ ipcMain.handle("app:reveal-window", () => {
 ipcMain.handle("app:set-badge-count", (_event, count: number) => void app.setBadgeCount(count));
 
 ipcMain.handle("app:server-mode", () => readConfig()?.mode);
+
+/**
+ * Asks the helper next to the app's executable whether macOS blocks the app's notifications.
+ * A build without the helper, such as `bun run start`, reports that they are allowed.
+ */
+ipcMain.handle(
+  "app:notifications-blocked",
+  () =>
+    new Promise<boolean>((resolve) => {
+      if (process.platform !== "darwin") {
+        resolve(false);
+
+        return;
+      }
+
+      const helper = join(dirname(process.execPath), "notification-status");
+      execFile(helper, { timeout: 5000 }, (error, stdout) =>
+        resolve(error === null && stdout.trim() === "denied"),
+      );
+    }),
+);
+
+ipcMain.handle("app:open-notification-settings", () =>
+  shell.openExternal(
+    `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${BUNDLE_ID}`,
+  ),
+);
 
 ipcMain.handle("app:update-state", () => updateState());
 ipcMain.handle("app:check-for-updates", () => checkForUpdates());
