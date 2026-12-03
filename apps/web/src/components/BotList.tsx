@@ -348,6 +348,11 @@ function BotRow({ bot }: { bot: BotSummary }) {
     statusTone = "text-foreground";
   }
 
+  let rowColor: string | undefined;
+  if (server.offline) {
+    rowColor = bot.id === openBotId ? "var(--sidebar-accent)" : "var(--sidebar)";
+  }
+
   const glanceShown = showDraft && mood === "idle" && !reduceMotion;
   const [glancing, setGlancing] = useState(false);
 
@@ -367,18 +372,20 @@ function BotRow({ bot }: { bot: BotSummary }) {
             entersLate
               ? "starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
               : ""
-          } ${server.offline ? "*:opacity-50" : ""}`}
+          }`}
           activeProps={{ className: "bg-sidebar-accent" }}
         >
+          {/* An offline bot is dimmed, but its character stays solid on the row's color, so it still hides the start of the clone connector. */}
           <Character
             shape={bot.shape}
             color={bot.color}
             mood={mood}
             size={36}
             gaze={glanceShown && glancing ? DRAFT_GAZE : undefined}
+            dimmedOn={rowColor}
           />
           {glanceShown && <DraftGlance onGlance={setGlancing} />}
-          <span className="min-w-0 flex-1">
+          <span className={`min-w-0 flex-1 ${server.offline ? "opacity-50" : ""}`}>
             <span className="flex items-baseline gap-2">
               {renaming ? (
                 <RenameField

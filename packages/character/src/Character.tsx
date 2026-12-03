@@ -33,6 +33,7 @@ export function Character({
   selected,
   gaze,
   hops = 0,
+  dimmedOn,
   className,
 }: {
   shape: CharacterShape;
@@ -45,6 +46,11 @@ export function Character({
   gaze?: Gaze | undefined;
   /** Counts the hops that the character was asked for, such as one for each save. Each new count makes it hop once. */
   hops?: number;
+  /**
+   * Draws the character at half strength over a solid body in this color, so it looks dimmed on that
+   * color but still hides what lies under it, such as the clone connector of a bot row.
+   */
+  dimmedOn?: string | undefined;
   className?: string;
 }) {
   const id = useId().replace(/[^\w-]/g, "");
@@ -151,31 +157,43 @@ export function Character({
             />
           )}
 
+          {/* The motion finds its layers once, at the start, so the backing is always there and only hidden. */}
           <g
             data-grow="0"
             filter={`url(#${id}-goo)`}
-            style={{ fill: COLOR_HEX[color], transition: "fill 350ms ease-out" }}
+            display={dimmedOn === undefined ? "none" : undefined}
+            style={{ fill: dimmedOn }}
           >
             {circles(0)}
           </g>
 
-          <ellipse data-sheen="" fill="white" opacity="0.2" />
+          <g opacity={dimmedOn === undefined ? 1 : 0.5}>
+            <g
+              data-grow="0"
+              filter={`url(#${id}-goo)`}
+              style={{ fill: COLOR_HEX[color], transition: "fill 350ms ease-out" }}
+            >
+              {circles(0)}
+            </g>
 
-          <g fill={EYE_COLOR}>
-            <ellipse
-              data-eye=""
-              cx={eyeX - eyeGap / 2}
-              cy={eyeY}
-              rx={(eyeGap / 12) * 4.3}
-              ry={(eyeGap / 12) * 5.4}
-            />
-            <ellipse
-              data-eye=""
-              cx={eyeX + eyeGap / 2}
-              cy={eyeY}
-              rx={(eyeGap / 12) * 4.3}
-              ry={(eyeGap / 12) * 5.4}
-            />
+            <ellipse data-sheen="" fill="white" opacity="0.2" />
+
+            <g fill={EYE_COLOR}>
+              <ellipse
+                data-eye=""
+                cx={eyeX - eyeGap / 2}
+                cy={eyeY}
+                rx={(eyeGap / 12) * 4.3}
+                ry={(eyeGap / 12) * 5.4}
+              />
+              <ellipse
+                data-eye=""
+                cx={eyeX + eyeGap / 2}
+                cy={eyeY}
+                rx={(eyeGap / 12) * 4.3}
+                ry={(eyeGap / 12) * 5.4}
+              />
+            </g>
           </g>
         </g>
       </svg>
