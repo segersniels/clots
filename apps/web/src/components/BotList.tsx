@@ -24,6 +24,7 @@ import {
   DragOverlay,
   MouseSensor,
   TouchSensor,
+  useDndContext,
   useDroppable,
   useSensor,
   useSensors,
@@ -353,7 +354,7 @@ function BotRow({ bot }: { bot: BotSummary }) {
   });
 
   return (
-    <RunsOnCard bot={bot}>
+    <BotHoverCard bot={bot}>
       <BotMenu bot={bot} onRename={() => setRenaming(true)} renameField={renameField}>
         {/* While the name is in edit, a click in the field must not open the bot. */}
         <Link
@@ -446,19 +447,17 @@ function BotRow({ bot }: { bot: BotSummary }) {
           </span>
         </Link>
       </BotMenu>
-    </RunsOnCard>
+    </BotHoverCard>
   );
 }
 
-/** Shows the card of a bot of another server on hover, as a pinned tile does. A bot of the page's server and an app with one server show none. */
-function RunsOnCard({ bot, children }: { bot: BotSummary; children: ReactNode }) {
-  const server = useBotServer(bot.id);
-  if (!server.shown || server.primary) {
-    return children;
-  }
+/** Shows the card of a bot on hover, as a pinned tile does. A drag hides it, so it does not cover the list while the operator aims. */
+function BotHoverCard({ bot, children }: { bot: BotSummary; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { active } = useDndContext();
 
   return (
-    <PreviewCard.Root>
+    <PreviewCard.Root open={open && active === null} onOpenChange={setOpen}>
       <PreviewCard.Trigger render={<div />}>{children}</PreviewCard.Trigger>
       <PreviewCard.Portal>
         <PreviewCard.Positioner side="right" align="start" sideOffset={8} className="isolate z-50">
