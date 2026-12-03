@@ -4,6 +4,7 @@ import { Link } from "expo-router";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
+import { useBotServer } from "@/hooks/use-bot-server";
 
 import { BotMenu } from "./bot-menu";
 import { SwipeDismissLayer } from "./swipe-row";
@@ -14,13 +15,15 @@ const STRIP_INSET = 8 + 6;
 
 /** A pinned bot's tile: its character over its name, with the dot of a bot that needs the operator. */
 function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
+  const botServer = useBotServer(bot.id);
+
   return (
     <BotMenu bot={bot} style={{ width }}>
       <Link href={{ pathname: "/bots/[botId]", params: { botId: bot.id } }} asChild>
         <Pressable
           // The menu around the tile takes the height of its content, so the tile states its height.
           style={{ width, height: width }}
-          className="items-center justify-center gap-1 rounded-xl px-1 active:bg-accent"
+          className={`items-center justify-center gap-1 rounded-xl px-1 active:bg-accent ${botServer.offline ? "opacity-50" : ""}`}
         >
           <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={56} />
           <Text numberOfLines={1} className="w-full text-center text-sm text-foreground">
