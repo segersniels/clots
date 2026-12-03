@@ -3,6 +3,12 @@
     "name": "Clots",
     "slug": "clots",
     "version": "0.1.0",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/0219848f-132e-4880-8a77-a675d1558a67"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "clots",
