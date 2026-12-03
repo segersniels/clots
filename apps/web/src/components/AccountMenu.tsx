@@ -15,6 +15,7 @@ import { useState } from "react";
 
 import { client, isDesktopLocal, servers } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
 import { formatReset } from "@clots/client-runtime";
@@ -474,7 +475,16 @@ export function AccountMenu({
         addServerOpen={addServerOpen}
         {...(addressToRetry === undefined ? {} : { addressToRetry })}
       />
-      {connecting && <span className="truncate text-xs text-muted-foreground">Connecting…</span>}
+      {/* The spinner fades in after a moment, so a fast reconnect shows nothing. The fade stays with reduced motion, so the delay does too. */}
+      {connecting && (
+        <span className="inline-flex animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]">
+          <Spinner
+            aria-label="Connecting"
+            title="Connecting"
+            className="size-3.5 text-muted-foreground motion-reduce:animate-none"
+          />
+        </span>
+      )}
     </div>
   );
 }
