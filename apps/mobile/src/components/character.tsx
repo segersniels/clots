@@ -28,6 +28,7 @@ import { useEffectEvent, useState, type ComponentProps } from "react";
 import { PixelRatio, View } from "react-native";
 import Animated, { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 const EYE_COLOR = "#141416";
@@ -140,6 +141,7 @@ function CharacterArt({
   eyes,
   color,
   gooMatrix,
+  backing,
 }: {
   transform: NonNullable<ArtProps["transform"]>;
   body: ArtProps["path"];
@@ -148,23 +150,31 @@ function CharacterArt({
   eyes: ArtProps["path"];
   color: CharacterColor;
   gooMatrix: number[];
+  /** Draws the character at half strength over a solid body of this color, so it stays solid. */
+  backing?: string | undefined;
 }) {
+  const goo = (
+    <Paint>
+      <Blur blur={5} />
+      <ColorMatrix matrix={gooMatrix} />
+    </Paint>
+  );
+
   return (
     <Group transform={transform}>
-      <Group
-        layer={
-          <Paint>
-            <Blur blur={5} />
-            <ColorMatrix matrix={gooMatrix} />
-          </Paint>
-        }
-      >
-        <Path path={body} color={COLOR_HEX[color]} />
+      {/* The backing is always drawn, because Skia does not draw a group that mounts before another one later. */}
+      <Group layer={goo}>
+        <Path path={body} color={backing ?? "transparent"} />
       </Group>
-      <Group transform={sheenTransform}>
-        <Path path={sheen} color="white" opacity={0.2} />
+      <Group layer={backing === undefined ? undefined : <Paint opacity={0.5} />}>
+        <Group layer={goo}>
+          <Path path={body} color={COLOR_HEX[color]} />
+        </Group>
+        <Group transform={sheenTransform}>
+          <Path path={sheen} color="white" opacity={0.2} />
+        </Group>
+        <Path path={eyes} color={EYE_COLOR} />
       </Group>
-      <Path path={eyes} color={EYE_COLOR} />
     </Group>
   );
 }
@@ -216,6 +226,7 @@ export function Character({
   size = 36,
   gaze,
   hops = 0,
+  dimmed = false,
 }: {
   shape: CharacterShape;
   color: CharacterColor;
@@ -225,7 +236,13 @@ export function Character({
   gaze?: Gaze | undefined;
   /** Counts the hops that the character was asked for, such as one for each save. Each new count makes it hop once. */
   hops?: number;
+  /**
+   * Draws the character at half strength, as for a bot whose server is offline. Unlike a see-through
+   * view, the character stays solid, so a line behind it, such as the connector to its clones, stays hidden.
+   */
+  dimmed?: boolean;
 }) {
+  const background = useCssVariable("--background");
   // React draws the first pose only. After that, the motion owns the pose, so a new shape can morph.
   const [firstPose] = useState(() => {
     const first: MotionProps = { shape, mood, gaze, fitted: true, hops };
@@ -301,6 +318,7 @@ export function Character({
             eyes={eyes}
             color={color}
             gooMatrix={gooMatrix}
+            backing={dimmed ? background : undefined}
           />
         </Canvas>
       </Animated.View>

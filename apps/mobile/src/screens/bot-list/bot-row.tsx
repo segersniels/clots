@@ -103,12 +103,13 @@ export function BotRow({ bot }: { bot: BotSummary }) {
             }}
             onPressIn={() => setPressedInSwipe(swipeCount)}
             onPressOut={() => setPressedInSwipe(undefined)}
-            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""} ${offline ? "opacity-50" : ""}`}
+            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""}`}
             // The row of an open menu stays marked, lighter than a pressed row, as in the web client.
             style={menuOpen && !pressed ? { backgroundColor: translucent(accent, 0.6) } : undefined}
           >
-            <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} />
-            <View className="min-w-0 flex-1">
+            {/* The character dims itself and stays solid, so it still hides the connector to its clones. */}
+            <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} dimmed={offline} />
+            <View className={`min-w-0 flex-1 ${offline ? "opacity-50" : ""}`}>
               <View className="flex-row items-baseline gap-2">
                 <Text
                   numberOfLines={1}
