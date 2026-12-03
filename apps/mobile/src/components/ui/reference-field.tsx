@@ -150,6 +150,7 @@ export function ReferenceField({
   minHeight,
   maxHeight = Infinity,
   singleLine = false,
+  editable = true,
 }: ReferenceFieldProps & {
   ref?: Ref<ReferenceFieldHandle>;
   value: string;
@@ -166,6 +167,7 @@ export function ReferenceField({
   maxHeight?: number;
   /** Shows one line in the middle of the field, for the closed message field. */
   singleLine?: boolean;
+  editable?: boolean;
 }) {
   const [textHeight, setTextHeight] = useState(0);
   const height = Math.min(Math.max(textHeight, minHeight), maxHeight);
@@ -271,7 +273,7 @@ export function ReferenceField({
       fontSize={fontSize}
       lineHeight={lineHeight}
       contentInsetVertical={0}
-      editable
+      editable={editable}
       readOnly={false}
       accessibilityLabel={accessibilityLabel}
       scrollEnabled={!singleLine && maxHeight !== Infinity}

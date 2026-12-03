@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { TopFade } from "@/components/ui/scroll-fade";
+import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
@@ -40,6 +41,7 @@ import { Composer } from "./composer";
 import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
+import { OfflineThread } from "./offline-thread";
 import { TasksPill } from "./tasks-pill";
 import { ThreadItem } from "./thread-item";
 
@@ -76,6 +78,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     ),
     bots,
   };
+  const botServer = useBotServer(bot.id);
   const [sent, setSent] = useState<ReadonlyArray<SentMessage>>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
@@ -155,6 +158,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       steps: [],
     })),
   ];
+  // An offline server sends no thread, so a bot without saved messages tells why its thread is empty.
+  const offlineEmpty = botServer.offline && messages.length === 0;
   // A thread with no messages asks for the instructions of the bot, once the server sent its state.
   const empty = thread.synced && messages.length === 0;
   // The list is inverted, so its first item is the newest message, at the bottom.
@@ -233,14 +238,23 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         // The class name layer does not reach this component, so its size is a style.
         style={{ flex: 1 }}
       >
-        {empty ? (
+        {offlineEmpty && (
+          <OfflineThread
+            bot={bot}
+            serverName={botServer.name}
+            topRoom={IOS ? headerHeight : 0}
+            bottomRoom={listInset}
+          />
+        )}
+        {!offlineEmpty && empty && (
           <EmptyThread
             client={client}
             bot={bot}
             topRoom={IOS ? headerHeight : 0}
             bottomRoom={listInset}
           />
-        ) : (
+        )}
+        {!offlineEmpty && !empty && (
           <GestureDetector gesture={closeKeyboard}>
             <Animated.FlatList
               ref={list}

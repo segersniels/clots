@@ -1,10 +1,12 @@
 import { moodOf, needsOperator } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
+import { MonitorOff } from "lucide-react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
 import { useBotServer } from "@/hooks/use-bot-server";
+import { useCssVariable } from "@/hooks/use-css-variable";
 
 import { BotMenu } from "./bot-menu";
 import { SwipeDismissLayer } from "./swipe-row";
@@ -16,6 +18,7 @@ const STRIP_INSET = 8 + 6;
 /** A pinned bot's tile: its character over its name, with the dot of a bot that needs the operator. */
 function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
   const botServer = useBotServer(bot.id);
+  const mutedForeground = useCssVariable("--muted-foreground");
 
   return (
     <BotMenu bot={bot} style={{ width }}>
@@ -29,7 +32,13 @@ function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
           <Text numberOfLines={1} className="w-full text-center text-sm text-foreground">
             {bot.name}
           </Text>
-          {needsOperator(bot) && (
+          {/* An offline bot cannot answer, so the offline icon takes the place of the dot. */}
+          {botServer.offline && (
+            <View className="absolute top-2.5 right-2.5">
+              <MonitorOff size={14} color={mutedForeground} />
+            </View>
+          )}
+          {needsOperator(bot) && !botServer.offline && (
             <View className="absolute top-2.5 right-2.5 size-2 rounded-full bg-attention" />
           )}
         </Pressable>

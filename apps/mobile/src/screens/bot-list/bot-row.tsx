@@ -7,7 +7,7 @@ import {
 } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
-import { PencilLine } from "lucide-react-native";
+import { MonitorOff, PencilLine } from "lucide-react-native";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
@@ -69,12 +69,15 @@ export function BotRow({ bot }: { bot: BotSummary }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const accent = useCssVariable("--accent");
   const draftColor = useCssVariable("--draft");
+  const mutedForeground = useCssVariable("--muted-foreground");
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get().get(bot.id));
   // A bot that needs the operator keeps its status line.
   const draftShown = hasContent(draft) && bot.status !== "waiting";
-  const dotShown = needsOperator(bot);
+  // An offline bot cannot answer or work, so the offline icon takes the place of the dot and the spinner.
+  const offline = botServer.offline;
+  const dotShown = needsOperator(bot) && !offline;
   // A bot that waits or is unread needs the operator more than a working bot, so the dot wins.
-  const spinnerShown = bot.status === "working" && !dotShown;
+  const spinnerShown = bot.status === "working" && !dotShown && !offline;
   const unreadReply = bot.unread && moodOf(bot) === "waiting";
   const working = bot.status === "working";
   const reduceMotion = useReducedMotion();
@@ -100,7 +103,7 @@ export function BotRow({ bot }: { bot: BotSummary }) {
             }}
             onPressIn={() => setPressedInSwipe(swipeCount)}
             onPressOut={() => setPressedInSwipe(undefined)}
-            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""} ${botServer.offline ? "opacity-50" : ""}`}
+            className={`flex-row items-center gap-2.5 rounded-xl px-2.5 py-2 ${pressed ? "bg-accent" : ""} ${offline ? "opacity-50" : ""}`}
             // The row of an open menu stays marked, lighter than a pressed row, as in the web client.
             style={menuOpen && !pressed ? { backgroundColor: translucent(accent, 0.6) } : undefined}
           >
@@ -143,15 +146,18 @@ export function BotRow({ bot }: { bot: BotSummary }) {
                     </Text>
                   </Animated.View>
                 )}
-                {/* The dot and the spinner share one place. The place opens and closes at once: a row in a list does not animate its layout. */}
+                {/* The dot, the spinner and the offline icon share one place. The place opens and closes at once: a row in a list does not animate its layout. */}
                 <View
-                  className={`h-4 items-end justify-center overflow-hidden ${dotShown || spinnerShown ? "w-4" : "w-0"}`}
+                  className={`h-4 items-end justify-center overflow-hidden ${dotShown || spinnerShown || offline ? "w-4" : "w-0"}`}
                 >
                   <Mark shown={dotShown}>
                     <View className="size-2 rounded-full bg-attention" />
                   </Mark>
                   <Mark shown={spinnerShown}>
                     <Spinner turning={spinnerShown} />
+                  </Mark>
+                  <Mark shown={offline}>
+                    <MonitorOff size={14} color={mutedForeground} />
                   </Mark>
                 </View>
               </View>

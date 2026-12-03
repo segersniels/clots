@@ -10,6 +10,7 @@ import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimate
 
 import { ReferencePicker } from "@/components/reference-picker";
 import { NativeMenu } from "@/components/ui/native-menu";
+import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
@@ -107,11 +108,23 @@ export function Composer({
   const dockStyle = useDockStyle();
   const field = useRef<ReferenceFieldHandle>(null);
   const mutedForeground = useCssVariable("--muted-foreground");
+  const botServer = useBotServer(bot.id);
   const primaryForeground = useCssVariable("--primary-foreground");
   const text = draft.trim();
   const hasContent = text !== "" || files.length > 0;
   const stops = working && !hasContent;
   const empty = !stops && !hasContent;
+  // The server of the bot cannot take a message or a stop while it is offline.
+  const sendDisabled = empty || botServer.offline;
+
+  let placeholder = `Message ${bot.name}`;
+  if (files.length > 0) {
+    placeholder = "Add a message, or hit send";
+  }
+
+  if (botServer.offline) {
+    placeholder = `${botServer.name} is offline`;
+  }
 
   // The field opens and closes on the frame the keyboard starts to move, so both are one motion.
   useMountEffect(() => {
@@ -258,7 +271,8 @@ export function Composer({
                 setFocused(false);
               }}
               onPasteImages={(uris) => void pasteImages(uris)}
-              placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${bot.name}`}
+              placeholder={placeholder}
+              editable={!botServer.offline}
               fontSize={15}
               lineHeight={LINE_HEIGHT}
               minHeight={open ? OPEN_FIELD.minHeight : LINE_HEIGHT}
@@ -266,7 +280,11 @@ export function Composer({
               singleLine={!open}
             />
           </View>
-          <View className="absolute size-8" style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}>
+          <View
+            pointerEvents={botServer.offline ? "none" : "auto"}
+            className={`absolute size-8 ${botServer.offline ? "opacity-50" : ""}`}
+            style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}
+          >
             <NativeMenu
               actions={[
                 { id: "photos", title: "Photos", image: "photo" },
@@ -279,6 +297,7 @@ export function Composer({
               <View
                 accessibilityRole="button"
                 accessibilityLabel="Attach files"
+                accessibilityState={{ disabled: botServer.offline }}
                 hitSlop={8}
                 className="size-8 items-center justify-center rounded-full bg-muted"
               >
@@ -290,14 +309,14 @@ export function Composer({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={stops ? "Stop" : "Send"}
-              disabled={empty}
+              disabled={sendDisabled}
               onPress={press}
               hitSlop={8}
               pressRetentionOffset={12}
             >
               {({ pressed }) => (
                 <Animated.View
-                  className={`size-8 items-center justify-center rounded-full bg-primary ${empty ? "opacity-50" : ""}`}
+                  className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
                   style={{
                     transform: [{ scale: pressed ? 0.97 : 1 }],
                     transitionProperty: "transform",
