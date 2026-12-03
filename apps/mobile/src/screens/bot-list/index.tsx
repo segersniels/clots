@@ -8,14 +8,12 @@ import { closeSwipedRow } from "./swipe-row";
 
 import { BotGroup } from "./groups";
 import { PinnedBots } from "./pinned-bots";
-import { Text } from "@/components/ui/text";
 
 /** Lists the bots of the server as the sidebar of the web client does: the pinned bots, then each project and Personal. */
 export function BotList({ server: { client } }: { server: Server }) {
   const bots = useStore(client.bots);
   const projects = useStore(client.projects);
   const personalIndex = useStore(client.personalIndex);
-  const connection = useStore(client.connection);
   const groups = groupBots(bots, projects);
   const rowsOf = (group: string) => botRows(bots, groups[group] ?? []);
   const pinned = rowsOf(PINNED).map((row) => row.bot);
@@ -34,9 +32,6 @@ export function BotList({ server: { client } }: { server: Server }) {
         onPress={closeSwipedRow}
         className="grow gap-3 px-2 py-3"
       >
-        {connection !== "connected" && (
-          <Text className="px-2.5 text-sm text-muted-foreground">Connecting…</Text>
-        )}
         {pinned.length > 0 && <PinnedBots bots={pinned} />}
         {groupOrder(projects, personalIndex).map((group) => (
           <BotGroup
