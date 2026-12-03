@@ -99,7 +99,13 @@ export function ThreadItem({
           {/* A message can be files only. */}
           {message.text !== "" && (
             <Bubble variant={senderLabel === undefined ? "default" : "outline"}>
-              <Markdown inverted={senderLabel === undefined} references={references} typed>
+              {/* A message from another bot shows the images of its host, as a reply does. */}
+              <Markdown
+                inverted={senderLabel === undefined}
+                references={references}
+                typed
+                {...(message.role === "bot" && { files: { origin, botId: message.botId } })}
+              >
                 {message.text}
               </Markdown>
             </Bubble>

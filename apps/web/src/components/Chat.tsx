@@ -477,7 +477,12 @@ function OperatorMessage({
             <BubbleContent
               className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current`}
             >
-              <Markdown botId={message.botId} references={{ known, bots }} typed>
+              <Markdown
+                botId={message.botId}
+                references={{ known, bots }}
+                typed
+                showsMedia={message.role === "bot"}
+              >
                 {message.text}
               </Markdown>
             </BubbleContent>

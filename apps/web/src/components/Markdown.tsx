@@ -119,11 +119,14 @@ export function Markdown({
   botId,
   references,
   typed = false,
+  showsMedia = !typed,
 }: {
   children: string;
   botId: BotId;
   references: References;
   typed?: boolean;
+  /** Shows the images and videos that the message embeds. A message from another bot embeds them as a reply does. */
+  showsMedia?: boolean;
 }) {
   const { markdown, chips } = prepareReferences(children, references.known, typed);
 
@@ -151,7 +154,7 @@ export function Markdown({
   return (
     <Streamdown
       controls={false}
-      components={typed ? { code: ChipOrCode } : { code: ChipOrCode, img }}
+      components={showsMedia ? { code: ChipOrCode, img } : { code: ChipOrCode }}
     >
       {markdown}
     </Streamdown>
