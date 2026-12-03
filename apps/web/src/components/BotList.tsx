@@ -47,6 +47,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   LoaderCircleIcon,
+  MonitorOffIcon,
   PencilLineIcon,
   PlusIcon,
   SearchIcon,
@@ -333,9 +334,10 @@ function BotRow({ bot }: { bot: BotSummary }) {
 
   // A bot that needs the operator keeps its status line. The open bot already shows its draft in the composer.
   const showDraft = hasContent(draft) && bot.id !== openBotId && bot.status !== "waiting";
-  const dotShown = needsOperator(bot);
+  // An offline bot can not act on the operator or work, so its icon takes the place of the dot and the spinner.
+  const dotShown = needsOperator(bot) && !server.offline;
   // A bot that waits or is unread needs the operator more than a working bot, so the dot wins.
-  const spinnerShown = bot.status === "working" && !dotShown;
+  const spinnerShown = bot.status === "working" && !dotShown && !server.offline;
   const mood = moodOf(bot);
 
   // An unread reply reads like the name above it, so it catches the eye. A working bot pulses instead.
@@ -422,11 +424,16 @@ function BotRow({ bot }: { bot: BotSummary }) {
                   </span>
                 </span>
               </span>
-              {/* The dot marks a bot that waits for the operator or is unread, the spinner a working bot. Their place opens and closes, so the status line does not jump. */}
+              {/* The dot marks a bot that waits for the operator or is unread, the spinner a working bot, the icon an offline bot. Their place opens and closes, so the status line does not jump. */}
               <span
                 aria-hidden
-                className={`grid shrink-0 items-center justify-items-end overflow-hidden transition-[width] duration-200 ease-out ${dotShown || spinnerShown ? "w-4" : "w-0"}`}
+                className={`grid shrink-0 items-center justify-items-end overflow-hidden transition-[width] duration-200 ease-out ${dotShown || spinnerShown || server.offline ? "w-4" : "w-0"}`}
               >
+                <MonitorOffIcon
+                  className={`col-start-1 row-start-1 size-3.5 shrink-0 text-muted-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                    server.offline ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                  }`}
+                />
                 <span
                   className={`col-start-1 row-start-1 size-2 shrink-0 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
                     dotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
@@ -629,11 +636,19 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
           >
             <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={36} />
             <span className="w-full truncate text-center text-xs">{bot.name}</span>
-            {/* The same dot as a row: the bot waits for the operator or has an unread reply. */}
+            {/* The same dot as a row: the bot waits for the operator or has an unread reply. An offline bot shows its icon instead. The tile's `*:opacity-50` beats `opacity-0`, so the dot of an offline bot is also invisible. */}
             <span
               aria-hidden
               className={`absolute top-2 right-2 size-2 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
-                needsOperator(bot) ? "scale-100 opacity-100" : "scale-50 opacity-0"
+                needsOperator(bot) && !server.offline
+                  ? "scale-100 opacity-100"
+                  : "scale-50 opacity-0"
+              } ${server.offline ? "invisible" : ""}`}
+            />
+            <MonitorOffIcon
+              aria-hidden
+              className={`absolute top-1 right-1 size-3.5 text-muted-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                server.offline ? "scale-100 opacity-100" : "scale-50 opacity-0"
               }`}
             />
           </PreviewCard.Trigger>

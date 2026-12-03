@@ -164,6 +164,11 @@ const keepPlainText = (manager: MarkdownManager) => {
  * characters that markdown reads as formatting.
  */
 const toContent = (text: string, known: KnownNames): JSONContent => {
+  // The parser gives an empty text no paragraph. A read-only editor never adds one, so it would show no placeholder.
+  if (text === "") {
+    return { type: "doc", content: [{ type: "paragraph" }] };
+  }
+
   const parts = splitReferences(text, known);
   const chips = parts.flatMap(({ text, reference }) =>
     reference === null ? [] : [{ text, reference }],
@@ -352,8 +357,9 @@ export function ComposerField({
     extensions: [
       FORMATS,
       Markdown,
-      // The placeholder can change, so it reads the current one from the attributes.
+      // The placeholder can change, so it reads the current one from the attributes. A read-only field shows it too, such as to say why it is read-only.
       Placeholder.configure({
+        showOnlyWhenEditable: false,
         placeholder: ({ editor: current }) => {
           const { attributes } = current.options.editorProps;
 

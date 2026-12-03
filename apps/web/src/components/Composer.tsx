@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/attachment";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { useMessageScroller } from "@/components/ui/message-scroller";
+import { useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
@@ -92,7 +93,9 @@ export function Composer({
   const field = useRef<ComposerFieldHandle>(null);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }));
   const { scrollToEnd } = useMessageScroller();
-  const canSend = draft.trim() !== "" || files.length > 0;
+  const server = useBotServer(botId);
+  // The server of an offline bot can not take a message, so the composer waits for it.
+  const canSend = !server.offline && (draft.trim() !== "" || files.length > 0);
 
   /** Keeps the draft, so it is still there when the operator comes back to the bot. The draft outlives the composer. */
   const keepDraft = (text: string, kept: ReadonlyArray<DraftFile>) => {
@@ -199,8 +202,15 @@ export function Composer({
     confirmSentMessage(botId, messageId);
   };
 
+  let placeholder = `Message ${botName}`;
+  if (server.offline) {
+    placeholder = `${server.name} is offline`;
+  } else if (files.length > 0) {
+    placeholder = "Add a message, or hit send";
+  }
+
   const dropFiles = (event: DragEvent) => {
-    if (event.dataTransfer.files.length === 0) {
+    if (server.offline || event.dataTransfer.files.length === 0) {
       return;
     }
 
@@ -275,15 +285,19 @@ export function Composer({
               size="icon-xs"
               aria-label="Attach files"
               className="size-7 rounded-full text-muted-foreground"
+              disabled={server.offline}
               onClick={() => fileDialog.current?.click()}
             >
               <PlusIcon />
             </InputGroupButton>
           </InputGroupAddon>
+          {/* The editor reads `readOnly` only when it starts, so the field starts again when the server goes or comes back. */}
           <ComposerField
+            key={server.offline ? "offline" : "online"}
             ref={field}
             botId={botId}
-            placeholder={files.length > 0 ? "Add a message, or hit send" : `Message ${botName}`}
+            placeholder={placeholder}
+            readOnly={server.offline}
             initialText={draft}
             onTextChange={changeText}
             onEnter={() => void send()}
@@ -307,6 +321,7 @@ export function Composer({
                 variant="default"
                 size="icon-xs"
                 aria-label="Stop"
+                disabled={server.offline}
                 className="size-7 rounded-full"
                 onClick={() => client.interruptBot(botId)}
               >

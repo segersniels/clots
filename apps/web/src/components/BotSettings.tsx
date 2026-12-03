@@ -228,7 +228,7 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
           ref={field}
           botId={bot.clonedFrom ?? bot.id}
           label="Instructions"
-          placeholder={INSTRUCTIONS_PLACEHOLDER}
+          placeholder={isClone ? "" : INSTRUCTIONS_PLACEHOLDER}
           initialText={bot.instructions}
           onTextChange={setInstructions}
           onBlur={saveInstructions}
@@ -263,7 +263,7 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
             ref={expandedField}
             botId={bot.clonedFrom ?? bot.id}
             label="Instructions"
-            placeholder={INSTRUCTIONS_PLACEHOLDER}
+            placeholder={isClone ? "" : INSTRUCTIONS_PLACEHOLDER}
             initialText={instructions}
             onTextChange={setInstructions}
             onBlur={saveInstructions}

@@ -27,6 +27,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   MessageSquareIcon,
+  MonitorOffIcon,
   SearchIcon,
   TerminalIcon,
   WrenchIcon,
@@ -57,6 +58,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
+import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
@@ -624,6 +626,14 @@ export function Chat({
     setEmptyShown(true);
   }
 
+  const server = useBotServer(botId);
+  // An offline server sends no history, so a thread with nothing in memory or in the cache says why it stays empty.
+  const offlineEmpty = server.offline && !thread.synced && messages.length === 0;
+  const [offlineShown, setOfflineShown] = useState(false);
+  if (offlineEmpty && !offlineShown) {
+    setOfflineShown(true);
+  }
+
   const [shownCount, setShownCount] = useState(MESSAGES_PER_PAGE);
   const firstShown = Math.max(0, messages.length - shownCount);
   // The thread holds only the pages that it loaded. The first message of a thread has sequence 1.
@@ -820,7 +830,7 @@ export function Chat({
          * viewport's own mask is the fade at the bottom, which shows while the thread is not at its end.
          */}
         <MessageScroller
-          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null ? "" : "opacity-0"}`}
+          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null || offlineShown ? "" : "opacity-0"}`}
         >
           {searchWindow === null && (
             <OlderMessagesLoader
@@ -966,6 +976,30 @@ export function Chat({
                 focusOnOpen={justCreated}
                 onDone={() => composer.current?.focus()}
               />
+            </div>
+          )}
+          {offlineShown && bot !== undefined && (
+            <div
+              inert={!offlineEmpty}
+              onTransitionEnd={(event) =>
+                event.target === event.currentTarget && !offlineEmpty && setOfflineShown(false)
+              }
+              className={`absolute inset-0 flex items-center justify-center px-4 pt-16 pb-3 transition-opacity duration-200 ease-out ${offlineEmpty ? "" : "opacity-0"}`}
+            >
+              <div className="flex w-full max-w-[520px] flex-col text-center">
+                <Character
+                  shape={bot.shape}
+                  color={bot.color}
+                  mood="idle"
+                  size={96}
+                  className="mb-3.5 self-center opacity-50"
+                />
+                <h2 className="mb-1 text-xl font-semibold tracking-[-0.01em]">{bot.name}</h2>
+                <p className="mx-auto flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <MonitorOffIcon className="size-3.5" />
+                  {runsOnText(server)}
+                </p>
+              </div>
             </div>
           )}
         </MessageScroller>
