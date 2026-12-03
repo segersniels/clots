@@ -23,14 +23,26 @@ type Connection =
 /** Reduces an address such as `https://clots.example.ts.net/` to its host for the error message. */
 const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 
-/** Adds a clots server of another machine to the app, next to the server on this machine. */
-export function RemoteSetup({ onBack }: { onBack: () => void }) {
-  const [address, setAddress] = useState("");
-  const [connection, setConnection] = useState<Connection>({ name: "idle" });
+/**
+ * Connects a clots server of another machine. In `local` mode it shows next to the server on this
+ * machine. In `remote` mode it is the app's only server, and the app opens this screen with the last
+ * address and error when that server did not answer at start.
+ */
+export function RemoteSetup({ mode, onBack }: { mode: "local" | "remote"; onBack: () => void }) {
+  const [address, setAddress] = useState(() =>
+    mode === "remote" ? (new URLSearchParams(location.search).get("address") ?? "") : "",
+  );
+  const [connection, setConnection] = useState<Connection>(() => {
+    const startError = mode === "remote" ? new URLSearchParams(location.search).get("error") : null;
+
+    return startError === null
+      ? { name: "idle" }
+      : { name: "failed", host: hostOf(address), code: startError };
+  });
 
   const connect = async () => {
     setConnection({ name: "connecting" });
-    const result = await desktop.connect(address);
+    const result = await desktop.connect(address, mode);
 
     if (!result.ok) {
       setConnection({ name: "failed", host: hostOf(address), code: result.code });
@@ -46,10 +58,13 @@ export function RemoteSetup({ onBack }: { onBack: () => void }) {
 
   return (
     <Screen onBack={onBack}>
-      <ScreenTitle>Connect a server</ScreenTitle>
+      <ScreenTitle>
+        {mode === "local" ? "Connect a server" : "Connect to your clots server"}
+      </ScreenTitle>
       <ScreenDescription>
-        Enter the address of a clots server on your tailnet. Its bots show next to the bots on this
-        machine.
+        {mode === "local"
+          ? "Enter the address of a clots server on your tailnet. Its bots show next to the bots on this machine."
+          : "Enter the address of the clots server on your tailnet. This machine must be signed in to the same Tailscale network."}
       </ScreenDescription>
 
       <form onSubmit={submit} className="mt-7">

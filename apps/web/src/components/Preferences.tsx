@@ -292,6 +292,23 @@ function RemoteAccessSetting({ open }: { open: boolean }) {
   );
 }
 
+/** Offers a server on this machine to an app that shows a server of another machine only. */
+function RunOnThisMachineSetting({ onRun }: { onRun: () => void }) {
+  return (
+    <div className="flex min-h-9 items-center justify-between gap-3 not-first:mt-4">
+      <span className="flex flex-col">
+        <span>Run bots on this device</span>
+        <span className="text-xs text-muted-foreground">
+          Needs Claude Code. Your servers stay in the list.
+        </span>
+      </span>
+      <Button variant="secondary" size="sm" onClick={onRun}>
+        Set up
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Shows the settings of this app: how the server on this machine is reached, when the app runs one,
  * and the servers that this app shows.
@@ -299,13 +316,16 @@ function RemoteAccessSetting({ open }: { open: boolean }) {
 export function PreferencesDialog({
   open,
   onOpenChange,
-  runsOnThisMachine,
+  serverMode,
+  onRunOnThisMachine,
   addServerOpen,
   addressToRetry,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  runsOnThisMachine: boolean;
+  /** Where the Clots app runs the bots: `local` with its own server, `remote` with a server of another machine only. A browser has none. */
+  serverMode: "local" | "remote" | undefined;
+  onRunOnThisMachine: () => void;
   /** Opens the paste row of Servers, as Server → Add Server… does. */
   addServerOpen?: boolean;
   /** The address of onboarding's server when adding it failed, which the paste row shows. */
@@ -316,10 +336,12 @@ export function PreferencesDialog({
       <div className="mt-4">
         {/* Only the Clots app shows notifications. A browser tab has no switch. */}
         {window.clotsApp !== undefined && <NotificationSetting />}
-        {runsOnThisMachine && <RemoteAccessSetting open={open} />}
+        {serverMode === "local" && <RemoteAccessSetting open={open} />}
+        {serverMode === "remote" && <RunOnThisMachineSetting onRun={onRunOnThisMachine} />}
         <ServersSetting
           key={addServerOpen === true ? "add" : "list"}
           open={open}
+          remoteOnly={serverMode === "remote"}
           addOpen={addServerOpen === true}
           {...(addressToRetry === undefined ? {} : { addressToRetry })}
         />

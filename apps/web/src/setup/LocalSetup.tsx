@@ -150,7 +150,15 @@ function ContinueSoon({ onReady }: { onReady: () => void }) {
  * Checks what a local clots server needs, helps to fix what is missing, then installs and starts
  * the server. When it runs, the first run goes on to connect a server; a later start opens clots.
  */
-export function LocalSetup({ firstRun, onReady }: { firstRun: boolean; onReady: () => void }) {
+export function LocalSetup({
+  firstRun,
+  onReady,
+  onBack,
+}: {
+  firstRun: boolean;
+  onReady: () => void;
+  onBack?: () => void;
+}) {
   const [checks, setChecks] = useState<SetupChecks>();
   const [loggingIn, setLoggingIn] = useState(false);
   const [server, setServer] = useState<ServerPhase>({ name: "waiting" });
@@ -230,14 +238,14 @@ export function LocalSetup({ firstRun, onReady }: { firstRun: boolean; onReady: 
     failed: "error",
     running: "ok",
   };
-  const readyCount = [rowStatus("claude"), rowStatus("login"), serverStatus[server.name]].filter(
-    (status) => status === "ok",
-  ).length;
+  // One status for each row on screen, so the count matches what the operator sees.
+  const rowStatuses = [rowStatus("claude"), rowStatus("login"), serverStatus[server.name]];
+  const readyCount = rowStatuses.filter((status) => status === "ok").length;
   const stepIndex =
     server.name === "installing" ? INSTALL_STEPS.findIndex(({ step }) => step === server.step) : -1;
 
   return (
-    <Screen>
+    <Screen {...(onBack === undefined ? {} : { onBack })}>
       <ScreenTitle>Set up clots on this machine</ScreenTitle>
       <ScreenDescription>
         Each check runs on its own. Fix what is missing, and it checks again.
@@ -364,7 +372,7 @@ export function LocalSetup({ firstRun, onReady }: { firstRun: boolean; onReady: 
         <p className="text-sm text-muted-foreground">
           {server.name === "running" && firstRun && "clots is ready"}
           {server.name === "running" && !firstRun && "Opening clots…"}
-          {server.name !== "running" && `${readyCount} of 4 ready`}
+          {server.name !== "running" && `${readyCount} of ${rowStatuses.length} ready`}
         </p>
         <Button disabled={server.name !== "running"} onClick={onReady}>
           {firstRun ? "Continue" : "Open clots"}

@@ -68,8 +68,11 @@ function ServerState({ server }: { server: AppServer }) {
   );
 }
 
-/** One server of this app. Removing it only hides it on this device. */
-function ServerRow({ server }: { server: AppServer }) {
+/**
+ * One server of this app. Removing it only hides it on this device. In `remoteOnly` mode, the page's
+ * own server can go too: the Clots app forgets it and asks again where the bots run.
+ */
+function ServerRow({ server, remoteOnly }: { server: AppServer; remoteOnly: boolean }) {
   return (
     <div className="flex h-9 items-center gap-0.5 rounded-xl bg-muted/60 pr-1 pl-2.5">
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem]">
@@ -86,13 +89,15 @@ function ServerRow({ server }: { server: AppServer }) {
           <ServerState server={server} />
         </span>
       </span>
-      {!server.primary && (
+      {(!server.primary || remoteOnly) && (
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label="Remove from this device"
           title="Remove from this device"
-          onClick={() => servers.hide(server.key)}
+          onClick={() =>
+            server.primary ? void window.clotsApp?.forgetServer?.() : servers.hide(server.key)
+          }
         >
           <XIcon className="text-muted-foreground" />
         </Button>
@@ -371,10 +376,13 @@ function AddServerForm({
 export function ServersSetting({
   open,
   addOpen,
+  remoteOnly,
   addressToRetry,
 }: {
   open: boolean;
   addOpen: boolean;
+  /** The Clots app shows a server of another machine only, so the page's own server can be removed. */
+  remoteOnly: boolean;
   addressToRetry?: string;
 }) {
   const list = useStore(servers.list, open);
@@ -419,7 +427,7 @@ export function ServersSetting({
           </Button>
         </div>
         {list.map((server) => (
-          <ServerRow key={server.key} server={server} />
+          <ServerRow key={server.key} server={server} remoteOnly={remoteOnly} />
         ))}
         <AddServerDialog
           open={adding}

@@ -28,6 +28,15 @@ const MENU_ROW =
 /** How often the client asks for the usage. The server asks Claude Code at most once a minute. */
 const CHECK_INTERVAL_MS = 60_000;
 
+/**
+ * Lists the servers that onboarding adds. The desktop app opens its own page with an `?addServer=`
+ * for each. Other pages ignore them, so a link cannot add a server. The list is read when the page
+ * loads, because the start redirect to the last bot drops the search.
+ */
+const SERVERS_TO_ADD: Array<string> = isDesktopLocal()
+  ? new URLSearchParams(location.search).getAll("addServer")
+  : [];
+
 /** The percentage from which a limit shows in amber. */
 const NEAR_LIMIT = 80;
 
@@ -317,22 +326,23 @@ export function AccountMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const [account, setAccount] = useState<Account>();
-  // Onboarding opens the desktop app's own page with `?addServer=`. Other pages ignore it, so a link cannot add a server.
-  const [serverToAdd] = useState(() =>
-    isDesktopLocal()
-      ? (new URLSearchParams(location.search).get("addServer") ?? undefined)
-      : undefined,
-  );
-  const [preferencesOpen, setPreferencesOpen] = useState(serverToAdd !== undefined);
+  const [preferencesOpen, setPreferencesOpen] = useState(SERVERS_TO_ADD.length > 0);
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [addressToRetry, setAddressToRetry] = useState<string>();
-  const [runsOnThisMachine, setRunsOnThisMachine] = useState(false);
+  const [serverMode, setServerMode] = useState<"local" | "remote">();
   const highest = highestOf(account?.usage);
 
-  // Only the app that runs the server on this machine sets how other devices reach it. Every app shows its servers.
+  // Only the app that runs the server on this machine sets how other devices reach it. An app with a server of another machine only can set one up. Every app shows its servers.
   useMountEffect(() => {
-    void window.clotsApp?.serverMode?.().then((mode) => setRunsOnThisMachine(mode === "local"));
+    void window.clotsApp?.serverMode?.().then((mode) => setServerMode(mode));
   });
+
+  /** Sets up a server on this machine. The app then opens it with the servers of this page added. */
+  const runOnThisMachine = () =>
+    void window.clotsApp?.runOnThisMachine?.(servers.list.get().map((server) => server.key));
+
+  // Server → Run Bots on This Machine… in the app menu does the same as the row in Preferences.
+  useMountEffect(() => window.clotsApp?.onRunOnThisMachine?.(runOnThisMachine));
 
   // Server → Add Server… in the app menu opens Servers with the paste row.
   useMountEffect(() =>
@@ -342,22 +352,46 @@ export function AccountMenu({
     }),
   );
 
-  // Onboarding's server is added once. The address leaves the page's URL, so a reload does not add it again.
+  /**
+   * Adds onboarding's servers as the paste row does, one after the other, with their bots working
+   * together. The first failed add opens the paste row with its address, so the operator can try again.
+   */
+  const addServers = async (addresses: ReadonlyArray<string>) => {
+    const failed: Array<string> = [];
+
+    for (const address of addresses) {
+      const added = await servers.add(address).then(
+        () => true,
+        () => false,
+      );
+
+      if (!added) {
+        failed.push(address);
+
+        continue;
+      }
+
+      await servers.linkWithOthers(normalizeServerUrl(address));
+    }
+
+    const [firstFailed] = failed;
+
+    if (firstFailed !== undefined) {
+      setAddressToRetry(firstFailed);
+      setAddServerOpen(true);
+    }
+  };
+
+  // Onboarding's servers are added once: the list empties, so a second mount adds nothing. The addresses leave the page's URL, so a reload does not add them again.
   useMountEffect(() => {
-    if (serverToAdd === undefined) {
+    const addresses = SERVERS_TO_ADD.splice(0);
+
+    if (addresses.length === 0) {
       return;
     }
 
     history.replaceState(history.state, "", location.pathname);
-
-    // Onboarding adds as the paste row does, with its bots working together. A failed add opens the paste row with the address, so the operator can try again.
-    servers
-      .add(serverToAdd)
-      .then(() => servers.linkWithOthers(normalizeServerUrl(serverToAdd)))
-      .catch(() => {
-        setAddressToRetry(serverToAdd);
-        setAddServerOpen(true);
-      });
+    void addServers(addresses);
   });
 
   return (
@@ -435,7 +469,8 @@ export function AccountMenu({
           setAddServerOpen(false);
           setAddressToRetry(undefined);
         }}
-        runsOnThisMachine={runsOnThisMachine}
+        serverMode={serverMode}
+        onRunOnThisMachine={runOnThisMachine}
         addServerOpen={addServerOpen}
         {...(addressToRetry === undefined ? {} : { addressToRetry })}
       />

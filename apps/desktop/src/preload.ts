@@ -21,8 +21,9 @@ const bridge: DesktopBridge = {
       ipcRenderer.removeListener("setup:install-step", listener);
     }
   },
-  openLocal: (addServer) => ipcRenderer.invoke("setup:open-local", addServer),
-  connect: (address) => ipcRenderer.invoke("setup:connect", address),
+  openLocal: (addServers) => ipcRenderer.invoke("setup:open-local", addServers),
+  openStart: () => ipcRenderer.invoke("setup:open-start"),
+  connect: (address, mode) => ipcRenderer.invoke("setup:connect", address, mode),
 };
 
 if (location.protocol === "file:") {
@@ -58,6 +59,14 @@ const appBridge: DesktopAppBridge = {
 
     return () => ipcRenderer.removeListener("app:add-server-requested", listener);
   },
+  runOnThisMachine: (servers) => ipcRenderer.invoke("app:run-on-this-machine", servers),
+  onRunOnThisMachine: (onRun) => {
+    const listener = () => onRun();
+    ipcRenderer.on("app:run-on-this-machine-requested", listener);
+
+    return () => ipcRenderer.removeListener("app:run-on-this-machine-requested", listener);
+  },
+  forgetServer: () => ipcRenderer.invoke("app:forget-server"),
 };
 
 contextBridge.exposeInMainWorld("clotsApp", appBridge);

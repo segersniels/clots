@@ -85,3 +85,34 @@ export function ConnectScreen({
     </Screen>
   );
 }
+
+/** Asks where the bots run at the first start: on this machine, or on a server of another machine. */
+export function ChooseScreen({ onChoose }: { onChoose: (mode: "local" | "remote") => void }) {
+  return (
+    <Screen className="justify-center pb-16">
+      <div className="mb-6 flex items-end justify-center gap-4">
+        <Character shape="trio" color="red" size={44} />
+        <Character shape="tumble" color="pink" size={56} />
+        <Character shape="grape" color="blue" size={44} />
+      </div>
+      <ScreenTitle className="text-center">Where should your bots run?</ScreenTitle>
+      <ScreenDescription className="text-center">
+        clots runs your bots on a server that you own.
+      </ScreenDescription>
+      <ItemGroup className="mt-8 gap-2">
+        <Choice
+          icon={<LaptopIcon className="size-5" />}
+          title="Run bots on this machine"
+          description="Needs Claude Code. Runs in the background, also when the window is closed."
+          onSelect={() => onChoose("local")}
+        />
+        <Choice
+          icon={<ServerIcon className="size-5" />}
+          title="Connect to a server"
+          description="Your clots server at home or on a VPS, over Tailscale."
+          onSelect={() => onChoose("remote")}
+        />
+      </ItemGroup>
+    </Screen>
+  );
+}

@@ -11,7 +11,7 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -47,8 +47,9 @@ const BUNDLE_ID = "foo.clots.desktop";
 const USER_AGENT_TAG = ` clots-desktop/${process.platform === "darwin" ? "mac" : "other"}/${app.getVersion()}`;
 
 /**
- * How the app opened clots. The app always runs its own server now. A `remote` config comes from an
- * app version that showed one server of another machine instead; that server becomes an added server.
+ * How the operator chose to run clots at the first start. A `local` app runs its own server, and
+ * the page may add servers of other machines. A `remote` app runs no server and shows one server of
+ * another machine.
  */
 interface Config {
   readonly mode: "local" | "remote";
@@ -65,9 +66,22 @@ const readConfig = (): Config | undefined => {
   }
 };
 
+/** The Server menu item that sets up a server on this machine. Only an app without one shows it. */
+const RUN_ON_THIS_MACHINE_ITEM = "run-on-this-machine";
+
+/** Shows the Server menu item that sets up a server on this machine only in `remote` mode. */
+const showRunOnThisMachineItem = (mode: Config["mode"] | undefined) => {
+  const item = Menu.getApplicationMenu()?.getMenuItemById(RUN_ON_THIS_MACHINE_ITEM);
+
+  if (item) {
+    item.visible = mode === "remote";
+  }
+};
+
 const writeConfig = (config: Config) => {
   mkdirSync(dirname(configPath()), { recursive: true });
   writeFileSync(configPath(), JSON.stringify(config));
+  showRunOnThisMachineItem(config.mode);
 };
 
 /** Tells whether a page belongs to the clots server that the operator chose. */
@@ -86,9 +100,14 @@ let window: BrowserWindow | undefined;
 /** Set when the app quits, so the window closes for real instead of hiding. */
 let quitting = false;
 
-/** Shows the setup page. `query` opens a given screen, such as the remote screen with its last error. */
-const showSetup = (query: Record<string, string> = {}) =>
-  window?.loadFile(appFile("resources/setup/setup.html"), { query });
+/**
+ * Shows the setup page. `query` opens a given screen, such as the remote screen with its last error.
+ * A name can repeat, such as `addServer` for each server that the page adds later.
+ */
+const showSetup = (query: ReadonlyArray<readonly [string, string]> = []) =>
+  window?.loadFile(appFile("resources/setup/setup.html"), {
+    search: new URLSearchParams(query.map(([name, value]) => [name, value])).toString(),
+  });
 
 /**
  * Shows the web client that the clots server serves. The app holds no copy of the client. The page
@@ -97,15 +116,19 @@ const showSetup = (query: Record<string, string> = {}) =>
 const showServer = (serverUrl: string) =>
   window?.loadURL(serverUrl, { extraHeaders: "pragma: no-cache\n" });
 
-/** Opens the app's own server. `addServer` is a server on another machine that the page adds to its list. */
-const openLocal = (addServer?: string) => {
-  writeConfig({ mode: "local", serverUrl: LOCAL_SERVER_URL });
-  const page =
-    addServer === undefined
-      ? LOCAL_SERVER_URL
-      : `${LOCAL_SERVER_URL}/?addServer=${encodeURIComponent(addServer)}`;
+/** Opens a server of another machine alone. The app runs no server of its own. */
+const openRemote = (serverUrl: string) => {
+  writeConfig({ mode: "remote", serverUrl });
 
-  return showServer(page);
+  return showServer(serverUrl);
+};
+
+/** Opens the app's own server. `addServers` are servers on other machines that the page adds to its list. */
+const openLocal = (addServers: ReadonlyArray<string> = []) => {
+  writeConfig({ mode: "local", serverUrl: LOCAL_SERVER_URL });
+  const search = new URLSearchParams(addServers.map((server) => ["addServer", server]));
+
+  return showServer(addServers.length === 0 ? LOCAL_SERVER_URL : `${LOCAL_SERVER_URL}/?${search}`);
 };
 
 const createWindow = () => {
@@ -131,8 +154,8 @@ const createWindow = () => {
     window?.hide();
   });
 
-  // The app's own server does not answer, so its checklist shows again, which starts it.
-  webContents.on("did-fail-load", (_event, code, _description, url, isMainFrame) => {
+  // The server does not answer. The app's own server gets its checklist again, which starts it. A server of another machine shows the error.
+  webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
     // Code -3 means that a newer navigation replaced this one.
     const replaced = code === -3;
 
@@ -140,7 +163,17 @@ const createWindow = () => {
       return;
     }
 
-    void showSetup({ screen: "local" });
+    if (readConfig()?.mode === "local") {
+      void showSetup([["screen", "local"]]);
+
+      return;
+    }
+
+    void showSetup([
+      ["screen", "remote"],
+      ["address", new URL(url).host],
+      ["error", `net::${description}`],
+    ]);
   });
 
   /** Only the clots server and the setup page show in the app. Other links open in the browser. */
@@ -175,15 +208,17 @@ const showStart = async () => {
     return showSetup();
   }
 
-  // An app that showed a server of another machine now runs its own server and adds that one to the list.
   if (config.mode === "remote") {
-    return showSetup({ screen: "local", addServer: config.serverUrl });
+    return showServer(config.serverUrl);
   }
 
   const installed = await installedVersion();
 
   if (installed !== undefined && isNewerVersion(app.getVersion(), installed)) {
-    return showSetup({ screen: "local", reinstall: "1" });
+    return showSetup([
+      ["screen", "local"],
+      ["reinstall", "1"],
+    ]);
   }
 
   // The server stops with the app, so it starts with it. When it does not start, the checklist shows why.
@@ -193,7 +228,7 @@ const showStart = async () => {
   );
 
   if (!started) {
-    return showSetup({ screen: "local" });
+    return showSetup([["screen", "local"]]);
   }
 
   return showServer(config.serverUrl);
@@ -216,10 +251,10 @@ const handleSetup = <A extends ReadonlyArray<unknown>>(
   });
 
 /**
- * Checks a server on another machine, then opens the app's own server with it added. Electron's
- * network errors name the cause, such as `net::ERR_NAME_NOT_RESOLVED`.
+ * Checks a server on another machine, then opens it: added to the app's own server in `local` mode,
+ * alone in `remote` mode. Electron's network errors name the cause, such as `net::ERR_NAME_NOT_RESOLVED`.
  */
-const connect = async (input: string): Promise<ConnectResult> => {
+const connect = async (input: string, mode: Config["mode"]): Promise<ConnectResult> => {
   let serverUrl: string;
 
   // A bare host name such as `clots.example.ts.net` means HTTPS.
@@ -237,7 +272,7 @@ const connect = async (input: string): Promise<ConnectResult> => {
     return { ok: false, code: /net::\w+/.exec(message)?.[0] ?? message };
   }
 
-  void openLocal(serverUrl);
+  void (mode === "local" ? openLocal([serverUrl]) : openRemote(serverUrl));
 
   return { ok: true };
 };
@@ -282,6 +317,51 @@ ipcMain.handle("app:open-notification-settings", () =>
   ),
 );
 
+/**
+ * Shows the checklist for a server on this machine. When it runs, the app opens it with the servers
+ * of the page added: the server of another machine first, then the servers that the page added.
+ */
+const runOnThisMachine = (pageServers: ReadonlyArray<unknown>) => {
+  const config = readConfig();
+
+  // Only an app without its own server sets one up. The app menu hides the item otherwise.
+  if (config?.mode !== "remote") {
+    return;
+  }
+
+  // The list comes from a server's page, so only web addresses pass, each once.
+  const addServers = new Set([config.serverUrl]);
+  for (const server of pageServers) {
+    const origin = URL.parse(String(server))?.origin;
+
+    if (origin?.startsWith("http") === true) {
+      addServers.add(origin);
+    }
+  }
+
+  return showSetup([
+    ["screen", "local"],
+    ...[...addServers].map((server) => ["addServer", server] as const),
+  ]);
+};
+
+ipcMain.handle("app:run-on-this-machine", (_event, pageServers: unknown) =>
+  runOnThisMachine(Array.isArray(pageServers) ? pageServers : []),
+);
+
+/** Forgets the server of another machine, so the app asks again where the bots run. */
+ipcMain.handle("app:forget-server", () => {
+  // The app's own server stays. Only the server of another machine is forgotten.
+  if (readConfig()?.mode !== "remote") {
+    return;
+  }
+
+  rmSync(configPath(), { force: true });
+  showRunOnThisMachineItem(undefined);
+
+  return showSetup();
+});
+
 ipcMain.handle("app:update-state", () => updateState());
 ipcMain.handle("app:check-for-updates", () => checkForUpdates());
 ipcMain.handle("app:download-update", () => downloadUpdate());
@@ -298,9 +378,17 @@ handleSetup("setup:cancel-login", () => cancelLogin());
 handleSetup("setup:install", (event) =>
   installServer((step) => event.sender.send("setup:install-step", step)),
 );
-handleSetup("setup:connect", (_event, address: string) => connect(address));
+handleSetup("setup:connect", (_event, address: string, mode: Config["mode"]) =>
+  connect(address, mode),
+);
 
-handleSetup("setup:open-local", (_event, addServer?: string) => void openLocal(addServer));
+handleSetup(
+  "setup:open-local",
+  (_event, addServers?: ReadonlyArray<string>) => void openLocal(addServers),
+);
+
+// Leaving the checklist of a later setup opens what the app had before, as at start.
+handleSetup("setup:open-start", () => void showStart());
 
 void app.whenReady().then(() => {
   // A packaged app takes its icon from the bundle. `electron .` would show the Electron icon instead.
@@ -328,10 +416,25 @@ void app.whenReady().then(() => {
           label: "Add Server…",
           click: () => window?.webContents.send("app:add-server-requested"),
         },
+        {
+          id: RUN_ON_THIS_MACHINE_ITEM,
+          label: "Run Bots on This Machine…",
+          // The page knows its servers, so it asks with them. The setup page has none to add.
+          click: () => {
+            if (isServerPage(window?.webContents.getURL())) {
+              window?.webContents.send("app:run-on-this-machine-requested");
+
+              return;
+            }
+
+            void runOnThisMachine([]);
+          },
+        },
       ],
     },
   ]);
   Menu.setApplicationMenu(menu);
+  showRunOnThisMachineItem(readConfig()?.mode);
 
   createWindow();
   void startUpdates((state) => {

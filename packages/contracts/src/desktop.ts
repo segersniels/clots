@@ -29,10 +29,15 @@ export interface DesktopBridge {
   cancelLogin(): Promise<void>;
   /** Installs and starts the local server. Reports each step as it starts. */
   installServer(onStep: (step: InstallStep) => void): Promise<InstallResult>;
-  /** Opens the app's own server. `addServer` is a server on another machine that the page then adds to its list. */
-  openLocal(addServer?: string): Promise<void>;
-  /** Tries a server on another machine. On success, the app opens its own server with that server added. */
-  connect(address: string): Promise<ConnectResult>;
+  /** Opens the app's own server. `addServers` are servers on other machines that the page then adds to its list. */
+  openLocal(addServers?: ReadonlyArray<string>): Promise<void>;
+  /** Leaves a later setup and opens what the app had before, such as the server of another machine. */
+  openStart(): Promise<void>;
+  /**
+   * Tries a server on another machine. On success, a `local` app opens its own server with that
+   * server added, and a `remote` app opens that server alone.
+   */
+  connect(address: string, mode: "local" | "remote"): Promise<ConnectResult>;
 }
 
 /**
@@ -76,4 +81,14 @@ export interface DesktopAppBridge {
   openNotificationSettings?(): Promise<void>;
   /** Follows Server → Add Server… in the app menu. Returns a function that stops following. */
   onAddServer?(onAdd: () => void): () => void;
+  /**
+   * Shows the checklist that sets up a server on this machine, for an app that runs with a server of
+   * another machine only. When the server runs, the app opens it with `servers`, the servers of the
+   * page, added.
+   */
+  runOnThisMachine?(servers: ReadonlyArray<string>): Promise<void>;
+  /** Follows Server → Run Bots on This Machine… in the app menu. Returns a function that stops following. */
+  onRunOnThisMachine?(onRun: () => void): () => void;
+  /** Forgets the server of another machine that an app without its own server shows, and asks again where the bots run. */
+  forgetServer?(): Promise<void>;
 }

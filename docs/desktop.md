@@ -17,14 +17,14 @@ To install manually, download [Clots.dmg](https://github.com/segersniels/clots/r
 
 ## First launch
 
-When you first open Clots, it asks where your server should run:
+When you first open Clots, it asks where your bots should run:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-choose-dark.png" />
-  <img src="./assets/setup-choose-light.png" alt="The first start of the Clots app: choose On this machine or On another machine" width="70%" />
+  <img src="./assets/setup-choose-light.png" alt="The first start of the Clots app: choose Run bots on this machine or Connect to a server" width="70%" />
 </picture>
 
-- **On this machine**: The app checks that Claude Code is installed and logged in with a Claude subscription, installs the bundled `clots` server binary, downloads Chrome for the bots if needed, and starts the server locally—no Tailscale required. The server keeps running if you close the window, and stops when you quit the app (`⌘Q`) or your Mac sleeps.
+- **Run bots on this machine**: The app checks that Claude Code is installed and logged in with a Claude subscription, installs the bundled `clots` server binary, downloads Chrome for the bots if needed, and starts the server locally—no Tailscale required. The server keeps running if you close the window, and stops when you quit the app (`⌘Q`) or your Mac sleeps.
 
   Want to reach this local server from your phone or another computer? Open the account menu at the bottom of the sidebar, choose **Preferences**, and turn on **Expose over Tailscale**. See [Remote access](./remote-access.md#turn-it-on-in-the-app).
 
@@ -33,20 +33,22 @@ When you first open Clots, it asks where your server should run:
   <img src="./assets/setup-local-light.png" alt="The setup on this machine: Claude Code, the Claude login, the browser and the clots server are all checked and ready" width="70%" />
 </picture>
 
-- **On another machine**: Enter the Tailscale address that `clots up` printed on your server (for example `clots.your-tailnet.ts.net`). See [Installing & building](./install.md) to set up a remote server.
+  After the setup, the app offers to connect a server on another machine as well. Its bots show next to the bots on this machine.
 
-You can switch servers at any time from the menu bar via **Server → Change Server…**.
+- **Connect to a server**: Enter the Tailscale address that `clots up` printed on your server (for example `clots.your-tailnet.ts.net`). The app runs no server of its own, so this machine needs no Claude Code. See [Installing & building](./install.md) to set up a remote server.
+
+Add more servers at any time from the menu bar via **Server → Add Server…**. To run bots on this machine later, choose **Server → Run Bots on This Machine…**, or **Run bots on this device** in **Preferences**. Your servers stay in the list, and their bots work together with the bots on this machine. To start over, remove the server in **Preferences**, and the app asks again where your bots should run.
 
 ## Notifications
 
-The desktop app sends macOS notifications when a bot finishes a reply or needs your attention (unless that conversation is currently focused). Toggle them on or off from the account menu at the bottom of the sidebar.
+The desktop app sends macOS notifications when a bot finishes a reply or needs your attention (unless that conversation is currently focused). Toggle them on or off in **Preferences**, from the account menu at the bottom of the sidebar.
 
 ## Updates
 
 The sidebar notifies you when new versions are available:
 
 - **Server updates**: Click **Update** to update the clots server in place (works for both local and remote servers).
-- **App updates**: The desktop app checks GitHub on launch and every hour. When a new version is out, click **Update** next to **Clots app** to download it in the background, then click **Restart** (or let it install automatically the next time you quit). In **On this machine** mode, updating the app also updates its bundled server on the next launch.
+- **App updates**: The desktop app checks GitHub on launch and every hour. When a new version is out, click **Update** next to **Clots app** to download it in the background, then click **Restart** (or let it install automatically the next time you quit). When the app runs bots on this machine, updating the app also updates its bundled server on the next launch.
 
 > [!NOTE]
 > Self-built or ad-hoc signed apps cannot auto-update because macOS requires a Developer ID signature to replace an app in place. Those builds link to the GitHub release page instead—re-run the install command or replace the app from the new DMG.
@@ -54,7 +56,7 @@ The sidebar notifies you when new versions are available:
 ## Run from source
 
 ```shell
-bun run build:cli                     # required for "On this machine" mode
+bun run build:cli                     # required to run bots on this machine
 bun run --cwd apps/desktop start
 ```
 
