@@ -178,10 +178,10 @@ function RowButton({
 }
 
 /**
- * Shows the update of the server, with the button that installs it. The row shows only while the
+ * Shows the update of one server, with the button that installs it. The row shows only while the
  * server offers an update or installs one, as in the web client.
  */
-export function ServerUpdate({ client }: { client: ClotsClient }) {
+export function ServerUpdate({ name, client }: { name: string; client: ClotsClient }) {
   const bots = useStore(client.bots);
   const { info, phase, updateServer } = useServerUpdate(client);
   const muted = useCssVariable("--muted");
@@ -209,7 +209,7 @@ export function ServerUpdate({ client }: { client: ClotsClient }) {
       <View className="flex-row items-center gap-2.5">
         <ServerIcon size={18} color={mutedForeground} />
         <Text numberOfLines={1} className="min-w-0 flex-1 text-[15px] font-medium text-foreground">
-          Server
+          {name}
           <Text className="text-sm font-normal text-muted-foreground tabular-nums">
             {`  ${info.current} → ${target ?? ""}`}
           </Text>

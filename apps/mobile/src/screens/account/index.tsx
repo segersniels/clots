@@ -60,11 +60,12 @@ export function useAccount(client: Server["client"]) {
 /**
  * Shows the account in a sheet over the bot list, as the web client shows it in a menu over the
  * sidebar: the Claude account of the server, its plan, the theme, the preferences of this phone, and
- * the update of the server when one exists.
+ * the update of each server that has one.
  */
 export function Account({ server: { client } }: { server: Server }) {
   const account = useAccount(client);
   const connection = useStore(client.connection);
+  const servers = useStore(client.list);
   const router = useRouter();
   const foreground = useCssVariable("--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -109,7 +110,14 @@ export function Account({ server: { client } }: { server: Server }) {
           <ChevronRight size={18} color={mutedForeground} />
         </View>
       </SheetRow>
-      <ServerUpdate client={client} />
+      {/* Each server keeps its row while it is away, so a restart for an update does not remove the row. */}
+      {servers.map((appServer) => (
+        <ServerUpdate
+          key={appServer.key}
+          name={appServer.name}
+          client={client.clientOf(appServer.key)}
+        />
+      ))}
     </SheetRows>
   );
 }
