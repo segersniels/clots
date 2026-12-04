@@ -14,7 +14,6 @@ import { saveLastBot } from "@/lib/last-bot";
 import { readPaneOpen, readPaneWidth, savePaneOpen, savePaneWidth } from "@/lib/pane-width";
 
 import { client, useStore } from "../client.ts";
-import { BackgroundTasks } from "../components/BackgroundTasks.tsx";
 import { BotIdentity, BotInstructions } from "../components/BotSettings.tsx";
 import { BrowserPane } from "../components/BrowserPane.tsx";
 import { Chat } from "../components/Chat.tsx";
@@ -241,10 +240,6 @@ function BotView({ botId }: { botId: BotId }) {
           <Character shape={bot.shape} color={bot.color} mood={bot.status} size={20} />
           <span className="max-w-[40vw] truncate">{bot.name}</span>
         </Button>
-
-        <div className="@container col-start-3 flex min-w-0 justify-end">
-          <BackgroundTasks botId={botId} />
-        </div>
       </header>
 
       {/* The key gives each bot its own chat state, such as the draft. */}

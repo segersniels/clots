@@ -28,6 +28,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { client } from "../client.ts";
 import { drafts, saveDraft } from "../drafts.ts";
 import { addSentMessage, confirmSentMessage, dropSentMessage } from "../sent-messages.ts";
+import { BackgroundTasks } from "./BackgroundTasks.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { ComposerField, type ComposerFieldHandle } from "./ComposerField.tsx";
 
@@ -237,6 +238,8 @@ export function Composer({
           event.target.value = "";
         }}
       />
+
+      <BackgroundTasks botId={botId} />
 
       <div className="relative rounded-[1.25rem] border border-input bg-muted/40 transition-colors duration-150 focus-within:border-ring">
         <Collapse open={files.length > 0 || tooLarge}>
