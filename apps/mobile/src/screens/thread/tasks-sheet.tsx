@@ -31,9 +31,8 @@ export function TasksSheet({ server: { client }, bot }: { server: Server; bot: B
         return (
           <SheetRow key={task.id}>
             <TaskIcon size={18} color={mutedForeground} />
-            <Text numberOfLines={1} className="flex-1 text-base text-foreground">
-              {task.description}
-            </Text>
+            {/* The description is the only sign of what the task does, so it shows in full. */}
+            <Text className="flex-1 py-2.5 text-base text-foreground">{task.description}</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Stop ${task.description}`}
