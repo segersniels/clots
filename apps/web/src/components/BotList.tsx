@@ -1095,9 +1095,13 @@ function GroupToggle({
   /** The servers of a project with its directory on each, which the hover lists. Personal has none. */
   locations?: ReadonlyArray<ProjectLocation>;
 }) {
-  // A closed group hides the dots of its bots, so the header shows one for them.
+  // A closed group hides the dots and spinners of its bots, so the header shows one for them. The dot wins, as on a bot row.
   const dotShown =
     !open && rows.some((row) => needsOperator(row.bot) || row.clones.some(needsOperator));
+  const spinnerShown =
+    !open &&
+    !dotShown &&
+    rows.some((row) => [row.bot, ...row.clones].some((bot) => bot.status === "working"));
 
   // The right padding puts the dot in the same column as the dots of the bot rows.
   const toggle = (
@@ -1116,6 +1120,11 @@ function GroupToggle({
       </span>
       {serverLabel !== null && <span className="min-w-0 truncate opacity-55">{serverLabel}</span>}
       {dotShown && <span className="ml-auto size-2 shrink-0 rounded-full bg-attention" />}
+      {spinnerShown && (
+        <span className="ml-auto inline-flex size-3 shrink-0 animate-spin text-foreground motion-reduce:animate-none">
+          <LoaderCircleIcon className="size-full" />
+        </span>
+      )}
     </button>
   );
 
