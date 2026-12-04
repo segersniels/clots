@@ -11,6 +11,7 @@ import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { Chevron } from "@/components/chevron";
+import { Spinner } from "@/components/ui/spinner";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -110,9 +111,13 @@ function GroupToggle({
   /** Marks a group that more than one server holds, or the group of an unlinked server with a name that another group has too. */
   suffix?: ReactNode;
 }) {
-  // A closed group hides the dots of its bots, so the header shows one for them.
+  // A closed group hides the dots and spinners of its bots, so the header shows one for them. The dot wins, as on a bot row.
   const dotShown =
     !open && rows.some((row) => needsOperator(row.bot) || row.clones.some(needsOperator));
+  const spinnerShown =
+    !open &&
+    !dotShown &&
+    rows.some((row) => [row.bot, ...row.clones].some((bot) => bot.status === "working"));
 
   return (
     <Pressable
@@ -131,6 +136,7 @@ function GroupToggle({
         {suffix}
       </View>
       {dotShown && <View className="size-2 rounded-full bg-attention" />}
+      {spinnerShown && <Spinner />}
       <SwipeDismissLayer />
     </Pressable>
   );
