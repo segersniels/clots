@@ -294,6 +294,32 @@ test("a lost server shows reconnecting, and cannot connect only after 20 seconds
   }
 });
 
+test("an added server's bots look offline until its first connect, and keep the grace after a drop", () => {
+  const start = Date.now();
+  const connection = makeStore<"connected" | "connecting" | "disconnected">("connecting");
+  const servers = titusWithMbp({ info: info("mbp"), connection });
+  const mbpAt = (ms: number) => {
+    setSystemTime(new Date(start + ms));
+    const mbp = servers.list.get()[1];
+
+    return [mbp?.state, mbp?.live];
+  };
+
+  try {
+    expect(mbpAt(0)).toEqual(["connecting", false]);
+    connection.set(() => "disconnected");
+    expect(mbpAt(10_000)).toEqual(["reconnecting", false]);
+    connection.set(() => "connected");
+    expect(mbpAt(11_000)).toEqual(["connected", true]);
+    connection.set(() => "disconnected");
+    expect(mbpAt(12_000)).toEqual(["reconnecting", true]);
+    expect(mbpAt(32_000)[1]).toBe(false);
+    expect(servers.list.get()[0]?.live).toBe(true);
+  } finally {
+    setSystemTime();
+  }
+});
+
 test("a hidden server leaves this device's list, and the page's server cannot be hidden", async () => {
   const servers = titusWithMbp({ info: info("mbp") });
 
@@ -368,6 +394,7 @@ const appServer = (name: string, links: ReadonlyArray<string> = []): AppServer =
   key: `https://${name}.ts.net`,
   name,
   state: "connected",
+  live: true,
   primary: false,
   info: null,
   url: `https://${name}.ts.net`,

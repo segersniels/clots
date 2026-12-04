@@ -14,6 +14,7 @@ const server = (key: string, name: string): AppServer => ({
   key,
   name,
   state: "connected",
+  live: true,
   primary: key === "main",
   info: null,
   url: undefined,

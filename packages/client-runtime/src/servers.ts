@@ -187,6 +187,11 @@ export interface AppServer {
   /** The name to show: "This device" for the desktop app's own server, else the name that the server reports. */
   readonly name: string;
   readonly state: ServerState;
+  /**
+   * Its bots show as live. A server that has not connected since the app started shows its bots as
+   * offline until its first connect. A server that dropped keeps them live for the 20 seconds of grace.
+   */
+  readonly live: boolean;
   /** The page's own server, which the app cannot hide. */
   readonly primary: boolean;
   readonly info: ServerInfo | null;
@@ -546,6 +551,8 @@ export const makeServers = (options: {
   const lostAt = new Map<string, number>();
   /** The servers that were connected at the last look, so a server that connects gets this device's push token. */
   const connectedKeys = new Set<string>();
+  /** The servers that connected since the app started. */
+  const connectedOnce = new Set<string>();
   /** This device's push token, after the app registered it. */
   let pushToken: string | null = null;
   let offlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -572,6 +579,7 @@ export const makeServers = (options: {
       }
 
       connectedKeys.add(key);
+      connectedOnce.add(key);
       lostAt.delete(key);
     }
 
@@ -594,9 +602,24 @@ export const makeServers = (options: {
     return remembered.has(key) ? "offline" : "cannot_connect";
   };
 
+  /** Checks whether a server's bots show as live. Its remembered bots must not look live while it may be away. */
+  const isLive = (key: string, state: ServerState) => {
+    if (state === "connected") {
+      return true;
+    }
+
+    if (state === "offline" || state === "cannot_connect") {
+      return false;
+    }
+
+    // A server that dropped keeps its bots live for the grace. One that never answered does not.
+    return connectedOnce.has(key);
+  };
+
   const appServerOf = (key: string): AppServer => {
     const info = clientOf(key).server.get();
     const view = viewOf(key);
+    const state = stateOf(key);
 
     return {
       key,
@@ -604,7 +627,8 @@ export const makeServers = (options: {
         key === primaryKey && primaryName !== undefined
           ? primaryName
           : (info?.name ?? remembered.get(key)?.name ?? new URL(key).hostname),
-      state: stateOf(key),
+      state,
+      live: isLive(key, state),
       primary: key === primaryKey,
       info,
       url: view.tailnetUrl,
