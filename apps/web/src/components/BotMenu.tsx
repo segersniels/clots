@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   BellDotIcon,
   BellIcon,
+  CheckCheckIcon,
   FolderInputIcon,
   PencilIcon,
   PinIcon,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/context-menu";
 
 import { client, useStore } from "../client.ts";
+import { unreadInFamily } from "../lib/mark-read.ts";
 
 /** The value of the "Personal" choice under "Move to". Personal bots have no project id. */
 const PERSONAL = "personal";
@@ -65,6 +67,7 @@ export function BotMenu({
   const bots = useStore(client.bots);
   // A clone mirrors its bot, so the server deletes the clones with it.
   const cloneCount = bots.filter((other) => other.clonedFrom === bot.id).length;
+  const unreadFamily = unreadInFamily(bots, bot.id);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // A bot without messages has nothing to compact.
@@ -97,6 +100,15 @@ export function BotMenu({
             {bot.unread ? <BellIcon className={ICON} /> : <BellDotIcon className={ICON} />}
             {bot.unread ? "Mark as read" : "Mark as unread"}
           </ContextMenuItem>
+          {/* A bot with an unread clone marks its whole family at once. */}
+          {unreadFamily.some((other) => other.id !== bot.id) && (
+            <ContextMenuItem
+              onClick={() => unreadFamily.forEach((other) => client.setBotUnread(other.id, false))}
+            >
+              <CheckCheckIcon className={ICON} />
+              Mark all as read
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => client.setBotPinned(bot.id, !bot.pinned)}>
             {bot.pinned ? <PinOffIcon className={ICON} /> : <PinIcon className={ICON} />}
             {bot.pinned ? "Unpin" : "Pin"}

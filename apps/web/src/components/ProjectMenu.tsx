@@ -1,5 +1,11 @@
 import { describeProjectDelete, type AppServer, type ProjectGroup } from "@clots/client-runtime";
-import { CheckIcon, FolderXIcon, PencilIcon, UserRoundPlusIcon } from "lucide-react";
+import {
+  CheckCheckIcon,
+  CheckIcon,
+  FolderXIcon,
+  PencilIcon,
+  UserRoundPlusIcon,
+} from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
@@ -23,6 +29,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 import { client, servers, useStore } from "../client.ts";
+import { unreadInProject } from "../lib/mark-read.ts";
 import { NewBotDialog } from "./CreateDialog.tsx";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
@@ -131,6 +138,7 @@ export function ProjectMenu({
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const list = useStore(servers.list);
+  const unread = unreadInProject(useStore(client.bots), project.id);
   const memberServers = [...new Set(project.members.map((member) => member.server))];
   // A group on several servers deletes from one server or from all; the first server of the app is picked.
   const [deleteFrom, setDeleteFrom] = useState<string | null>(null);
@@ -177,6 +185,15 @@ export function ProjectMenu({
             <PencilIcon className={ICON} />
             Rename
           </ContextMenuItem>
+
+          {unread.length > 0 && (
+            <ContextMenuItem
+              onClick={() => unread.forEach((bot) => client.setBotUnread(bot.id, false))}
+            >
+              <CheckCheckIcon className={ICON} />
+              Mark all as read
+            </ContextMenuItem>
+          )}
 
           <ContextMenuSeparator />
 
