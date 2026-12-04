@@ -6,6 +6,7 @@ import {
   type Servers,
 } from "@clots/client-runtime";
 import type { MenuAction } from "@expo/ui/community/menu";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { ReactElement } from "react";
 import { Alert } from "react-native";
@@ -81,7 +82,7 @@ export function renameWithConfirm(
 
 /**
  * Opens the actions of a project from a long press on its header, as the right click does in the
- * web client: a new bot in the project, a new name, and the delete.
+ * web client: a new bot in the project, a new name, a read mark for its unread bots, and the delete.
  */
 export function ProjectMenu({
   client,
@@ -98,7 +99,9 @@ export function ProjectMenu({
 }) {
   const router = useRouter();
   const list = useStore(client.list);
+  const bots = useStore(client.bots);
   const members = serversOf(project);
+  const unreadBots = bots.filter((bot) => bot.projectId === project.id && bot.unread);
 
   /** Asks before a delete. Without `servers`, the project goes from each of its servers. */
   const confirmDelete = (servers?: ReadonlyArray<string>) => {
@@ -118,6 +121,12 @@ export function ProjectMenu({
   const actions: Record<string, () => void> = {
     "new-bot": () => router.push({ pathname: "/new-bot", params: { projectId: project.id } }),
     rename: onRename,
+    "mark-all-read": () => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      for (const bot of unreadBots) {
+        void client.setBotUnread(bot.id, false);
+      }
+    },
     delete: () => confirmDelete(),
     ...Object.fromEntries(members.map((key) => [`delete:${key}`, () => confirmDelete([key])])),
   };
@@ -176,6 +185,9 @@ export function ProjectMenu({
           subactions: [
             { id: "new-bot", title: "New bot", image: "person.badge.plus" },
             { id: "rename", title: "Rename", image: "pencil" },
+            ...(unreadBots.length > 0
+              ? [{ id: "mark-all-read", title: "Mark all as read", image: "checkmark.circle" as const }]
+              : []),
           ],
         },
         deleteAction,

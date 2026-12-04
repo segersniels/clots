@@ -62,6 +62,12 @@ function ServerBotMenu({
   onOpenChange,
 }: BotMenuProps & { client: ClotsClient }) {
   const projects = useStore(client.projects);
+  const bots = useStore(client.bots);
+  // A parent bot marks its clones read with it, because the list shows the clones under the parent.
+  const unreadFamily = bots.filter(
+    (other) => other.unread && (other.id === bot.id || other.clonedFrom === bot.id),
+  );
+  const hasUnreadClone = unreadFamily.some((other) => other.id !== bot.id);
   const confirmDelete = useDeleteBot(client, bot);
   const place = bot.projectId ?? PERSONAL;
 
@@ -74,6 +80,12 @@ function ServerBotMenu({
     unread: () => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       void client.setBotUnread(bot.id, !bot.unread);
+    },
+    "mark-all-read": () => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      for (const other of unreadFamily) {
+        void client.setBotUnread(other.id, false);
+      }
     },
     pin: () => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -111,6 +123,15 @@ function ServerBotMenu({
               title: bot.unread ? "Mark as read" : "Mark as unread",
               image: bot.unread ? "bell" : "bell.badge",
             },
+            ...(hasUnreadClone
+              ? [
+                  {
+                    id: "mark-all-read",
+                    title: "Mark all as read",
+                    image: "checkmark.circle" as const,
+                  },
+                ]
+              : []),
             {
               id: "pin",
               title: bot.pinned ? "Unpin" : "Pin",
