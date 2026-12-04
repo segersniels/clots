@@ -186,7 +186,13 @@ export function ProjectMenu({
             { id: "new-bot", title: "New bot", image: "person.badge.plus" },
             { id: "rename", title: "Rename", image: "pencil" },
             ...(unreadBots.length > 0
-              ? [{ id: "mark-all-read", title: "Mark all as read", image: "checkmark.circle" as const }]
+              ? [
+                  {
+                    id: "mark-all-read",
+                    title: "Mark all as read",
+                    image: "checkmark.circle" as const,
+                  },
+                ]
               : []),
           ],
         },
