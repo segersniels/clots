@@ -23,6 +23,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import {
+  headingOf,
+  pillViewOf,
+  serverEntries,
+  type PillView,
+  type ServerEntry,
+  type ServerPhase,
+  withPhase,
+} from "@/lib/server-updates.ts";
 
 import { version as CLIENT_VERSION } from "../../../../package.json";
 
@@ -85,74 +94,83 @@ function useAppUpdate() {
   return state;
 }
 
-type UpdatePhase =
-  | { readonly name: "idle" }
-  | { readonly name: "checking" }
-  | { readonly name: "current" }
-  | { readonly name: "downloading"; readonly target: string }
-  | { readonly name: "restarting"; readonly target: string }
-  | { readonly name: "done"; readonly target: string }
-  | { readonly name: "failed"; readonly message: string };
-
 /**
- * Tracks the updates of the server and of the Clots app. A server update runs through download,
- * restart and reconnect. The footer does not say "Connecting…" while this client restarts the server.
+ * Tracks the updates of each connected server and of the Clots app. A server update runs through
+ * download, restart and reconnect. The footer does not say "Connecting…" while this client restarts
+ * the page's own server.
  */
 export function useUpdates() {
-  const [info, setInfo] = useState<UpdateInfo>();
-  const [phase, setPhase] = useState<UpdatePhase>({ name: "idle" });
+  const list = useStore(client.list);
+  const [infos, setInfos] = useState<Readonly<Record<string, UpdateInfo>>>({});
+  const [phases, setPhases] = useState<Readonly<Record<string, ServerPhase>>>({});
+  const [check, setCheck] = useState<"idle" | "checking" | "current">("idle");
   const app = useAppUpdate();
+  const primaryKey = list.find((server) => server.primary)?.key;
+  // The page's own server tells about the app, the release notes and the client of this page.
+  const info = primaryKey === undefined ? undefined : infos[primaryKey];
 
-  /** Shows a phase for `ms`, then moves on to `next`. A phase that came meanwhile stays. */
-  const showFor = (shown: UpdatePhase, ms: number, next: UpdatePhase = { name: "idle" }) => {
-    setPhase(shown);
-    setTimeout(() => setPhase((current) => (current === shown ? next : current)), ms);
+  /** Sets a server's phase. Without a phase the server is idle. */
+  const setPhase = (key: string, next: ServerPhase | undefined) =>
+    setPhases((current) => withPhase(current, key, next));
+
+  /** Shows a server's phase for `ms`, then moves on to `next`. A phase that came meanwhile stays. */
+  const showFor = (key: string, shown: ServerPhase, ms: number, next?: ServerPhase) => {
+    setPhase(key, shown);
+    setTimeout(
+      () =>
+        setPhases((current) => (current[key] === shown ? withPhase(current, key, next) : current)),
+      ms,
+    );
   };
 
   // The restart ends when the client is connected to the new version again.
-  const endRestart = useEffectEvent((serverVersion: string) => {
+  const endRestart = useEffectEvent((key: string, serverVersion: string) => {
+    const phase = phases[key];
     if (
-      phase.name !== "restarting" ||
+      phase?.name !== "restarting" ||
       serverVersion !== phase.target ||
-      client.connection.get() !== "connected"
+      client.clientOf(key).connection.get() !== "connected"
     ) {
       return;
     }
 
-    showFor({ name: "done", target: phase.target }, DONE_MS);
+    showFor(key, { name: "done", target: phase.target }, DONE_MS);
   });
 
-  // A new connection can mean a new server version, so the client asks again on each one.
-  useMountEffect(() => {
-    let connected = false;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const check = () =>
-      void client.getUpdateInfo().then(
+  /** Asks one server for the latest release. A server that does not answer keeps what it said before. */
+  const checkServer = (key: string) =>
+    client
+      .clientOf(key)
+      .getUpdateInfo()
+      .then(
         (found) => {
-          setInfo(found);
-          endRestart(found.current);
+          setInfos((current) => ({ ...current, [key]: found }));
+
+          return found;
         },
         () => undefined,
       );
 
+  // A new connection can mean a new server version, so the client asks a server again on each one.
+  useMountEffect(() => {
+    let connected = new Set<string>();
+    const ask = (key: string) =>
+      void checkServer(key).then((found) => found && endRestart(key, found.current));
+
     const follow = () => {
-      const now = client.connection.get() === "connected";
-      if (now === connected) {
-        return;
-      }
-
+      const now = new Set(
+        client.list
+          .get()
+          .filter((server) => server.state === "connected")
+          .map((server) => server.key),
+      );
+      now.forEach((key) => connected.has(key) || ask(key));
       connected = now;
-      clearInterval(timer);
-      if (!connected) {
-        return;
-      }
-
-      check();
-      timer = setInterval(check, CHECK_INTERVAL_MS);
     };
 
     follow();
-    const stop = client.connection.subscribe(follow);
+    const stop = client.list.subscribe(follow);
+    const timer = setInterval(() => connected.forEach(ask), CHECK_INTERVAL_MS);
 
     return () => {
       stop();
@@ -160,39 +178,43 @@ export function useUpdates() {
     };
   });
 
-  const latest = info?.latest;
-
   /** Checks whether the app has something to show. An app that updates itself knows better than the server. */
   const appHasUpdate = (found: UpdateInfo | undefined, appState = app) =>
     appState.status === "off" ? hasAppUpdate(found) : appState.status !== "current";
   const appUpdate = appHasUpdate(info);
 
   /**
-   * Asks for the latest server and app releases because the operator asked, so the pill shows the
-   * check. Without anything new, it says so for a moment. An update in progress keeps its own pill.
+   * Asks each connected server and the app for the latest releases because the operator asked, so
+   * the pill shows the check. Without anything new, it says so for a moment. An update in progress
+   * keeps its own pill.
    */
   const checkNow = async () => {
-    if (phase.name !== "idle") {
+    if (check !== "idle" || Object.keys(phases).length > 0) {
       return;
     }
 
-    setPhase({ name: "checking" });
+    setCheck("checking");
+    const keys = list.filter((server) => server.state === "connected").map((server) => server.key);
     const [found, appState] = await Promise.all([
-      client.getUpdateInfo().catch(() => undefined),
+      Promise.all(keys.map(checkServer)),
       window.clotsApp?.checkForUpdates?.().catch(() => undefined),
     ]);
+    const primaryFound = primaryKey === undefined ? undefined : found[keys.indexOf(primaryKey)];
 
-    if (found !== undefined) {
-      setInfo(found);
-    }
-
-    if (found !== undefined && (found.serverUpdate || appHasUpdate(found, appState ?? app))) {
-      setPhase({ name: "idle" });
+    if (
+      found.some((each) => each?.serverUpdate) ||
+      appHasUpdate(primaryFound ?? info, appState ?? app)
+    ) {
+      setCheck("idle");
 
       return;
     }
 
-    showFor({ name: "current" }, UP_TO_DATE_MS);
+    setCheck("current");
+    setTimeout(
+      () => setCheck((current) => (current === "current" ? "idle" : current)),
+      UP_TO_DATE_MS,
+    );
   };
 
   // Check for Updates in the app menu runs the same check as the search command.
@@ -200,22 +222,23 @@ export function useUpdates() {
 
   useMountEffect(() => window.clotsApp?.onCheckForUpdates?.(onMenuCheck));
 
-  const updateServer = async () => {
+  const updateServer = async (key: string) => {
+    const latest = infos[key]?.latest;
     if (latest === undefined) {
       return;
     }
 
-    setPhase({ name: "downloading", target: latest.version });
+    setPhase(key, { name: "downloading", target: latest.version });
 
     try {
-      await client.updateServer();
-      showFor({ name: "restarting", target: latest.version }, RESTART_TIMEOUT_MS, {
+      await client.clientOf(key).updateServer();
+      showFor(key, { name: "restarting", target: latest.version }, RESTART_TIMEOUT_MS, {
         name: "failed",
         message: "The server did not come back after the restart. Check it on its machine.",
       });
     } catch (error) {
       const message = (error as { message?: unknown }).message;
-      setPhase({
+      setPhase(key, {
         name: "failed",
         message: typeof message === "string" ? message : "The update did not start.",
       });
@@ -224,15 +247,15 @@ export function useUpdates() {
 
   return {
     info,
-    phase,
+    check,
+    servers: serverEntries(list, infos, phases),
     app,
     appUpdate,
-    serverUpdate: info?.serverUpdate === true,
     // An open window keeps the client it loaded, so after a server update it runs an old client until a refresh.
     outdated: info !== undefined && isNewerVersion(info.current, CLIENT_VERSION),
     updateServer,
     checkNow,
-    restarting: phase.name === "restarting",
+    restarting: primaryKey !== undefined && phases[primaryKey]?.name === "restarting",
   };
 }
 
@@ -367,38 +390,41 @@ function UpdateRow({
   );
 }
 
-/** The server's row: the bots that a restart interrupts, the action, and the progress of the update. */
-function ServerRow({ updates }: { updates: Updates }) {
-  const bots = useStore(client.bots);
-  const { info, phase } = updates;
-
-  if (info?.latest === undefined) {
-    return null;
-  }
-
+/** A server's row: the bots that a restart interrupts, the action, and the progress of the update. */
+function ServerRow({
+  server,
+  updateServer,
+}: {
+  server: ServerEntry;
+  updateServer: (key: string) => Promise<void>;
+}) {
+  const bots = useStore(client.bots).filter(
+    (bot) => client.serverOfBot(bot.id)?.key === server.key,
+  );
+  const { phase } = server;
   const working = bots.filter((bot) => bot.status === "working");
   const waiting = bots.filter((bot) => bot.status === "waiting");
   let action: ReactNode;
   let under: ReactNode;
 
   // The bar keeps its place in each running step, so it creeps on from download to restart and fills up at the end.
-  if (phase.name === "failed") {
+  if (phase?.name === "failed") {
     action = (
       <Button
         variant="ghost"
         size="sm"
         className={ROW_BUTTON}
-        onClick={() => void updates.updateServer()}
+        onClick={() => void updateServer(server.key)}
       >
         Try again
         <RotateCwIcon />
       </Button>
     );
     under = <p className="text-xs text-muted-foreground">{phase.message}</p>;
-  } else if (phase.name === "done") {
+  } else if (phase?.name === "done") {
     action = <RowStatus icon={<CheckIcon />}>Updated</RowStatus>;
     under = <UpdateProgress finished />;
-  } else if (phase.name === "downloading" || phase.name === "restarting") {
+  } else if (phase?.name === "downloading" || phase?.name === "restarting") {
     action = (
       <RowStatus icon={<Spinner />}>
         {phase.name === "downloading" ? "Downloading" : "Restarting"}
@@ -411,7 +437,7 @@ function ServerRow({ updates }: { updates: Updates }) {
         variant="ghost"
         size="sm"
         className={ROW_BUTTON}
-        onClick={() => void updates.updateServer()}
+        onClick={() => void updateServer(server.key)}
       >
         Update
         <ArrowUpIcon />
@@ -440,8 +466,8 @@ function ServerRow({ updates }: { updates: Updates }) {
   return (
     <UpdateRow
       icon={<ServerIcon />}
-      name="Server"
-      version={info.latest.version}
+      name={server.name}
+      version={server.version}
       action={action}
       under={under}
     />
@@ -562,8 +588,6 @@ function AppRow({ info, app }: { info: UpdateInfo | undefined; app: AppUpdateSta
   );
 }
 
-type PillView = "available" | "running" | "checking" | "current";
-
 /** The look of each pill: its dot, its label, and whether a click opens the popover. */
 const PILL: Record<PillView, { dot: string; icon: ReactNode; label: string; opens: boolean }> = {
   available: {
@@ -592,35 +616,16 @@ const PILL: Record<PillView, { dot: string; icon: ReactNode; label: string; open
   },
 };
 
-/** Picks the pill for the updates, or none when no update is left. The popover rows show the details. */
-const pillViewOf = ({ phase, app, appUpdate, serverUpdate }: Updates): PillView | undefined => {
-  if (phase.name === "checking" || phase.name === "current") {
-    return phase.name;
-  }
-
-  // A finished server update keeps the spinner until its row leaves, so the pill does not flash the arrow before it goes.
-  if (
-    phase.name === "downloading" ||
-    phase.name === "restarting" ||
-    phase.name === "done" ||
-    app.status === "downloading"
-  ) {
-    return "running";
-  }
-
-  // A failed server update keeps the pill until its row leaves the popover.
-  return phase.name === "failed" || appUpdate || serverUpdate ? "available" : undefined;
-};
-
 /**
  * Shows a pending update as a pill at the end of the sidebar footer. A click opens a popover with
  * a row for each update, because a server restart interrupts running bots. Without an update, the
  * pill is gone.
  */
 export function UpdatePill({ updates }: { updates: Updates }) {
-  const { info, phase, app, appUpdate, serverUpdate, outdated } = updates;
+  const { info, servers, app, appUpdate, outdated } = updates;
   const [open, setOpen] = useState(false);
   const view = pillViewOf(updates);
+  const heading = headingOf(servers, appUpdate, app);
   const [lastView, setLastView] = useState<PillView>("available");
   const [gone, setGone] = useState(view === undefined);
   const [labelWidth, setLabelWidth] = useState<number>();
@@ -655,18 +660,6 @@ export function UpdatePill({ updates }: { updates: Updates }) {
 
   const shown = view ?? lastView;
   const look = PILL[shown];
-  const serverShown =
-    serverUpdate || ["downloading", "restarting", "done", "failed"].includes(phase.name);
-  let heading = "Update available";
-
-  // The heading follows the rows on screen, so a finished server row still counts until it leaves.
-  if (phase.name === "failed" || app.status === "failed") {
-    heading = "Update failed";
-  } else if (serverShown && appUpdate) {
-    heading = "2 updates";
-  } else if (app.status === "ready") {
-    heading = "Ready to restart";
-  }
 
   return (
     <div
@@ -732,11 +725,13 @@ export function UpdatePill({ updates }: { updates: Updates }) {
             )}
           </div>
           <div className="flex flex-col gap-1">
-            {serverShown && <ServerRow updates={updates} />}
+            {servers.map((server) => (
+              <ServerRow key={server.key} server={server} updateServer={updates.updateServer} />
+            ))}
             {appUpdate && <AppRow info={info} app={app} />}
           </div>
           {/* The line only joins an update row. A window with nothing to update shows no pill for it. */}
-          {outdated && (serverShown || appUpdate) && (
+          {outdated && (servers.length > 0 || appUpdate) && (
             <p className="px-1 text-xs text-muted-foreground">
               <Button
                 variant="link"
