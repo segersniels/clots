@@ -42,7 +42,7 @@ import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
 import { OfflineThread } from "./offline-thread";
-import { TasksPill } from "./tasks-pill";
+import { TASK_LINE_MS, TaskLine } from "./task-line";
 import { ThreadItem } from "./thread-item";
 
 /** Closes the keyboard and takes the focus from the composer. */
@@ -83,9 +83,11 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const [pickerOpen, setPickerOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
   const [cardSlotHeight, setCardSlotHeight] = useState(0);
-  // A card takes its height and the gap to the message field. Without a card, there is no gap to add.
+  const [taskLineHeight, setTaskLineHeight] = useState(0);
+  // The task line and a card each take their height and the gap below them. Without them, there is no gap to add.
+  const taskRoom = taskLineHeight > 0 ? taskLineHeight + DOCK_GAP : 0;
   const cardRoom = cardSlotHeight > 0 ? cardSlotHeight + DOCK_GAP : 0;
-  const listInset = dockHeight + cardRoom + DOCK_GAP;
+  const listInset = dockHeight + taskRoom + cardRoom + DOCK_GAP;
   const animatedInset = useSharedValue(0);
   const listInsetStyle = useAnimatedStyle(() => ({ paddingBottom: animatedInset.get() }));
 
@@ -290,7 +292,6 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         )}
       </KeyboardAvoidingView>
       <TopFade />
-      <TasksPill botId={bot.id} tasks={thread.live.tasks} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView
@@ -316,18 +317,33 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           className="px-3"
           style={{ paddingBottom: insets.bottom + DOCK_GAP }}
         >
+          {/* The background tasks run in one line over the message field, and the cards stand above it. The line starts on the icon column of the traces, as on desktop. */}
+          <View
+            onLayout={(event) => setTaskLineHeight(event.nativeEvent.layout.height)}
+            className="absolute right-3 left-4"
+            style={{ bottom: dockHeight + DOCK_GAP }}
+          >
+            {!pickerOpen && <TaskLine botId={bot.id} tasks={thread.live.tasks} />}
+          </View>
           {/**
            * The card sits over the message field and out of its flow. The field then keeps its
            * place when a card comes or goes, and a card that leaves fades where it was.
            */}
-          <View
+          <Animated.View
             onLayout={(event) => setCardSlotHeight(event.nativeEvent.layout.height)}
             className="absolute right-3 left-3"
-            style={{ bottom: dockHeight + DOCK_GAP }}
+            // The card moves with the task line when the line comes or goes, so it never jumps.
+            style={{
+              bottom: dockHeight + DOCK_GAP,
+              transform: [{ translateY: -taskRoom }],
+              transitionProperty: "transform",
+              transitionDuration: TASK_LINE_MS,
+              transitionTimingFunction: "ease-in-out",
+            }}
           >
             {/* The picker of the message field takes the place of a card while it is open. */}
             {!pickerOpen && <CardSlot client={client} bot={bot} live={thread.live} />}
-          </View>
+          </Animated.View>
           {/* The way back to the newest message, as in the web client. It stands over a card, and the picker takes its place. */}
           <Animated.View
             pointerEvents={farFromNewest && !pickerOpen ? "box-none" : "none"}
@@ -335,7 +351,10 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             style={{
               bottom: dockHeight + cardRoom + DOCK_GAP,
               opacity: farFromNewest && !pickerOpen ? 1 : 0,
-              transform: [{ translateY: jumpRests ? 0 : 8 }, { scale: jumpRests ? 1 : 0.95 }],
+              transform: [
+                { translateY: (jumpRests ? 0 : 8) - taskRoom },
+                { scale: jumpRests ? 1 : 0.95 },
+              ],
               transitionProperty: ["opacity", "transform"],
               transitionDuration: 200,
               transitionTimingFunction: "ease-out",
