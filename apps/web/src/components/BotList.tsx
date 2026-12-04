@@ -81,7 +81,7 @@ import {
 } from "./SearchDialog.tsx";
 
 /** The line of an empty group. It sits on the label line, like the empty lines of the details pane. */
-const EMPTY_HINT = "px-1 text-sm text-muted-foreground";
+const EMPTY_HINT = "pl-6 text-xs text-muted-foreground/70";
 
 /**
  * The label row of a group: 28 px high, with its text on the label line. The hover background reaches
