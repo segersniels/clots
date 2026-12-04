@@ -28,7 +28,7 @@ bun run test
 bun run build
 ```
 
-All four checks must pass before a pull request. To format, run `bun fmt .` inside the app or package that you changed, not in the root.
+These four checks are the quality gate. All four must pass before each commit that you push, to `main` or to a pull request. `bun run lint` also fails on a file that is not formatted, so format first: run `bun fmt .` inside each app or package that you changed, not in the root.
 
 ## Where a change goes
 
