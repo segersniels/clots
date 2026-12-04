@@ -173,9 +173,9 @@ export function BotRow({ bot }: { bot: BotSummary }) {
 /** Shows the clones of an orchestrating bot as one closed line, which opens into their rows. */
 export function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
   const [expanded, setExpanded] = useState(false);
-  const working = clones.filter((clone) => clone.status !== "idle").length;
-  // A closed group hides the dots of its clones, so the line shows one for them.
+  // A closed group hides the dots and spinners of its clones, so the line shows one for them. The dot wins, as on a bot row.
   const dotShown = !expanded && clones.some(needsOperator);
+  const spinnerShown = !expanded && !dotShown && clones.some((clone) => clone.status === "working");
 
   return (
     <View className="pt-1 pb-2">
@@ -189,9 +189,13 @@ export function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
         <Chevron open={expanded} />
         <Text className="text-sm text-muted-foreground">
           {clones.length === 1 ? "1 clone" : `${clones.length} clones`}
-          {working > 0 && ` · ${working} working`}
         </Text>
         {dotShown && <View className="ml-auto size-2 rounded-full bg-attention" />}
+        {spinnerShown && (
+          <View className="ml-auto">
+            <Spinner />
+          </View>
+        )}
         <SwipeDismissLayer />
       </Pressable>
       {expanded && (
