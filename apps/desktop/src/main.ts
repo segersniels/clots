@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   MenuItem,
+  nativeTheme,
   net,
   shell,
   type IpcMainInvokeEvent,
@@ -137,7 +138,8 @@ const createWindow = () => {
     height: 860,
     minWidth: 420,
     minHeight: 480,
-    backgroundColor: "#0c0c0d",
+    // The window shows this color before the splash draws, so it follows the system, as the splash does.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111112" : "#fbfbfb",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: { preload: appFile("dist/preload.cjs") },
   });
@@ -198,8 +200,10 @@ const createWindow = () => {
 };
 
 /**
- * Opens what the operator chose. A local server older than the one in this app gets the new one
- * first, through the setup checklist, so an app update also updates the local server.
+ * Opens what the operator chose. Every start after the first shows the splash until the server's
+ * page loads, so an app update does not look like a new setup. A local server older than the one in
+ * this app gets the new one first, through the setup checklist behind the splash, so an app update
+ * also updates the local server. The checklist shows only when a check fails.
  */
 const showStart = async () => {
   const config = readConfig();
@@ -207,6 +211,9 @@ const showStart = async () => {
   if (config === undefined) {
     return showSetup();
   }
+
+  // The splash draws before the next page starts to load, which would cancel it.
+  await showSetup([["screen", "splash"]]);
 
   if (config.mode === "remote") {
     return showServer(config.serverUrl);
@@ -218,17 +225,21 @@ const showStart = async () => {
     return showSetup([
       ["screen", "local"],
       ["reinstall", "1"],
+      ["splash", "1"],
     ]);
   }
 
-  // The server stops with the app, so it starts with it. When it does not start, the checklist shows why.
+  // The server stops with the app, so it starts with it. When it does not start, the checklist installs it again, and shows why when that fails.
   const started = await runServer().then(
     () => true,
     () => false,
   );
 
   if (!started) {
-    return showSetup([["screen", "local"]]);
+    return showSetup([
+      ["screen", "local"],
+      ["splash", "1"],
+    ]);
   }
 
   return showServer(config.serverUrl);

@@ -26,6 +26,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { desktop } from "./bridge.ts";
 import { Screen, ScreenDescription, ScreenFooter, ScreenTitle } from "./Screen.tsx";
+import { Splash } from "./Splash.tsx";
 
 /** How often the checks run while the window has focus, so a fix in the browser shows up without a click. */
 const CHECK_INTERVAL_MS = 2000;
@@ -136,9 +137,15 @@ function ExternalButton({ href, children }: { href: string; children: ReactNode 
 }
 
 /** Moves on after a short pause on the done state. Leaving the checklist first cancels it. */
-function ContinueSoon({ onReady }: { onReady: () => void }) {
+function ContinueSoon({
+  onReady,
+  delayMs = OPEN_DELAY_MS,
+}: {
+  onReady: () => void;
+  delayMs?: number;
+}) {
   useMountEffect(() => {
-    const timer = setTimeout(onReady, OPEN_DELAY_MS);
+    const timer = setTimeout(onReady, delayMs);
 
     return () => clearTimeout(timer);
   });
@@ -149,13 +156,17 @@ function ContinueSoon({ onReady }: { onReady: () => void }) {
 /**
  * Checks what a local clots server needs, helps to fix what is missing, then installs and starts
  * the server. When it runs, the first run goes on to connect a server; a later start opens clots.
+ * With `splash`, the checks and the install run behind the splash, and the checklist shows only
+ * when something fails.
  */
 export function LocalSetup({
   firstRun,
+  splash = false,
   onReady,
   onBack,
 }: {
   firstRun: boolean;
+  splash?: boolean;
   onReady: () => void;
   onBack?: () => void;
 }) {
@@ -243,6 +254,26 @@ export function LocalSetup({
   const readyCount = rowStatuses.filter((status) => status === "ok").length;
   const stepIndex =
     server.name === "installing" ? INSTALL_STEPS.findIndex(({ step }) => step === server.step) : -1;
+
+  // The checklist stays once it shows, so a check that passes later does not hide the fix again.
+  const failed =
+    rowStatus("claude") === "missing" ||
+    rowStatus("login") === "missing" ||
+    server.name === "failed";
+  const [checklistShown, setChecklistShown] = useState(!splash);
+  if (failed && !checklistShown) {
+    setChecklistShown(true);
+  }
+
+  // Behind the splash, nothing asks the operator to wait, so clots opens at once.
+  if (!checklistShown) {
+    return (
+      <>
+        <Splash />
+        {server.name === "running" && <ContinueSoon onReady={onReady} delayMs={0} />}
+      </>
+    );
+  }
 
   return (
     <Screen {...(onBack === undefined ? {} : { onBack })}>
