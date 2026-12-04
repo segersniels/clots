@@ -11,7 +11,16 @@ import { FORM_SHEET_OPTIONS, SHEET_OPTIONS } from "@/components/ui/sheet";
 import { FONT_FAMILY } from "@/components/ui/text";
 import { BotNotifications } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { ThreadTitle } from "@/screens/thread/thread-header";
+import { hideSplashWhenReady } from "@/utils/splash";
+
+/** Hides the splash once the first screen can draw, which is after the font has loaded. */
+function SplashGate() {
+  useMountEffect(hideSplashWhenReady);
+
+  return null;
+}
 
 export default function RootLayout() {
   // Expo Go has no fonts of the app, so it loads the font file when the app starts.
@@ -102,6 +111,7 @@ export default function RootLayout() {
             <Stack.Screen name="bots/[botId]/routine" options={formSheet} />
           </Stack>
           <BotNotifications />
+          <SplashGate />
         </ThemeProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
