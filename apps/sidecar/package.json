@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build": "go build -o clots-sidecar .",
-    "lint": "go vet ./..."
+    "lint": "go vet ./...",
+    "test": "go test ./..."
   }
 }

@@ -20,10 +20,15 @@ env:
   VERSION: ${{ inputs.version }}
 
 jobs:
-  # The server reads its version from the root package.json, so the release commit sets it there.
-  prepare:
+  # A release that fails lint, typecheck, test or build gets no tag.
+  check:
     # Release only from main, so a release never contains unmerged work.
     if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  # The server reads its version from the root package.json, so the release commit sets it there.
+  prepare:
+    needs: check
     runs-on: ubuntu-24.04
     steps:
       - name: Check the version
@@ -69,6 +74,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: apps/sidecar/go.mod
+          cache-dependency-path: apps/sidecar/go.sum
       - run: bun install --frozen-lockfile
       - run: bun run build:cli
       # `clots update` downloads this archive and expects one folder named after the platform inside it.

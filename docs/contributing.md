@@ -74,7 +74,7 @@ bun run build
 | --- | --- |
 | `lint` | `oxlint` and `bun fmt --check` for TypeScript, `go vet` for the sidecar |
 | `typecheck` | `tsc --noEmit` in every package |
-| `test` | `bun test` |
+| `test` | `bun test`, `go test` for the sidecar |
 | `build` | Turborepo workspace builds (Vite for web, `go build` for sidecar, etc.) |
 
 To format code, run `bun fmt .` inside the app or package you changed (not at the repository root), or run `bun run lint:fix`.
@@ -127,9 +127,10 @@ See [Architecture](./architecture.md) for how these pieces fit together.
 
 Run the **Release** GitHub Actions workflow on `main` and enter the target version (for example `0.7.3`). The workflow:
 
-1. Bumps the version in root `package.json` and tags `v<version>`.
-2. Builds the `clots` archives for macOS (Apple Silicon) and Linux (`x64` and `arm64`), `Clots.dmg`, and the zip + `latest-mac.yml` auto-update artifacts.
-3. Publishes a GitHub release with those artifacts, `checksums.txt`, and generated release notes.
+1. Runs the CI checks. A failed check stops the release before the tag. If `main` moves while the checks run, the version push fails and no tag exists: run the workflow again.
+2. Bumps the version in root `package.json` and tags `v<version>`.
+3. Builds the `clots` archives for macOS (Apple Silicon) and Linux (`x64` and `arm64`), `Clots.dmg`, and the zip + `latest-mac.yml` auto-update artifacts.
+4. Publishes a GitHub release with those artifacts, `checksums.txt`, and generated release notes.
 
 Installed servers and desktop apps pick up the new release within an hour.
 
