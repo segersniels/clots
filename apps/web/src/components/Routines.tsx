@@ -433,7 +433,14 @@ export function Routines({ bot }: { bot: BotSummary }) {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={() => confirmingDelete !== null && remove(confirmingDelete.id)}
+              onClick={() => {
+                // The compiler reads `confirmingDelete.id` at render, so the read needs the null check.
+                if (confirmingDelete !== null) {
+                  remove(confirmingDelete.id);
+                }
+
+                setConfirmingDelete(null);
+              }}
             >
               Delete
             </AlertDialogAction>

@@ -385,7 +385,13 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => remove(confirmingDelete!)}>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                remove(confirmingDelete!);
+                setConfirmingDelete(null);
+              }}
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
