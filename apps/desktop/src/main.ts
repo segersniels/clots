@@ -308,7 +308,7 @@ const connect = async (input: string, mode: Config["mode"]): Promise<ConnectResu
     } else {
       // Older clots servers without `/server` fall back to the SPA shell.
       const html = await response.text().catch(() => "");
-      if (!html.includes("<title>Clots</title>")) {
+      if (!html.includes("<title>clots</title>")) {
         return { ok: false, code: "Not a clots server" };
       }
     }
