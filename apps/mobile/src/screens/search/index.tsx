@@ -132,7 +132,8 @@ export function Search({ server: { client } }: { server: Server }) {
       autoCorrect={false}
       returnKeyType="search"
       clearButtonMode="while-editing"
-      className="flex-1 text-base text-foreground"
+      // A size class with its own value sets no line height. iOS draws the text of a one-line field with a line height low in the field.
+      className="flex-1 text-[16px] text-foreground"
       // Android ignores the padding classes on a text field, so the padding is a style.
       style={{ paddingHorizontal: 0, paddingVertical: 8 }}
     />

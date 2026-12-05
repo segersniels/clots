@@ -58,7 +58,7 @@ export function BotIdentity({ client, bot }: { client: ClotsClient; bot: BotSumm
         onBlur={saveName}
         accessibilityLabel="Name"
         returnKeyType="done"
-        className="min-w-32 rounded-lg text-center text-base font-medium text-foreground"
+        className="min-w-32 rounded-lg text-center text-[16px] font-medium text-foreground"
         // Android ignores the padding classes on a text field, so the padding is a style.
         style={{ paddingHorizontal: 12, paddingVertical: 6 }}
       />
