@@ -1,4 +1,4 @@
-import type { RemoteAccess } from "@clots/contracts";
+import { normalizeServerUrl, type RemoteAccess } from "@clots/contracts";
 import { cn } from "cn";
 import { CheckIcon, CopyIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -15,8 +15,11 @@ import { Collapse } from "./Collapse.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { ServersSetting } from "./ServersSetting.tsx";
 
-/** The Tailscale page where the operator enables HTTPS certificates for the tailnet. */
+/** The Tailscale page where the operator enables MagicDNS and HTTPS certificates for the tailnet. */
 const HTTPS_SETTINGS_URL = "https://login.tailscale.com/admin/dns";
+
+/** The Tailscale page where an admin approves a new device on the tailnet. */
+const MACHINES_SETTINGS_URL = "https://login.tailscale.com/admin/machines";
 
 /** A button that sends the operator to a Tailscale page in the browser. */
 interface StepAction {
@@ -38,6 +41,13 @@ const stepOf = (access: RemoteAccess | null): Step => {
     return { address: access.url };
   }
 
+  if (access?.state === "needs_login" && access.needsApproval === true) {
+    return {
+      text: "Approve this device in your Tailscale admin console.",
+      action: { label: "Open Tailscale", link: MACHINES_SETTINGS_URL },
+    };
+  }
+
   if (access?.state === "needs_login" && access.authUrl !== undefined) {
     return {
       text: "Sign in to Tailscale to add clots to your tailnet.",
@@ -47,9 +57,16 @@ const stepOf = (access: RemoteAccess | null): Step => {
 
   if (access?.state === "needs_https") {
     return {
-      text: "Turn on HTTPS certificates for your tailnet.",
+      text:
+        access.needsMagicDns === true
+          ? "Turn on MagicDNS and HTTPS certificates for your tailnet."
+          : "Turn on HTTPS certificates for your tailnet.",
       action: { label: "Turn on HTTPS", link: HTTPS_SETTINGS_URL },
     };
+  }
+
+  if (access?.state === "starting" && access.provisioningHttps === true) {
+    return { text: "Setting up HTTPS certificate…" };
   }
 
   return { text: "Starting Tailscale…" };
@@ -249,7 +266,9 @@ function RemoteAccessSetting({ open }: { open: boolean }) {
   const enabled = access !== null && access.state !== "unavailable" && access.state !== "off";
 
   // A device that came in over the tailnet would cut its own connection, and could not turn it on again.
-  const viaTailnet = access?.url !== undefined && window.location.origin === access.url;
+  const viaTailnet =
+    access?.url !== undefined &&
+    normalizeServerUrl(window.location.origin) === normalizeServerUrl(access.url);
 
   let remoteAccessNote = "Open clots from your other devices.";
   if (access?.state === "unavailable") {
