@@ -111,7 +111,7 @@ The server binds to `http://127.0.0.1:4587` (loopback only). Other devices conne
 
 ## Updating
 
-The server checks GitHub for new releases once an hour. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. Active bots pick up where they left off after the restart.
+The web client asks the server for a new release every 15 minutes. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. Active bots pick up where they left off after the restart.
 
 From the terminal:
 

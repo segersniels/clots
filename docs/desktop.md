@@ -48,7 +48,7 @@ The desktop app sends macOS notifications when a bot finishes a reply or needs y
 The sidebar notifies you when new versions are available:
 
 - **Server updates**: Click **Update** to update the clots server in place (works for both local and remote servers).
-- **App updates**: The desktop app checks GitHub on launch and every hour. When a new version is out, click **Update** next to **Clots app** to download it in the background, then click **Restart** (or let it install automatically the next time you quit). When the app runs bots on this machine, updating the app also updates its bundled server on the next launch.
+- **App updates**: The desktop app checks GitHub on launch and every 15 minutes. When a new version is out, click **Update** next to **Clots app** to download it in the background, then click **Restart** (or let it install automatically the next time you quit). When the app runs bots on this machine, updating the app also updates its bundled server on the next launch.
 
 > [!NOTE]
 > Self-built or ad-hoc signed apps cannot auto-update because macOS requires a Developer ID signature to replace an app in place. Those builds link to the GitHub release page instead—re-run the install command or replace the app from the new DMG.
@@ -73,4 +73,4 @@ This builds the `clots` CLI, packages `apps/desktop/release/Clots.dmg` for your 
 - Your server choice and address are stored in Electron's user data directory (`config.json`).
 - The app window only renders its own setup screen and your configured clots server; external links open in your default browser.
 - Only the built-in setup screen can invoke local Mac commands via Electron IPC—the web client served by a clots server has no access to local machine commands.
-- The app appends `clots-desktop/<platform>` to its user agent so the web client can adjust window chrome padding on macOS.
+- The app appends `clots-desktop/<mac|other>/<version>` to its user agent so the web client can adjust window chrome padding on macOS and offer a newer app.

@@ -132,7 +132,7 @@ Run the **Release** GitHub Actions workflow on `main` and enter the target versi
 3. Builds the `clots` archives for macOS (Apple Silicon) and Linux (`x64` and `arm64`), `Clots.dmg`, and the zip + `latest-mac.yml` auto-update artifacts.
 4. Publishes a GitHub release with those artifacts, `checksums.txt`, and generated release notes.
 
-Installed servers and desktop apps pick up the new release within an hour.
+Installed servers and desktop apps pick up the new release within 15 minutes.
 
 ### Signing the desktop app
 
