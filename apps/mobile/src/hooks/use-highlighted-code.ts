@@ -3,9 +3,6 @@ import { useSyncExternalStore } from "react";
 
 type Tokenizer = NonNullable<Awaited<ReturnType<typeof loadTokenizer>>>;
 
-/** The tokens of one line of code, each with its light and its dark color. */
-export type TokenLine = ReturnType<Tokenizer["tokenize"]>["lines"][number];
-
 /** The tokenizers that finished loading, by language, so every code block of a language shares one. */
 const loadedTokenizers = new Map<string, Tokenizer | null>();
 
