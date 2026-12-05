@@ -332,8 +332,9 @@ func statusFromNode(node *ipnstate.Status, isListening bool, certReady bool) sta
 		// The tailnet admin must enable MagicDNS and HTTPS certificates before the node gets a cert domain.
 		if len(node.CertDomains) == 0 {
 			return status{
-				State:         "needs_https",
-				NeedsMagicDNS: node.MagicDNSSuffix == "",
+				State: "needs_https",
+				// The suffix is set also when MagicDNS is off, so only this flag tells.
+				NeedsMagicDNS: node.CurrentTailnet != nil && !node.CurrentTailnet.MagicDNSEnabled,
 			}
 		}
 

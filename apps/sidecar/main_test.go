@@ -34,12 +34,18 @@ func TestStatusFromNode(t *testing.T) {
 		},
 		{
 			name: "needs https when magic dns is enabled",
-			node: &ipnstate.Status{BackendState: "Running", MagicDNSSuffix: "tail1234.ts.net"},
+			node: &ipnstate.Status{
+				BackendState:   "Running",
+				CurrentTailnet: &ipnstate.TailnetStatus{MagicDNSSuffix: "tail1234.ts.net", MagicDNSEnabled: true},
+			},
 			want: status{State: "needs_https", NeedsMagicDNS: false},
 		},
 		{
-			name: "needs magic dns and https when magic dns suffix is empty",
-			node: &ipnstate.Status{BackendState: "Running"},
+			name: "needs magic dns and https when magic dns is off, although the suffix is set",
+			node: &ipnstate.Status{
+				BackendState:   "Running",
+				CurrentTailnet: &ipnstate.TailnetStatus{MagicDNSSuffix: "tail1234.ts.net"},
+			},
 			want: status{State: "needs_https", NeedsMagicDNS: true},
 		},
 		{
