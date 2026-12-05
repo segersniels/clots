@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/context-menu";
 
 import { client, useStore } from "../client.ts";
+import { untilListed } from "../lib/until-listed.ts";
 import { PERSONAL, unreadInFamily } from "@clots/client-runtime";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
@@ -69,6 +70,7 @@ export function BotMenu({
 
   const duplicate = async () => {
     const copy = await client.duplicateBot(bot.id);
+    await untilListed(copy.id);
     void navigate({ to: "/bots/$botId", params: { botId: copy.id } });
   };
 

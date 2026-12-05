@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, servers, useStore } from "../client.ts";
+import { untilListed } from "../lib/until-listed.ts";
 import { TEMPLATES, hasErrorTag, type AppServer, type BotTemplate } from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, FILLED_FIELD } from "./Dialog.tsx";
@@ -47,25 +48,6 @@ export function takeCreatedBot(botId: BotId) {
 
   return true;
 }
-
-/**
- * Waits until the bot list has the new bot. The server answers before the list does, and the page
- * of a bot that is not in the list takes it for a deleted bot and goes home.
- */
-const untilListed = (botId: BotId) =>
-  new Promise<void>((resolve) => {
-    const check = () => {
-      if (!client.bots.get().some((bot) => bot.id === botId)) {
-        return;
-      }
-
-      stop();
-      resolve();
-    };
-    const stop = client.bots.subscribe(check);
-
-    check();
-  });
 
 /** Makes the preview look down at the caret, so it reads along while the operator types its name. */
 function gazeAtCaret(event: SyntheticEvent<HTMLInputElement>): Gaze {
