@@ -2,9 +2,11 @@ import { Character } from "@clots/character";
 import {
   formatAgo,
   formatClock,
-  formatDuration,
   LOGIN_RISK,
+  SENDER_LABELS,
+  showsTimeLabel,
   unconfirmedMessages,
+  workedForTitle,
 } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
@@ -12,7 +14,6 @@ import type {
   BotSummary,
   LoginRequest,
   Message as ThreadMessage,
-  MessageRole,
   PendingApproval,
   TraceStep,
   TraceStepKind,
@@ -71,9 +72,6 @@ import { EmptyThread } from "./EmptyThread.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
 import { knownNames, type KnownNames } from "@clots/client-runtime";
 
-/** A new time label shows when this much time passed since the previous message. */
-const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
-
 /** The bubble shape of the thread: larger text and rounder corners than the shadcn default. */
 export const BUBBLE = "rounded-[1.1rem] px-3.5 py-2 text-sm leading-normal";
 
@@ -94,12 +92,6 @@ const STEP_ICONS: Readonly<Record<TraceStepKind, LucideIcon>> = {
   browser: AppWindowIcon,
   message: MessageSquareIcon,
   tool: WrenchIcon,
-};
-
-/** The label above a message on the operator's side that the operator did not type. */
-const SENDER_LABELS: Partial<Record<MessageRole, string>> = {
-  routine: "Routine",
-  bot: "Bot message",
 };
 
 /** Shows a sent message as a thread message, after the stored ones, until the server's copy takes its place. */
@@ -521,8 +513,7 @@ function ThreadItem({
   known: KnownNames;
   bots: ReadonlyArray<BotSummary>;
 }) {
-  const showsTime =
-    previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
+  const showsTime = showsTimeLabel(message, previous);
   const fromBot = message.role === "assistant" || message.role === "trace";
   // Messages from the same side sit close together. A change of side gets more room.
   const changesSide =
@@ -543,11 +534,7 @@ function ThreadItem({
   if (message.role === "trace") {
     return (
       <MessageScrollerItem messageId={message.id} className={`px-1 pt-2 ${enter}`}>
-        <Steps
-          steps={message.steps}
-          title={`Worked for ${formatDuration(message.createdAt - (previous?.createdAt ?? message.createdAt))}`}
-          running={false}
-        />
+        <Steps steps={message.steps} title={workedForTitle(message, previous)} running={false} />
         {/* What the bot looked at, such as a design, shows without opening the steps. */}
         <MessageAttachments message={message} />
       </MessageScrollerItem>

@@ -3,6 +3,7 @@ import {
   makeStore,
   serverPairs,
   addFailureText,
+  isAppServer,
   type AddServerFailure,
   type AppServer,
   type LinkFailure,
@@ -120,9 +121,6 @@ const PHASE_LABELS: Partial<Record<AppServer["state"], string>> = {
   reconnecting: "reconnecting…",
   offline: "offline",
 };
-
-/** Checks whether a pair's server is a server of this phone, and not one that only the other server knows. */
-const isAppServer = (server: ServerPair["b"]): server is AppServer => "key" in server;
 
 /** Shows an error or a note under a list. */
 function LineText({ line }: { line: Line }) {

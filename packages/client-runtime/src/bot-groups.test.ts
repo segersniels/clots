@@ -1,7 +1,15 @@
 import type { BotId, BotSummary, Project } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { botRows, groupBots, groupOrder, PERSONAL, PINNED } from "./bot-groups.ts";
+import {
+  botRows,
+  groupBots,
+  groupOrder,
+  PERSONAL,
+  PINNED,
+  unreadInFamily,
+  unreadInProject,
+} from "./bot-groups.ts";
 
 const bot = (id: string, changes: Partial<BotSummary> = {}) =>
   ({
@@ -43,4 +51,29 @@ test("a pinned bot shows only in the pinned group", () => {
 
 test("Personal sits after the first `personalIndex` projects", () => {
   expect(groupOrder([project("a"), project("b")], 1)).toEqual(["a", PERSONAL, "b"]);
+});
+
+/** Builds a bot with only the fields that the mark-read helpers read. */
+const readable = (id: string, fields: Partial<BotSummary>) =>
+  ({ id: id as BotId, projectId: null, clonedFrom: null, unread: false, ...fields }) as BotSummary;
+
+const readableBots = [
+  readable("lead", { projectId: "site", unread: true }),
+  readable("clone", { projectId: "site", clonedFrom: "lead" as BotId, unread: true }),
+  readable("read", { projectId: "site" }),
+  readable("other", { projectId: "launch", unread: true }),
+  readable("personal", { unread: true }),
+];
+
+/** Lists the ids of bots as plain text, to compare them. */
+const idsOf = (bots: ReadonlyArray<BotSummary>) => bots.map((each) => each.id as string);
+
+test("a project marks only its own unread bots", () => {
+  expect(idsOf(unreadInProject(readableBots, "site"))).toEqual(["lead", "clone"]);
+  expect(unreadInProject(readableBots, "empty")).toEqual([]);
+});
+
+test("a bot marks itself and its unread clones", () => {
+  expect(idsOf(unreadInFamily(readableBots, "lead" as BotId))).toEqual(["lead", "clone"]);
+  expect(unreadInFamily(readableBots, "read" as BotId)).toEqual([]);
 });

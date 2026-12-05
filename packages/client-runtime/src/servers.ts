@@ -215,6 +215,9 @@ export interface ServerPair {
   readonly linkedBy: { readonly key: string; readonly url: string } | null;
 }
 
+/** Checks whether a pair's server is a server of this app, and not one that only the other server knows. */
+export const isAppServer = (server: ServerPair["b"]): server is AppServer => "key" in server;
+
 /** Finds the link that `from` lists to `to`. */
 const linkBetween = (from: AppServer, to: AppServer) =>
   to.url !== undefined && from.linkedUrls.includes(to.url) ? { key: from.key, url: to.url } : null;
@@ -242,6 +245,9 @@ export const serverPairs = (list: ReadonlyArray<AppServer>): ReadonlyArray<Serve
 
   return pairs;
 };
+
+/** Reduces an address such as `https://clots.example.ts.net/` to its host, for a field or an error message. */
+export const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 
 /** Why adding a server failed. `duplicate` is a server that the list holds already, at another address. */
 export type AddServerFailure = "unreachable" | "outdated" | "duplicate";

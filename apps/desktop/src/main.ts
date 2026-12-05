@@ -1,4 +1,4 @@
-import { SERVER_PATH, type ConnectResult } from "@clots/contracts";
+import { findProbeError, SERVER_PATH, type ConnectResult } from "@clots/contracts";
 import { isNewerVersion } from "@clots/contracts/version";
 import {
   app,
@@ -280,37 +280,9 @@ const connect = async (input: string, mode: Config["mode"]): Promise<ConnectResu
       signal: AbortSignal.timeout(10_000),
     });
 
-    if (response.status === 403) {
-      const body = await response.text().catch(() => "");
-
-      return {
-        ok: false,
-        code: body.includes("not admitted")
-          ? "This Tailscale account is not admitted"
-          : "Access denied (HTTP 403)",
-      };
-    }
-
-    if (response.status === 502 || response.status === 503) {
-      return { ok: false, code: `Server not reachable behind Tailscale (HTTP ${response.status})` };
-    }
-
-    if (!response.ok) {
-      return { ok: false, code: `HTTP ${response.status}` };
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      const descriptor = (await response.json().catch(() => null)) as { name?: unknown } | null;
-      if (typeof descriptor?.name !== "string") {
-        return { ok: false, code: "Not a clots server" };
-      }
-    } else {
-      // Older clots servers without `/server` fall back to the SPA shell.
-      const html = await response.text().catch(() => "");
-      if (!html.includes("<title>clots</title>")) {
-        return { ok: false, code: "Not a clots server" };
-      }
+    const code = await findProbeError(response);
+    if (code !== null) {
+      return { ok: false, code };
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

@@ -38,3 +38,46 @@ export const normalizeServerUrl = (address: string) => {
 
   return `${scheme.toLowerCase()}://${host.toLowerCase()}`;
 };
+
+/** The parts of an HTTP response that `findProbeError` reads. The `Response` of each runtime fits. */
+export interface ProbeResponse {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly headers: { get(name: string): string | null };
+  text(): Promise<string>;
+  json(): Promise<unknown>;
+}
+
+/**
+ * Reads what a server answered at `SERVER_PATH`, when an app checks an address before it connects.
+ * Returns what went wrong, or `null` when a clots server answered.
+ */
+export const findProbeError = async (response: ProbeResponse): Promise<string | null> => {
+  if (response.status === 403) {
+    const body = await response.text().catch(() => "");
+
+    return body.includes("not admitted")
+      ? "This Tailscale account is not admitted"
+      : "Access denied (HTTP 403)";
+  }
+
+  if (response.status === 502 || response.status === 503) {
+    return `Server not reachable behind Tailscale (HTTP ${response.status})`;
+  }
+
+  if (!response.ok) {
+    return `HTTP ${response.status}`;
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const descriptor = (await response.json().catch(() => null)) as { name?: unknown } | null;
+
+    return typeof descriptor?.name === "string" ? null : "Not a clots server";
+  }
+
+  // Older clots servers without `/server` fall back to the SPA shell.
+  const html = await response.text().catch(() => "");
+
+  return html.includes("<title>clots</title>") ? null : "Not a clots server";
+};

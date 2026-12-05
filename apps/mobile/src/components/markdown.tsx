@@ -1,5 +1,11 @@
-import { CHIP_MARK, prepareReferences, type KnownNames } from "@clots/client-runtime";
-import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
+import {
+  botFileUrl,
+  CHIP_MARK,
+  prepareReferences,
+  readMediaSource,
+  type KnownNames,
+} from "@clots/client-runtime";
+import type { BotId, BotSummary } from "@clots/contracts";
 import * as WebBrowser from "expo-web-browser";
 import { Linking, Text as ReactNativeText, useColorScheme, View } from "react-native";
 import {
@@ -68,9 +74,6 @@ const BLOCK_GAP = 16;
 /** A heading has more room above it and less room under it than the space between two blocks. */
 const HEADING_SHIFT = 8;
 
-/** Matches the files that show as a video and not as a picture. */
-const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
-
 /** Opens a link of a message. A web page opens in the in-app browser, so the operator stays in the app. */
 function openLink(href: string) {
   if (/^https?:\/\//i.test(href)) {
@@ -80,15 +83,6 @@ function openLink(href: string) {
   }
 
   void Linking.openURL(href);
-}
-
-/** Undoes the percent encoding that the parser gives a path, such as `%20` for a space. A broken escape keeps the path as written. */
-function decodePath(path: string) {
-  try {
-    return decodeURI(path);
-  } catch {
-    return path;
-  }
 }
 
 /** Shows a fence or an indented block of code, with its language and a button that copies it. */
@@ -142,20 +136,17 @@ function MarkdownMedia({
   src: string;
   alt: string;
 }) {
-  const path = decodePath(src.replace(/^file:\/\//, ""));
-  const onHost = path.startsWith("/") && !path.startsWith("//");
+  const { path, onHost, video } = readMediaSource(src);
 
   // Without a server, such as in a template, there is nobody to serve a file of a host.
   if (onHost && files === undefined) {
     return null;
   }
 
-  const url = onHost
-    ? `${files?.origin}${BOT_FILES_PATH}/${files?.botId}?path=${encodeURIComponent(path)}`
-    : src;
+  const url = onHost && files !== undefined ? botFileUrl(files.origin, files.botId, path) : src;
   const name = alt || path.split("/").at(-1) || "Image";
 
-  if (VIDEO_FILE.test(path)) {
+  if (video) {
     return <VideoAttachment url={url} name={name} />;
   }
 

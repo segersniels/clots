@@ -1,25 +1,15 @@
+import { highestOf, initialsOf, levelOf } from "@clots/client-runtime";
 import type { Account } from "@clots/contracts";
 import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
 
-import { highestOf, LEVEL_COLOR, levelOf } from "./usage";
+import { LEVEL_COLOR } from "./usage";
 import { Text } from "@/components/ui/text";
 
 const RADIUS = 14.5;
 const LENGTH = 2 * Math.PI * RADIUS;
-
-/** Takes the initials of a name ("Ada Lovelace" gives "AL"), or the first letter of the email without a name. */
-const initialsOf = (account: Account | undefined) => {
-  const words = account?.name?.split(/\s+/) ?? [];
-
-  if (words.length > 1) {
-    return `${words[0]!.charAt(0)}${words.at(-1)!.charAt(0)}`;
-  }
-
-  return (words[0] ?? account?.email ?? "").charAt(0);
-};
 
 /**
  * A circle with the account's initials, ringed by the use of the limit that is closest to its end,
@@ -27,7 +17,7 @@ const initialsOf = (account: Account | undefined) => {
  */
 export function UsageGauge({ account }: { account: Account | undefined }) {
   const mutedForeground = useCssVariable("--muted-foreground");
-  const highest = highestOf(account?.usage ?? []);
+  const highest = highestOf(account?.usage);
   const percent = Math.min(100, highest?.percent ?? 0);
 
   return (

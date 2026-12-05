@@ -1,6 +1,7 @@
 import "expo-sqlite/localStorage/install";
 
 import {
+  groupClosedKey,
   needsOperator,
   projectServerLabel,
   type BotRow as Row,
@@ -21,8 +22,6 @@ import { BOT_ROWS, BotRow, CloneGroup } from "./bot-row";
 import { ProjectMenu, renameWithConfirm } from "./project-menu";
 import { SwipeDismissLayer } from "./swipe-row";
 import { Text, TextInput } from "@/components/ui/text";
-
-const groupClosedKey = (group: string) => `clots.groupClosed.${group}`;
 
 /**
  * Keeps whether a bot group is open across restarts. The storage holds the closed groups, so a

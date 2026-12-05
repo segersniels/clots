@@ -1,4 +1,4 @@
-import { formatRecent, moodOf } from "@clots/client-runtime";
+import { formatRecent, matchLine, moodOf } from "@clots/client-runtime";
 import type { BotSummary, MessageHit } from "@clots/contracts";
 import { Link } from "expo-router";
 import { Pressable, View } from "react-native";
@@ -6,32 +6,11 @@ import { Pressable, View } from "react-native";
 import { Character } from "@/components/character";
 import { Text } from "@/components/ui/text";
 
-/** How far into a line a match may start before the line loses its beginning. */
-const LINE_LEAD = 36;
-
-/** How many characters before the match a cut line keeps. */
-const LINE_CONTEXT = 24;
-
 /** The color of a status line that waits for the operator: the warn color of a usage limit near its end. */
 const WAITING_TEXT = "text-[#b07610] dark:text-[#f5a524]";
 
 /** One row of the result list. */
 const ROW = "min-h-11 flex-row items-center gap-3 rounded-[14px] px-2.5 py-2 active:bg-accent";
-
-/** Picks the line of a message that holds the match, as plain text, and cuts its start so the match stays in view. */
-const matchLine = (text: string, term: string) => {
-  const lines = text.split("\n");
-  const line = (lines.find((candidate) => candidate.toLowerCase().includes(term)) ?? lines[0] ?? "")
-    .replaceAll(/[#*_`>]+/g, "")
-    .replaceAll(/\s+/g, " ")
-    .trim();
-  const start = line.toLowerCase().indexOf(term);
-  if (start <= LINE_LEAD) {
-    return line;
-  }
-
-  return `…${line.slice(start - LINE_CONTEXT)}`;
-};
 
 /** Shows the part of a text that matches the query in a stronger weight. */
 function Highlight({ text, query }: { text: string; query: string }) {

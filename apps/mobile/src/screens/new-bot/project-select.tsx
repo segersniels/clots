@@ -1,4 +1,4 @@
-import type { AppServer, ClotsClient } from "@clots/client-runtime";
+import { PERSONAL, type AppServer, type ClotsClient } from "@clots/client-runtime";
 import { View } from "react-native";
 
 import {
@@ -10,9 +10,6 @@ import {
 } from "@/components/ui/select";
 import { useStore } from "@/hooks/use-store";
 import { Text } from "@/components/ui/text";
-
-/** The picker value for a bot without a project. */
-const PERSONAL = "personal";
 
 /** Chooses where a bot works: Personal, or one of the projects. */
 export function ProjectSelect({

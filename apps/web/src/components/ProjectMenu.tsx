@@ -1,4 +1,15 @@
-import { describeProjectDelete, type AppServer, type ProjectGroup } from "@clots/client-runtime";
+import {
+  describeMergeRename,
+  describeOfflineRename,
+  describeProjectDelete,
+  joinNames,
+  offlineProjectServers,
+  projectServers,
+  serverNameOf,
+  unreadInProject,
+  type ProjectGroup,
+  type RenameConfirmation,
+} from "@clots/client-runtime";
 import {
   CheckCheckIcon,
   CheckIcon,
@@ -29,7 +40,6 @@ import {
 import { Button } from "@/components/ui/button";
 
 import { client, servers, useStore } from "../client.ts";
-import { unreadInProject } from "../lib/mark-read.ts";
 import { NewBotDialog } from "./CreateDialog.tsx";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
@@ -38,17 +48,6 @@ const ICON = "text-muted-foreground";
 /** The delete choice that removes a group from every server that has it. */
 const ALL = "all";
 
-/** Gives a server's name for a sentence: "this device" in lowercase in the middle of a sentence. */
-const nameOf = (list: ReadonlyArray<AppServer>, key: string, inSentence = true) => {
-  const name = list.find((server) => server.key === key)?.name ?? key;
-
-  return inSentence && name === "This device" ? "this device" : name;
-};
-
-/** Joins names as a sentence does: "a", "a and b", "a, b and c". */
-const joinNames = (names: ReadonlyArray<string>) =>
-  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
 /**
  * Renames a group on its servers, after a confirm when that is not plain: a server of the group is
  * offline, so its project keeps the old name, or the new name merges it with a project on a linked server.
@@ -56,11 +55,7 @@ const joinNames = (names: ReadonlyArray<string>) =>
 export function useProjectRename(project: ProjectGroup) {
   const list = useStore(servers.list);
   const [pending, setPending] = useState<{ kind: "offline" | "merge"; name: string } | null>(null);
-  const memberServers = [...new Set(project.members.map((member) => member.server))];
-  const offline = memberServers.filter(
-    (key) => list.find((server) => server.key === key)?.state !== "connected",
-  );
-  const online = memberServers.filter((key) => !offline.includes(key));
+  const offline = offlineProjectServers(project, list);
 
   const rename = (name: string) => {
     if (name === project.name) {
@@ -86,27 +81,20 @@ export function useProjectRename(project: ProjectGroup) {
     setPending(null);
   };
 
-  let title = "";
-  let description = "";
+  let confirmation: RenameConfirmation = { title: "", description: "" };
   if (pending?.kind === "offline") {
-    const onlineNames = joinNames(online.map((key) => nameOf(list, key)));
-    title = `Rename ${project.name} on ${onlineNames} only?`;
-    description = `${joinNames(offline.map((key) => nameOf(list, key, false)))} is offline. Its ${project.name} keeps the old name until you rename it there.`;
+    confirmation = describeOfflineRename(project, list, offline);
   } else if (pending?.kind === "merge") {
     const joining = servers.mergesWith(project.id, pending.name).map((member) => member.server);
-    const linked = joinNames(
-      [...new Set([...joining, ...memberServers])].map((key) => nameOf(list, key, false)),
-    );
-    title = `Rename ${project.name} to ${pending.name}?`;
-    description = `${linked} are linked, so this project merges with ${pending.name} on ${joinNames([...new Set(joining)].map((key) => nameOf(list, key)))}. Each bot stays on its own server.`;
+    confirmation = describeMergeRename(project, pending.name, list, joining);
   }
 
   const dialog = (
     <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle>{confirmation.title}</AlertDialogTitle>
+          <AlertDialogDescription>{confirmation.description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -139,7 +127,7 @@ export function ProjectMenu({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const list = useStore(servers.list);
   const unread = unreadInProject(useStore(client.bots), project.id);
-  const memberServers = [...new Set(project.members.map((member) => member.server))];
+  const memberServers = projectServers(project);
   // A group on several servers deletes from one server or from all; the first server of the app is picked.
   const [deleteFrom, setDeleteFrom] = useState<string | null>(null);
   const deleteTarget = deleteFrom ?? memberServers[0] ?? "";
@@ -213,8 +201,8 @@ export function ProjectMenu({
             <AlertDialogDescription>
               {memberServers.length > 1 && (
                 <>
-                  {project.name} is on {joinNames(memberServers.map((key) => nameOf(list, key)))}
-                  .{" "}
+                  {project.name} is on{" "}
+                  {joinNames(memberServers.map((key) => serverNameOf(list, key)))}.{" "}
                 </>
               )}
               {describeProjectDelete(project, botCount)}
@@ -231,7 +219,7 @@ export function ProjectMenu({
                   className="justify-between"
                   onClick={() => setDeleteFrom(key)}
                 >
-                  {key === ALL ? "From all servers" : `From ${nameOf(list, key, true)}`}
+                  {key === ALL ? "From all servers" : `From ${serverNameOf(list, key, true)}`}
                   {deleteTarget === key && <CheckIcon className={ICON} />}
                 </Button>
               ))}

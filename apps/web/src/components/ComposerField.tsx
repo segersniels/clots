@@ -24,6 +24,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import {
+  CHIP_MARK,
   findReferenceQuery,
   knownNames,
   matchItems,
@@ -39,9 +40,6 @@ const MAX_LISTED_ITEMS = 50;
 
 /** The character that stands for a chip when the field reads the text before the caret. */
 const CHIP_CHARACTER = "￼";
-
-/** The character that holds the place of a chip while the field parses markdown, so the parser never reads a chip's text. */
-const CHIP_PLACEHOLDER = "\uE000";
 
 /** What the composer can ask of the field. */
 export interface ComposerFieldHandle {
@@ -174,7 +172,7 @@ const toContent = (text: string, known: KnownNames): JSONContent => {
     reference === null ? [] : [{ text, reference }],
   );
   const parsed = markdown.parse(
-    parts.map((part) => (part.reference === null ? part.text : CHIP_PLACEHOLDER)).join(""),
+    parts.map((part) => (part.reference === null ? part.text : CHIP_MARK)).join(""),
   );
   let next = 0;
 
@@ -193,7 +191,7 @@ const toContent = (text: string, known: KnownNames): JSONContent => {
       ];
     }
 
-    const pieces = (node.text ?? "").split(CHIP_PLACEHOLDER);
+    const pieces = (node.text ?? "").split(CHIP_MARK);
     const keepText = inCode || node.marks?.some((mark) => mark.type === "code") === true;
 
     return pieces.flatMap((piece, index) => {

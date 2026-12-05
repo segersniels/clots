@@ -1,4 +1,10 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import {
+  finishSkillName,
+  SKILL_SAVE_FAILURES,
+  skillSaveFailureOf,
+  slugWhileTyping,
+  type ClotsClient,
+} from "@clots/client-runtime";
 import type { BotSkill, BotSummary } from "@clots/contracts";
 import { Box } from "lucide-react-native";
 import { useState } from "react";
@@ -22,41 +28,8 @@ import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 
-/** Claude Code takes skill names of up to 64 characters. */
-const MAX_NAME = 64;
-
-/** Turns typed text into a skill name while the operator types: lowercase, and a hyphen for any other character. */
-const slugWhileTyping = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .slice(0, MAX_NAME);
-
-/** Finishes a typed skill name: one hyphen between words, and none at the ends. */
-const finishName = (name: string) => name.replace(/-+/g, "-").replace(/^-|-$/g, "");
-
-/** Tells the operator why the server did not save a skill. */
-const SAVE_FAILURES = {
-  name: "Use lowercase letters, digits and hyphens for the name.",
-  taken: "This bot already has a skill with this name.",
-  missing: "This skill was deleted. Close this and add it again.",
-} as const;
-
-/** Reads the reason of a failed save and gives the text for the operator. */
-const failureOf = (error: unknown) => {
-  const known =
-    typeof error === "object" &&
-    error !== null &&
-    "reason" in error &&
-    typeof error.reason === "string" &&
-    error.reason in SAVE_FAILURES;
-
-  if (!known) {
-    return "The skill could not be saved.";
-  }
-
-  return SAVE_FAILURES[error.reason as keyof typeof SAVE_FAILURES];
-};
+/** Tells the operator that the server no longer has the skill that they edit. */
+const SKILL_MISSING = "This skill was deleted. Close this and add it again.";
 
 /**
  * Adds a skill in a sheet, or edits one with `skill`. A name that the operator's own Claude Code
@@ -89,7 +62,11 @@ export function SkillForm({
       .map((other) => other.name),
   );
 
-  const finished = { name: finishName(name), description: description.trim(), body: body.trim() };
+  const finished = {
+    name: finishSkillName(name),
+    description: description.trim(),
+    body: body.trim(),
+  };
   const taken = finished.name !== skill?.name && ownNames.has(finished.name);
   const changed =
     finished.name !== (skill?.name ?? "") ||
@@ -114,7 +91,7 @@ export function SkillForm({
       await client.saveBotSkill(bot.id, finished, editedName);
       setClosing(true);
     } catch (error) {
-      setFailure(failureOf(error));
+      setFailure(skillSaveFailureOf(error, SKILL_MISSING));
       setSaving(false);
     }
   };
@@ -198,7 +175,7 @@ export function SkillForm({
           />
           {(taken || failure !== null) && (
             <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
-              {taken ? SAVE_FAILURES.taken : failure}
+              {taken ? SKILL_SAVE_FAILURES.taken : failure}
             </Text>
           )}
         </SheetField>

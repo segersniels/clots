@@ -1,3 +1,9 @@
+import {
+  byRecent,
+  THREAD_HITS,
+  THREAD_QUERY_MIN,
+  THREAD_SEARCH_DELAY_MS,
+} from "@clots/client-runtime";
 import type { BotSummary, MessageHit } from "@clots/contracts";
 import { Stack, useNavigation, useRouter, type NativeStackNavigationProp } from "expo-router";
 import { CircleX, Search as SearchIcon, X } from "lucide-react-native";
@@ -15,19 +21,6 @@ import type { Server } from "@/utils/server";
 
 import { BotResult, MessageResult } from "./results";
 import { Text, TextInput } from "@/components/ui/text";
-
-/** The thread search starts from this many characters, and shows at most this many lines. */
-const THREAD_QUERY_MIN = 2;
-
-const THREAD_HITS = 4;
-
-/** How long the thread search waits for the typing to pause. */
-const THREAD_SEARCH_DELAY_MS = 150;
-
-/** Puts the bots in the order of their last message. */
-const byRecent = (bots: ReadonlyArray<BotSummary>) =>
-  // Hermes has no `toSorted`.
-  [...bots].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
 const IOS = process.env.EXPO_OS === "ios";
 

@@ -1,5 +1,11 @@
 import { COLOR_HEX } from "@clots/character/traits";
-import { formatReset } from "@clots/client-runtime";
+import {
+  formatReset,
+  highestOf,
+  levelOf,
+  meterLabel,
+  type UsageLevel,
+} from "@clots/client-runtime";
 import type { Account, UsageWindow } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { ChevronRight, Gauge } from "lucide-react-native";
@@ -12,58 +18,19 @@ import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { translucent } from "@/utils/translucent";
 
-/** The percentage from which a limit shows in amber. */
-const NEAR_LIMIT = 80;
-
-type Level = "normal" | "near" | "critical";
-
 /** The text color of a level. Light mode needs a darker shade of the palette color to stay readable on white. */
-const LEVEL_TEXT: Record<Level, string> = {
+const LEVEL_TEXT: Record<UsageLevel, string> = {
   normal: "text-muted-foreground",
   near: "text-[#b07610] dark:text-[#f5a524]",
   critical: "text-[#d63c3c] dark:text-[#ef4444]",
 };
 
 /** The bar color of a level, from the character palette. A normal level uses the theme's own color. */
-export const LEVEL_COLOR: Record<Level, string | undefined> = {
+export const LEVEL_COLOR: Record<UsageLevel, string | undefined> = {
   normal: undefined,
   near: COLOR_HEX.amber,
   critical: COLOR_HEX.red,
 };
-
-/** Tells how close a window is to its limit. Claude marks a critical one itself. */
-export const levelOf = (window: UsageWindow | undefined): Level => {
-  if (window?.critical) {
-    return "critical";
-  }
-
-  if ((window?.percent ?? 0) >= NEAR_LIMIT) {
-    return "near";
-  }
-
-  return "normal";
-};
-
-/** Names a window, such as "Fable this week". */
-const meterLabel = (window: UsageWindow) => {
-  if (window.kind === "session") {
-    return "Session";
-  }
-
-  if (window.kind === "model") {
-    return `${window.model} this week`;
-  }
-
-  return "This week";
-};
-
-/** Picks the window that is closest to its limit. */
-export const highestOf = (usage: ReadonlyArray<UsageWindow>) =>
-  usage.reduce<UsageWindow | undefined>(
-    (highest, window) =>
-      highest === undefined || window.percent > highest.percent ? window : highest,
-    undefined,
-  );
 
 /** Shows one usage limit: its name and percentage, a bar, and when it resets. */
 function UsageMeter({ window }: { window: UsageWindow }) {

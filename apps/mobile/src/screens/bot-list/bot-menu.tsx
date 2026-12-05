@@ -1,4 +1,4 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import { PERSONAL, unreadInFamily, type ClotsClient } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { cloneElement, type ReactElement } from "react";
@@ -10,9 +10,6 @@ import { useStore } from "@/hooks/use-store";
 import { server } from "@/utils/server";
 
 import { isSwipeActive } from "./swipe-row";
-
-/** The id of the "Personal" choice under "Move to". Personal bots have no project id. */
-const PERSONAL = "personal";
 
 /** Marks the ids of the "Move to" choices, so one handler serves every project. */
 const MOVE = "move:";
@@ -64,9 +61,7 @@ function ServerBotMenu({
   const projects = useStore(client.projects);
   const bots = useStore(client.bots);
   // A parent bot marks its clones read with it, because the list shows the clones under the parent.
-  const unreadFamily = bots.filter(
-    (other) => other.unread && (other.id === bot.id || other.clonedFrom === bot.id),
-  );
+  const unreadFamily = unreadInFamily(bots, bot.id);
   const hasUnreadClone = unreadFamily.some((other) => other.id !== bot.id);
   const confirmDelete = useDeleteBot(client, bot);
   const place = bot.projectId ?? PERSONAL;

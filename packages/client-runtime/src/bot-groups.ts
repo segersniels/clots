@@ -6,6 +6,9 @@ export const PERSONAL = "personal";
 /** The group of the pinned bots. A pinned bot keeps its project, but shows only here. */
 export const PINNED = "pinned";
 
+/** Names the storage key that marks a group as closed. */
+export const groupClosedKey = (group: string) => `clots.groupClosed.${group}`;
+
 /** The ids of the top-level bot rows of each group, in the order that the bot list shows them. */
 export type BotGroups = Readonly<Record<string, ReadonlyArray<BotId>>>;
 
@@ -71,3 +74,11 @@ export const botRows = (
       },
     ];
   });
+
+/** Lists the unread bots of a project, which its "Mark all as read" marks. */
+export const unreadInProject = (bots: ReadonlyArray<BotSummary>, projectId: string) =>
+  bots.filter((bot) => bot.projectId === projectId && bot.unread);
+
+/** Lists the unread bots among a bot and its clones, which the bot's "Mark all as read" marks. */
+export const unreadInFamily = (bots: ReadonlyArray<BotSummary>, botId: BotId) =>
+  bots.filter((bot) => (bot.id === botId || bot.clonedFrom === botId) && bot.unread);

@@ -1,4 +1,5 @@
 import { Character, type Gaze } from "@clots/character";
+import { STARTERS } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
 import { CheckIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -11,26 +12,6 @@ import { client } from "../client.ts";
 import { flashInstructions } from "./BotSettings.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { ComposerField, type ComposerFieldHandle } from "./ComposerField.tsx";
-
-/** The examples that a click puts in the field, for the operator to change. */
-const STARTERS = [
-  {
-    label: "Review pull requests",
-    text: "Review the open pull requests every morning. Point out bugs and missing tests, and keep your comments short.",
-  },
-  {
-    label: "Write a morning briefing",
-    text: "Write me a short briefing every morning: my meetings of the day, the emails that need an answer, and the news in my field.",
-  },
-  {
-    label: "Watch mentions of my product",
-    text: "Watch for mentions of my product on X, Reddit and Hacker News. Tell me about each one that needs an answer.",
-  },
-  {
-    label: "Plan my week",
-    text: "Help me plan my week every Monday morning: list my meetings and deadlines, and give each task a time.",
-  },
-];
 
 /** Makes the eyes look down at the field while the operator types in it. */
 const LOOK_AT_FIELD: Gaze = { x: 0, y: 0.87 };

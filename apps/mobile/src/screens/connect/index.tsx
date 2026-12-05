@@ -1,5 +1,10 @@
-import { addFailureText, SELF_HOSTING_GUIDE, type AddServerFailure } from "@clots/client-runtime";
-import { SERVER_PATH } from "@clots/contracts";
+import {
+  addFailureText,
+  hostOf,
+  SELF_HOSTING_GUIDE,
+  type AddServerFailure,
+} from "@clots/client-runtime";
+import { findProbeError, SERVER_PATH } from "@clots/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -36,9 +41,6 @@ const FAILURE_IN = FadeIn.duration(150)
   .easing(Easing.bezier(0.23, 1, 0.32, 1))
   .reduceMotion(ReduceMotion.System);
 
-/** Reduces an address such as `https://clots.example.ts.net/` to its host, for the field and the error message. */
-const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-
 /** Checks whether a QR code holds a web address, which is what Preferences shows for a server. */
 const isServerAddress = (data: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(data);
 
@@ -61,33 +63,7 @@ async function findConnectionError(origin: string) {
   try {
     const response = await fetch(origin + SERVER_PATH, { signal: timeout.signal });
 
-    if (response.status === 403) {
-      const body = await response.text().catch(() => "");
-
-      return body.includes("not admitted")
-        ? "This Tailscale account is not admitted"
-        : "Access denied (HTTP 403)";
-    }
-
-    if (response.status === 502 || response.status === 503) {
-      return `Server not reachable behind Tailscale (HTTP ${response.status})`;
-    }
-
-    if (!response.ok) {
-      return `HTTP ${response.status}`;
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      const descriptor = (await response.json().catch(() => null)) as { name?: unknown } | null;
-
-      return typeof descriptor?.name === "string" ? null : "Not a clots server";
-    }
-
-    // Older clots servers without `/server` fall back to the SPA shell.
-    const html = await response.text().catch(() => "");
-
-    return html.includes("<title>clots</title>") ? null : "Not a clots server";
+    return await findProbeError(response);
   } catch (error) {
     if (timeout.signal.aborted) {
       return "No answer in 10 seconds";

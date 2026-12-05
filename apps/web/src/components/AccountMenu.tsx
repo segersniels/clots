@@ -18,7 +18,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
-import { formatReset } from "@clots/client-runtime";
+import {
+  formatReset,
+  highestOf,
+  initialsOf,
+  levelOf,
+  meterLabel,
+  type UsageLevel,
+} from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
 import { PreferencesDialog } from "./Preferences.tsx";
 
@@ -38,20 +45,15 @@ const SERVERS_TO_ADD: Array<string> = isDesktopLocal()
   ? new URLSearchParams(location.search).getAll("addServer")
   : [];
 
-/** The percentage from which a limit shows in amber. */
-const NEAR_LIMIT = 80;
-
-type Level = "normal" | "near" | "critical";
-
 /** The text color of a level. Light mode needs a darker shade of the palette color to stay readable on white. */
-const LEVEL_TEXT: Record<Level, string> = {
+const LEVEL_TEXT: Record<UsageLevel, string> = {
   normal: "text-muted-foreground",
   near: "text-[#b07610] dark:text-[#f5a524]",
   critical: "text-[#d63c3c] dark:text-[#ef4444]",
 };
 
 /** The bar and ring color of a level, from the character palette. A normal level uses the theme's own color. */
-const LEVEL_COLOR: Record<Level, string | undefined> = {
+const LEVEL_COLOR: Record<UsageLevel, string | undefined> = {
   normal: undefined,
   near: COLOR_HEX.amber,
   critical: COLOR_HEX.red,
@@ -63,43 +65,9 @@ const THEMES: ReadonlyArray<{ value: Theme; label: string; icon: LucideIcon }> =
   { value: "dark", label: "Dark", icon: MoonIcon },
 ];
 
-/** Tells how close a window is to its limit. Claude marks a critical one itself. */
-const levelOf = (window: UsageWindow | undefined): Level => {
-  if (window?.critical) {
-    return "critical";
-  }
-
-  if ((window?.percent ?? 0) >= NEAR_LIMIT) {
-    return "near";
-  }
-
-  return "normal";
-};
-
-/** Names a window in the menu, such as "Fable this week". */
-const meterLabel = (window: UsageWindow) => {
-  if (window.kind === "session") {
-    return "Session";
-  }
-
-  if (window.kind === "model") {
-    return `${window.model} this week`;
-  }
-
-  return "This week";
-};
-
 /** Names a window in the tooltip, such as "this week". */
 const shortLabel = (window: UsageWindow) =>
   window.kind === "session" ? "this session" : meterLabel(window).replace(/^This/, "this");
-
-/** Picks the window that is closest to its limit. */
-const highestOf = (usage: ReadonlyArray<UsageWindow> | null | undefined) =>
-  usage?.reduce<UsageWindow | undefined>(
-    (highest, window) =>
-      highest === undefined || window.percent > highest.percent ? window : highest,
-    undefined,
-  );
 
 /** Asks the server for its account and usage when it mounts, and again each minute while `poll` is set. */
 function AccountRequest({
@@ -124,17 +92,6 @@ function AccountRequest({
 
   return null;
 }
-
-/** Takes the initials of a name ("Ada Lovelace" gives "AL"), or the first letter of the email without a name. */
-const initialsOf = (account: Account | undefined) => {
-  const words = account?.name?.split(/\s+/) ?? [];
-
-  if (words.length > 1) {
-    return `${words[0]!.charAt(0)}${words.at(-1)!.charAt(0)}`;
-  }
-
-  return (words[0] ?? account?.email ?? "").charAt(0);
-};
 
 /** A circle with the account's initials, ringed by the use of the limit that is closest to its end. */
 function UsageGauge({

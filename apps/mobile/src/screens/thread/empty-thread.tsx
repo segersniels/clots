@@ -1,4 +1,4 @@
-import type { ClotsClient } from "@clots/client-runtime";
+import { STARTERS, type ClotsClient } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
 import { Check } from "lucide-react-native";
 import { useRef, useState, type ComponentRef } from "react";
@@ -10,26 +10,6 @@ import { PICKER_ROOM, ReferencePicker } from "@/components/reference-picker";
 import { ReferenceField, type ReferenceFieldHandle } from "@/components/ui/reference-field";
 import { Text } from "@/components/ui/text";
 import { useBotInstructions } from "@/screens/bot-details/bot-instructions";
-
-/** The examples that a press puts in the field, for the operator to change. */
-const STARTERS = [
-  {
-    label: "Review pull requests",
-    text: "Review the open pull requests every morning. Point out bugs and missing tests, and keep your comments short.",
-  },
-  {
-    label: "Write a morning briefing",
-    text: "Write me a short briefing every morning: my meetings of the day, the emails that need an answer, and the news in my field.",
-  },
-  {
-    label: "Watch mentions of my product",
-    text: "Watch for mentions of my product on X, Reddit and Hacker News. Tell me about each one that needs an answer.",
-  },
-  {
-    label: "Plan my week",
-    text: "Help me plan my week every Monday morning: list my meetings and deadlines, and give each task a time.",
-  },
-];
 
 /** Makes the eyes look down at the field while the operator types in it. */
 const LOOK_AT_FIELD = { x: 0, y: 0.87 };

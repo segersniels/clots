@@ -1,0 +1,20 @@
+import type { Message, MessageRole } from "@clots/contracts";
+
+import { formatDuration } from "./time.ts";
+
+/** A new time label shows when this much time passed since the previous message. */
+const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
+
+/** The label above a message on the operator's side that the operator did not type. */
+export const SENDER_LABELS: Partial<Record<MessageRole, string>> = {
+  routine: "Routine",
+  bot: "Bot message",
+};
+
+/** Checks whether a message shows a time label above it. `previous` is the message above it in the thread. */
+export const showsTimeLabel = (message: Message, previous: Message | undefined) =>
+  previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
+
+/** Builds the title of a trace, such as "Worked for 2m 5s". The work started at the message above the trace. */
+export const workedForTitle = (trace: Message, previous: Message | undefined) =>
+  `Worked for ${formatDuration(trace.createdAt - (previous?.createdAt ?? trace.createdAt))}`;

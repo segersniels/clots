@@ -37,10 +37,7 @@ import {
 } from "@/components/ui/context-menu";
 
 import { client, useStore } from "../client.ts";
-import { unreadInFamily } from "../lib/mark-read.ts";
-
-/** The value of the "Personal" choice under "Move to". Personal bots have no project id. */
-const PERSONAL = "personal";
+import { PERSONAL, unreadInFamily } from "@clots/client-runtime";
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
 const ICON = "text-muted-foreground";
@@ -69,8 +66,6 @@ export function BotMenu({
   const cloneCount = bots.filter((other) => other.clonedFrom === bot.id).length;
   const unreadFamily = unreadInFamily(bots, bot.id);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-
-  // A bot without messages has nothing to compact.
 
   const duplicate = async () => {
     const copy = await client.duplicateBot(bot.id);

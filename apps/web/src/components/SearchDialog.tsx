@@ -24,26 +24,19 @@ import { client, useStore } from "@/client.ts";
 import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { setTheme } from "@/lib/color-scheme.ts";
-import { formatRecent } from "@clots/client-runtime";
+import {
+  byRecent,
+  formatRecent,
+  matchLine,
+  THREAD_HITS,
+  THREAD_QUERY_MIN,
+  THREAD_SEARCH_DELAY_MS,
+} from "@clots/client-runtime";
 
 /** The shortcuts use Command on a Mac and Control elsewhere. */
 const ON_MAC = navigator.userAgent.includes("Mac");
 
 const MODIFIER = ON_MAC ? "⌘" : "Ctrl ";
-
-/** The thread search starts from this many characters, and shows at most this many lines. */
-const THREAD_QUERY_MIN = 2;
-
-const THREAD_HITS = 4;
-
-/** How long the thread search waits for the typing to pause. */
-const THREAD_SEARCH_DELAY_MS = 150;
-
-/** How far into a line a match may start before the line loses its beginning. */
-const LINE_LEAD = 36;
-
-/** How many characters before the match a cut line keeps. */
-const LINE_CONTEXT = 24;
 
 /** How many bots have a shortcut: ⌘1 to ⌘9. */
 const SHORTCUT_COUNT = 9;
@@ -103,10 +96,6 @@ interface SearchGroup {
   readonly value: string;
   readonly items: ReadonlyArray<SearchItem>;
 }
-
-/** Puts the bots in the order of their last message, which the search and the shortcuts share. */
-const byRecent = (bots: ReadonlyArray<BotSummary>) =>
-  bots.toSorted((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
 /** Lists the actions of the search. The theme actions also match on "mode" and "appearance". */
 const actionsFor = (commands: SearchCommands): ReadonlyArray<SearchAction> => [
@@ -248,22 +237,6 @@ function MessageSearch({
 
   return null;
 }
-
-/** Picks the line of a message that holds the match, as plain text, and cuts its start so the match stays in view. */
-const matchLine = (text: string, term: string) => {
-  const lines = text.split("\n");
-  const line = (lines.find((candidate) => candidate.toLowerCase().includes(term)) ?? lines[0] ?? "")
-    .replaceAll(/[#*_`>]+/g, "")
-    .replaceAll(/\s+/g, " ")
-    .trim();
-  const start = line.toLowerCase().indexOf(term);
-
-  if (start <= LINE_LEAD) {
-    return line;
-  }
-
-  return `…${line.slice(start - LINE_CONTEXT)}`;
-};
 
 /** Shows the part of a text that matches the query in a stronger weight. */
 function Highlight({ text, query }: { text: string; query: string }) {

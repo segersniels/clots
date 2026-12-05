@@ -1,4 +1,4 @@
-import type { AppServer } from "@clots/client-runtime";
+import { PERSONAL, type AppServer } from "@clots/client-runtime";
 import { FolderIcon, ServerIcon } from "lucide-react";
 
 import {
@@ -11,9 +11,6 @@ import {
 } from "@/components/ui/select";
 
 import { client, useStore } from "../client.ts";
-
-/** The select value for a bot without a project. */
-const PERSONAL = "personal";
 
 /** Lists the places where a bot can work: Personal, then each project. */
 function useProjectOptions() {

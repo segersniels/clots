@@ -2,6 +2,7 @@ import {
   linkFailureText,
   serverPairs,
   addFailureText,
+  isAppServer,
   type AddServerFailure,
   type AppServer,
   type LinkFailure,
@@ -120,9 +121,6 @@ function ServerRow({ server, remoteOnly }: { server: AppServer; remoteOnly: bool
     </div>
   );
 }
-
-/** Checks whether a pair's server is a server of this app, and not one that only the other server knows. */
-const isAppServer = (server: ServerPair["b"]): server is AppServer => "key" in server;
 
 /**
  * Two servers and a switch that links them, so their bots can work together. `linking` is true while

@@ -10,7 +10,7 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
-import { SELF_HOSTING_GUIDE } from "@clots/client-runtime";
+import { hostOf, SELF_HOSTING_GUIDE } from "@clots/client-runtime";
 
 import { desktop } from "./bridge.ts";
 import { Screen, ScreenDescription, ScreenTitle } from "./Screen.tsx";
@@ -19,9 +19,6 @@ type Connection =
   | { readonly name: "idle" }
   | { readonly name: "connecting" }
   | { readonly name: "failed"; readonly host: string; readonly code: string };
-
-/** Reduces an address such as `https://clots.example.ts.net/` to its host for the error message. */
-const hostOf = (address: string) => address.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 
 /**
  * Connects a clots server of another machine. In `local` mode it shows next to the server on this

@@ -186,3 +186,29 @@ export const TEMPLATES: ReadonlyArray<BotTemplate> = [
     skills: [],
   },
 ];
+
+/** An example of bot instructions that the empty thread offers. */
+export interface Starter {
+  readonly label: string;
+  readonly text: string;
+}
+
+/** The examples that the empty thread puts in the instructions field, for the operator to change. */
+export const STARTERS: ReadonlyArray<Starter> = [
+  {
+    label: "Review pull requests",
+    text: "Review the open pull requests every morning. Point out bugs and missing tests, and keep your comments short.",
+  },
+  {
+    label: "Write a morning briefing",
+    text: "Write me a short briefing every morning: my meetings of the day, the emails that need an answer, and the news in my field.",
+  },
+  {
+    label: "Watch mentions of my product",
+    text: "Watch for mentions of my product on X, Reddit and Hacker News. Tell me about each one that needs an answer.",
+  },
+  {
+    label: "Plan my week",
+    text: "Help me plan my week every Monday morning: list my meetings and deadlines, and give each task a time.",
+  },
+];

@@ -1,5 +1,11 @@
-import { CHIP_MARK, prepareReferences, type KnownNames } from "@clots/client-runtime";
-import { BOT_FILES_PATH, type BotId, type BotSummary } from "@clots/contracts";
+import {
+  botFileUrl,
+  CHIP_MARK,
+  prepareReferences,
+  readMediaSource,
+  type KnownNames,
+} from "@clots/client-runtime";
+import type { BotId, BotSummary } from "@clots/contracts";
 import type { ComponentProps } from "react";
 import { Streamdown, useIsCodeFenceIncomplete, type ExtraProps } from "streamdown";
 
@@ -69,30 +75,15 @@ function MarkdownCode({
   );
 }
 
-/** Undoes the percent encoding that the markdown parser gives a path, such as `%20` for a space. A broken escape keeps the path as written. */
-const decodePath = (path: string) => {
-  try {
-    return decodeURI(path);
-  } catch {
-    return path;
-  }
-};
-
-/** Matches the files that the thread plays as a video instead of showing them as a picture. */
-const VIDEO_FILE = /\.(mp4|m4v|mov|webm)$/i;
-
 /**
  * Shows an image or a video that a bot embeds with markdown image syntax. A bot gives a file on its
  * host by its absolute path, so the server serves it, also to a phone.
  */
 function MarkdownMedia({ botId, src, alt }: { botId: BotId; src: string; alt: string }) {
-  const path = decodePath(src.replace(/^file:\/\//, ""));
-  const onHost = path.startsWith("/") && !path.startsWith("//");
-  const url = onHost
-    ? `${servers.originOf(botId)}${BOT_FILES_PATH}/${botId}?path=${encodeURIComponent(path)}`
-    : src;
+  const { path, onHost, video } = readMediaSource(src);
+  const url = onHost ? botFileUrl(servers.originOf(botId), botId, path) : src;
 
-  if (!VIDEO_FILE.test(path)) {
+  if (!video) {
     return <ImageAttachment url={url} name={alt || path.split("/").at(-1) || "Image"} />;
   }
 

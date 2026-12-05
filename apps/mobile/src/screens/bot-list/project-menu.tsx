@@ -1,6 +1,13 @@
 import {
+  describeMergeRename,
+  describeOfflineRename,
   describeProjectDelete,
+  joinNames,
+  offlineProjectServers,
   projectLocations,
+  projectServers,
+  serverNameOf,
+  unreadInProject,
   type AppServer,
   type ProjectGroup,
   type Servers,
@@ -13,19 +20,6 @@ import { Alert } from "react-native";
 
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useStore } from "@/hooks/use-store";
-
-/** Gives a server's name, or its address while it has none. */
-const nameOf = (list: ReadonlyArray<AppServer>, key: string) =>
-  list.find((server) => server.key === key)?.name ?? key;
-
-/** Joins names as a sentence does: "a", "a and b", "a, b and c". */
-const joinNames = (names: ReadonlyArray<string>) =>
-  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-
-/** Lists the servers of a group, without duplicates. */
-const serversOf = (project: ProjectGroup) => [
-  ...new Set(project.members.map((member) => member.server)),
-];
 
 /**
  * Renames a group on its servers, after an alert when that is not plain: a server of the group is
@@ -42,36 +36,21 @@ export function renameWithConfirm(
     }
 
     const rename = () => void client.renameProject(project.id, name);
-    const members = serversOf(project);
-    const offline = members.filter(
-      (key) => list.find((server) => server.key === key)?.state !== "connected",
-    );
-    const online = members.filter((key) => !offline.includes(key));
+    const offline = offlineProjectServers(project, list);
     const cancel = { text: "Cancel", style: "cancel" } as const;
 
     if (offline.length > 0) {
-      Alert.alert(
-        `Rename ${project.name} on ${joinNames(online.map((key) => nameOf(list, key)))} only?`,
-        `${joinNames(offline.map((key) => nameOf(list, key)))} is offline. Its ${project.name} keeps the old name until you rename it there.`,
-        [cancel, { text: "Rename", onPress: rename }],
-      );
+      const { title, description } = describeOfflineRename(project, list, offline);
+      Alert.alert(title, description, [cancel, { text: "Rename", onPress: rename }]);
 
       return;
     }
 
-    const joining = [
-      ...new Set(client.mergesWith(project.id, name).map((member) => member.server)),
-    ];
+    const joining = client.mergesWith(project.id, name).map((member) => member.server);
 
     if (joining.length > 0) {
-      const linked = joinNames(
-        [...new Set([...joining, ...members])].map((key) => nameOf(list, key)),
-      );
-      Alert.alert(
-        `Rename ${project.name} to ${name}?`,
-        `${linked} are linked, so this project merges with ${name} on ${joinNames(joining.map((key) => nameOf(list, key)))}. Each bot stays on its own server.`,
-        [cancel, { text: "Rename", onPress: rename }],
-      );
+      const { title, description } = describeMergeRename(project, name, list, joining);
+      Alert.alert(title, description, [cancel, { text: "Rename", onPress: rename }]);
 
       return;
     }
@@ -100,13 +79,15 @@ export function ProjectMenu({
   const router = useRouter();
   const list = useStore(client.list);
   const bots = useStore(client.bots);
-  const members = serversOf(project);
-  const unreadBots = bots.filter((bot) => bot.projectId === project.id && bot.unread);
+  const members = projectServers(project);
+  const unreadBots = unreadInProject(bots, project.id);
 
   /** Asks before a delete. Without `servers`, the project goes from each of its servers. */
   const confirmDelete = (servers?: ReadonlyArray<string>) => {
     const from =
-      servers === undefined ? "" : ` from ${joinNames(servers.map((key) => nameOf(list, key)))}`;
+      servers === undefined
+        ? ""
+        : ` from ${joinNames(servers.map((key) => serverNameOf(list, key)))}`;
 
     Alert.alert(`Delete ${project.name}${from}?`, describeProjectDelete(project, botCount), [
       { text: "Cancel", style: "cancel" },
@@ -145,7 +126,7 @@ export function ProjectMenu({
           subactions: [
             ...members.map((key) => ({
               id: `delete:${key}`,
-              title: `From ${nameOf(list, key)}`,
+              title: `From ${serverNameOf(list, key)}`,
               attributes: { destructive: true },
             })),
             { id: "delete", title: "From all servers", attributes: { destructive: true } },

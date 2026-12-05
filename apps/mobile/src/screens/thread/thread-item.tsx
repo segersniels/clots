@@ -1,5 +1,11 @@
-import { formatClock, formatDuration, type KnownNames } from "@clots/client-runtime";
-import type { BotSummary, Message as ThreadMessage, MessageRole } from "@clots/contracts";
+import {
+  formatClock,
+  SENDER_LABELS,
+  showsTimeLabel,
+  workedForTitle,
+  type KnownNames,
+} from "@clots/client-runtime";
+import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import { View } from "react-native";
 
 import { Markdown } from "@/components/markdown";
@@ -8,15 +14,6 @@ import { Bubble, Message } from "@/components/ui/bubble";
 import { MessageAttachments } from "./message-attachments";
 import { Steps } from "./steps";
 import { Text } from "@/components/ui/text";
-
-/** A new time label shows when this much time passed since the previous message. */
-const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
-
-/** The label above a message on the operator's side that the operator did not type. */
-const SENDER_LABELS: Partial<Record<MessageRole, string>> = {
-  routine: "Routine",
-  bot: "Bot message",
-};
 
 const isFromBot = (message: ThreadMessage) =>
   message.role === "assistant" || message.role === "trace";
@@ -39,8 +36,7 @@ export function ThreadItem({
   /** The known skills and bots, which show as chips in a message on the operator's side. */
   references: { known: KnownNames; bots: ReadonlyArray<BotSummary> };
 }) {
-  const showsTime =
-    previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
+  const showsTime = showsTimeLabel(message, previous);
   const fromBot = isFromBot(message);
   // Messages from the same side sit close together. A change of side gets more room.
   const changesSide = previous !== undefined && isFromBot(previous) !== fromBot;
@@ -57,15 +53,9 @@ export function ThreadItem({
   }
 
   if (message.role === "trace") {
-    const workedFor = message.createdAt - (previous?.createdAt ?? message.createdAt);
-
     return (
       <View className="px-1 pt-2">
-        <Steps
-          steps={message.steps}
-          title={`Worked for ${formatDuration(workedFor)}`}
-          running={false}
-        />
+        <Steps steps={message.steps} title={workedForTitle(message, previous)} running={false} />
         {/* What the bot looked at, such as a design, shows without opening the steps. */}
         <MessageAttachments message={message} origin={origin} />
       </View>
