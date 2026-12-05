@@ -757,7 +757,14 @@ export const makeServers = (options: {
   });
 
   const saveAdded = () => {
-    storage.setItem(ADDED_SERVERS_KEY, JSON.stringify(keys().filter((key) => key !== primaryKey)));
+    try {
+      storage.setItem(
+        ADDED_SERVERS_KEY,
+        JSON.stringify(keys().filter((key) => key !== primaryKey)),
+      );
+    } catch {
+      // A full or blocked storage keeps the list until the app restarts.
+    }
   };
 
   // An added server that is now the first server, after the first one was removed, leaves the added list.
@@ -954,7 +961,12 @@ export const makeServers = (options: {
         }
       }
 
-      storage.removeItem(rememberedKey(key));
+      try {
+        storage.removeItem(rememberedKey(key));
+      } catch {
+        // A blocked storage keeps the offline list of the server, which nothing reads after the hide.
+      }
+
       changeList();
 
       // The server stops notifying this device. An offline server would never answer, so only a connected one is asked, and the connection closes after its answer or a short wait.
