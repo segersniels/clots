@@ -222,6 +222,10 @@
         "@clots/client-runtime": "workspace:*",
         "@clots/contracts": "workspace:*",
       },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
     },
   },
   "trustedDependencies": [

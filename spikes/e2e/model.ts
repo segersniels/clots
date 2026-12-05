@@ -20,7 +20,7 @@ const ask = (text: string) =>
 
       if (sentAt === undefined) {
         sentAt = messages.length;
-        void client.sendMessage(botId, text);
+        void client.sendMessage(botId, crypto.randomUUID(), text);
 
         return;
       }

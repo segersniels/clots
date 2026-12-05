@@ -18,7 +18,7 @@ packages/
   client-runtime/  WebSocket connection, stream resume, and reactive client stores
   character/       Clot character shapes, colors, and rendering
   oxlint/          Workspace-specific lint rules
-spikes/            Throwaway and end-to-end scripts
+spikes/            End-to-end scripts
 ```
 
 ## Data flow

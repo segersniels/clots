@@ -9,7 +9,7 @@ const [mode, first, text] = process.argv.slice(2);
 const client = makeClotsClient(process.env.CLOTS_URL ?? "http://127.0.0.1:4587");
 
 const botId =
-  mode === "create" ? (await client.createBot({ name: first!, instructions: "Answer in one short sentence.", color: "blue", shape: "circle" })).id : (first as BotId);
+  mode === "create" ? (await client.createBot({ name: first!, instructions: "Answer in one short sentence.", color: "blue", shape: "bean" })).id : (first as BotId);
 console.log(`[bot] ${botId}`);
 
 const thread = client.thread(botId);
@@ -32,7 +32,7 @@ await new Promise<void>((resolve) => {
 
     if (state.synced && !sent) {
       sent = true;
-      void client.sendMessage(botId, text!);
+      void client.sendMessage(botId, crypto.randomUUID(), text!);
 
       return;
     }

@@ -14,7 +14,7 @@ try {
 }
 
 const project = await client.createProject("Spike", directory);
-const bot = await client.createBot({ name: "Builder", instructions: "", color: "teal", shape: "square" });
+const bot = await client.createBot({ name: "Builder", instructions: "", color: "teal", shape: "stack" });
 await client.setBotProject(bot.id, project.id);
 console.log(`[project] ${project.name} at ${project.directory}`);
 
@@ -28,7 +28,7 @@ await new Promise<void>((resolve) => {
 
     if (synced && !sent) {
       sent = true;
-      void client.sendMessage(bot.id, "Hey! In which directory do you work? One sentence.");
+      void client.sendMessage(bot.id, crypto.randomUUID(), "Hey! In which directory do you work? One sentence.");
 
       return;
     }

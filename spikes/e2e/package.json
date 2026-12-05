@@ -1,1 +1,16 @@
-{ "name": "@clots/spike-e2e", "private": true, "type": "module", "dependencies": { "@clots/client-runtime": "workspace:*", "@clots/contracts": "workspace:*" } }
+{
+  "name": "@clots/spike-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clots/client-runtime": "workspace:*",
+    "@clots/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

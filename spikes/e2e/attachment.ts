@@ -19,7 +19,7 @@ await new Promise<void>((resolve) => {
 
     if (synced && !sent) {
       sent = true;
-      void client.sendMessage(botId, "What is the title text in the image, and what is the launch code in the note?", [
+      void client.sendMessage(botId, crypto.randomUUID(), "What is the title text in the image, and what is the launch code in the note?", [
         { name: "screen.png", mediaType: "image/png", data: image },
         { name: "note.txt", mediaType: "text/plain", data: note },
       ]);

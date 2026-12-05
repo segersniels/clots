@@ -53,8 +53,7 @@ await new Promise<void>((resolve) => {
 
     if (synced && !sent) {
       sent = true;
-      void client.sendMessage(
-        botId,
+      void client.sendMessage(botId, crypto.randomUUID(),
         "Open https://example.com in your browser with agent-browser. Then call the request_handoff tool with the reason 'Please click the link'. After the handoff returns, tell me the URL of the page.",
       );
 
