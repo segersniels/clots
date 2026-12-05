@@ -88,6 +88,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const taskRoom = taskLineHeight > 0 ? taskLineHeight + DOCK_GAP : 0;
   const cardRoom = cardSlotHeight > 0 ? cardSlotHeight + DOCK_GAP : 0;
   const listInset = dockHeight + taskRoom + cardRoom + DOCK_GAP;
+  // A little background stays above the task line, so the fading messages do not touch it.
+  const dockCover = taskRoom > 0 ? dockHeight + taskRoom + DOCK_GAP / 2 : dockHeight;
   const animatedInset = useSharedValue(0);
   const listInsetStyle = useAnimatedStyle(() => ({ paddingBottom: animatedInset.get() }));
 
@@ -298,17 +300,17 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         offset={{ closed: 0, opened: insets.bottom }}
         style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
       >
-        {/* The messages scroll under the dock. They fade out above it, and no text shows around the message field. */}
+        {/* The messages scroll under the dock. They fade out above it, and no text shows around the message field or behind the task line. */}
         <Animated.View
           pointerEvents="none"
           style={[
-            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockHeight + DOCK_FADE },
+            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockCover + DOCK_FADE },
             dockFadeStyle,
           ]}
         >
           <LinearGradient
             colors={[translucent(background, 0), background, background]}
-            locations={[0, DOCK_FADE / (dockHeight + DOCK_FADE), 1]}
+            locations={[0, DOCK_FADE / (dockCover + DOCK_FADE), 1]}
             style={{ flex: 1 }}
           />
         </Animated.View>
