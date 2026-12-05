@@ -10,22 +10,33 @@ const LAUNCHD_LABEL = "foo.clots.server";
 /** The command that the background service runs: this checkout or installation in `serve` mode. */
 const { serveCommand } = runtimePaths;
 
+/** The variables that the service keeps from the shell that ran `clots up`, when the shell has them. */
+const SERVICE_VARIABLES = [
+  "CLOTS_HOME",
+  "CLOTS_PORT",
+  "CLOTS_TAILNET",
+  "CLOTS_TAILNET_HOSTNAME",
+  "CLOTS_RELEASES_URL",
+  "CLAUDE_CONFIG_DIR",
+  "AGENT_BROWSER_EXECUTABLE_PATH",
+];
+
 /**
- * The variables that the service keeps from the shell that ran `clots up`. A service gets a
+ * Reads the environment of the service from the shell that ran `clots up`. A service gets a
  * minimal PATH, but the bots need `claude`, `node` and a browser.
  */
-const serviceEnvironment = (): Record<string, string> => ({
-  PATH: process.env.PATH ?? "",
-  ...(process.env.CLOTS_HOME === undefined ? {} : { CLOTS_HOME: process.env.CLOTS_HOME }),
-  ...(process.env.CLOTS_PORT === undefined ? {} : { CLOTS_PORT: process.env.CLOTS_PORT }),
-  ...(process.env.CLOTS_TAILNET === undefined ? {} : { CLOTS_TAILNET: process.env.CLOTS_TAILNET }),
-  ...(process.env.CLOTS_TAILNET_HOSTNAME === undefined
-    ? {}
-    : { CLOTS_TAILNET_HOSTNAME: process.env.CLOTS_TAILNET_HOSTNAME }),
-  ...(process.env.CLAUDE_CONFIG_DIR === undefined
-    ? {}
-    : { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }),
-});
+const serviceEnvironment = (): Record<string, string> => {
+  const environment: Record<string, string> = { PATH: process.env.PATH ?? "" };
+
+  for (const name of SERVICE_VARIABLES) {
+    const value = process.env[name];
+    if (value !== undefined) {
+      environment[name] = value;
+    }
+  }
+
+  return environment;
+};
 
 const run = (command: ReadonlyArray<string>) =>
   Bun.spawnSync([...command], { stdout: "pipe", stderr: "pipe" });

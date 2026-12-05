@@ -10,9 +10,11 @@ clots doesn't require a configuration file. A small set of environment variables
 | `CLOTS_PORT` | `4587` | Loopback port the server binds to |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code config directory (determines which Claude account bots use) |
 | `CLOTS_TAILNET` | `on` | Set to `off` to keep the server off Tailscale. `clots up --local` sets this; toggling **Expose over Tailscale** in **Preferences** overrides it |
+| `CLOTS_TAILNET_HOSTNAME` | `clots` | Tailscale node name of the server. See [Remote access](./remote-access.md) |
+| `CLOTS_RELEASES_URL` | The latest clots release on GitHub | Release API address that `clots update` and the update check read. A fork points it at its own releases |
 | `AGENT_BROWSER_EXECUTABLE_PATH` | System Chrome/Chromium, or Chrome for Testing in `~/.clots/tools` | Override the Chrome/Chromium binary used by bot browsers |
 
-`clots up` captures `PATH`, `CLOTS_HOME`, `CLOTS_PORT`, `CLOTS_TAILNET`, and `CLAUDE_CONFIG_DIR` from your shell into the background service. Re-run `clots up` after changing any of those variables.
+`clots up` captures `PATH` and each variable in this table from your shell into the background service. Re-run `clots up` after changing any of those variables.
 
 ### Running a second instance or Claude account
 
