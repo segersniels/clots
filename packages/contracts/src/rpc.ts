@@ -108,6 +108,12 @@ export const RemoteAccess = Schema.Struct({
   authUrl: Schema.optional(Schema.String),
   /** The address of the server on the tailnet, for `ready`. */
   url: Schema.optional(Schema.String),
+  /** True when the tailnet requires an admin to approve this device before it can connect. */
+  needsApproval: Schema.optional(Schema.Boolean),
+  /** True when MagicDNS is also disabled on the tailnet alongside HTTPS certificates. */
+  needsMagicDns: Schema.optional(Schema.Boolean),
+  /** True while the sidecar is listening and fetching its first Let's Encrypt certificate. */
+  provisioningHttps: Schema.optional(Schema.Boolean),
 });
 export type RemoteAccess = typeof RemoteAccess.Type;
 

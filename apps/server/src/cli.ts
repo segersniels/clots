@@ -22,7 +22,12 @@ import {
 } from "./service/Service.ts";
 import { availableServerUpdate, installRelease } from "./service/Update.ts";
 import { CLOTS_VERSION } from "./version.ts";
-import { readSidecarStatus, sidecarIsBuilt, writeRemoteAccessChoice } from "./sidecar/Sidecar.ts";
+import {
+  readSidecarStatus,
+  resetSidecarState,
+  sidecarIsBuilt,
+  writeRemoteAccessChoice,
+} from "./sidecar/Sidecar.ts";
 
 const HOME = process.env.CLOTS_HOME ?? join(homedir(), ".clots");
 const PORT = Number(process.env.CLOTS_PORT ?? 4587);
@@ -169,7 +174,9 @@ const up = async (local: boolean) => {
   }
 
   let shownAuthUrl: string | undefined;
+  let toldAboutApproval = false;
   let toldAboutHttps = false;
+  let toldAboutProvisioning = false;
   const deadline = Date.now() + TAILNET_TIMEOUT_MS;
 
   while (Date.now() < deadline) {
@@ -179,6 +186,13 @@ const up = async (local: boolean) => {
       printWithQr("✓ clots is on your tailnet. Open this address on your phone:", status.url);
 
       return;
+    }
+
+    if (status?.state === "needs_login" && status.needsApproval === true && !toldAboutApproval) {
+      toldAboutApproval = true;
+      console.log(
+        "\nApprove this device in your Tailscale admin console: https://login.tailscale.com/admin/machines",
+      );
     }
 
     if (
@@ -193,8 +207,19 @@ const up = async (local: boolean) => {
     if (status?.state === "needs_https" && !toldAboutHttps) {
       toldAboutHttps = true;
       console.log(
-        "\nEnable HTTPS certificates for your tailnet: https://login.tailscale.com/admin/dns",
+        status.needsMagicDns === true
+          ? "\nEnable MagicDNS and HTTPS certificates for your tailnet: https://login.tailscale.com/admin/dns"
+          : "\nEnable HTTPS certificates for your tailnet: https://login.tailscale.com/admin/dns",
       );
+    }
+
+    if (
+      status?.state === "starting" &&
+      status.provisioningHttps === true &&
+      !toldAboutProvisioning
+    ) {
+      toldAboutProvisioning = true;
+      console.log("Setting up HTTPS certificate for your tailnet…");
     }
 
     await Bun.sleep(1000);
@@ -206,18 +231,31 @@ const up = async (local: boolean) => {
 
 const status = async () => {
   const login = readClaudeLogin();
+  const running = serviceIsRunning();
   const reachable = await fetch(`http://127.0.0.1:${PORT}/`).then(
     () => true,
     () => false,
   );
-  const sidecar = readSidecarStatus(HOME);
+  const sidecar = running || reachable ? readSidecarStatus(HOME) : undefined;
 
   console.log(
     `Claude login:  ${login.loggedIn ? `yes (${login.subscriptionType ?? login.authMethod})` : "no"}`,
   );
-  console.log(`Service:       ${serviceIsRunning() ? "running" : "not running"}`);
+  console.log(`Service:       ${running ? "running" : "not running"}`);
   console.log(`Local server:  ${reachable ? `http://127.0.0.1:${PORT}` : "not reachable"}`);
-  console.log(`Tailnet:       ${sidecar?.url ?? sidecar?.state ?? "sidecar has not started"}`);
+  console.log(
+    `Tailnet:       ${sidecar?.url ?? sidecar?.state ?? (running || reachable ? "sidecar has not started" : "stopped")}`,
+  );
+};
+
+/** Resets the Tailscale sidecar state so the next start enrolls a fresh node. */
+const resetTailscale = () => {
+  if (serviceIsRunning()) {
+    stopService();
+  }
+
+  resetSidecarState(HOME);
+  console.log("✓ Tailscale state cleared. Run `clots up` to sign in again.");
 };
 
 const stop = (remove: boolean) => {
@@ -296,20 +334,23 @@ if (command === "serve") {
   console.log(CLOTS_VERSION);
 } else if (command === "status") {
   await status();
+} else if (command === "tailscale" && process.argv[3] === "reset") {
+  resetTailscale();
 } else {
   console.log(
     [
       "Usage: clots <command>",
       "",
-      "  install  Copy this build to ~/.local/share/clots and add the `clots` command",
-      "  up       Check the Claude login, install the background service, join the tailnet",
-      "           With --local, the server stays on this machine and needs no Tailscale",
-      "  browser  Download Chrome for the bots when the host has none, and check the host",
-      "  stop     Stop the background service. With --force, also remove it",
-      "  status   Show the state of the service and the tailnet",
-      "  update   Install the latest release and restart the background service",
-      "  version  Print the version of clots",
-      "  serve    Run the server in the foreground",
+      "  install          Copy this build to ~/.local/share/clots and add the `clots` command",
+      "  up               Check the Claude login, install the background service, join the tailnet",
+      "                   With --local, the server stays on this machine and needs no Tailscale",
+      "  browser          Download Chrome for the bots when the host has none, and check the host",
+      "  stop             Stop the background service. With --force, also remove it",
+      "  status           Show the state of the service and the tailnet",
+      "  tailscale reset  Clear the Tailscale node state so the next start enrolls fresh",
+      "  update           Install the latest release and restart the background service",
+      "  version          Print the version of clots",
+      "  serve            Run the server in the foreground",
     ].join("\n"),
   );
   process.exit(command === undefined ? 0 : 1);

@@ -25,6 +25,8 @@ export class ClotsConfig extends Context.Service<
     readonly webDevPort: number | undefined;
     /** Whether the sidecar puts the server on the tailnet while the operator has not chosen in the app. `clots up --local` turns it off. */
     readonly tailnet: boolean;
+    /** Optional Tailscale node hostname override (`CLOTS_TAILNET_HOSTNAME`). Defaults to `clots` in the sidecar. */
+    readonly tailnetHostname?: string | undefined;
   }
 >()("clots/config/ClotsConfig") {
   static readonly layer = Layer.sync(ClotsConfig, () => {
@@ -36,6 +38,7 @@ export class ClotsConfig extends Context.Service<
     }
 
     const { webRoot } = runtimePaths;
+    const tailnetHostname = process.env.CLOTS_TAILNET_HOSTNAME?.trim();
 
     return ClotsConfig.of({
       home: process.env.CLOTS_HOME ?? join(homedir(), ".clots"),
@@ -47,6 +50,7 @@ export class ClotsConfig extends Context.Service<
           ? undefined
           : Number(process.env.CLOTS_WEB_DEV_PORT),
       tailnet: process.env.CLOTS_TAILNET !== "off",
+      tailnetHostname: tailnetHostname === "" ? undefined : tailnetHostname,
     });
   });
 }

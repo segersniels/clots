@@ -465,11 +465,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       UnregisterPushDevice: ({ token }) => pushDevices.remove(token),
 
-      // The sidecar reports its state in a file, so the server reads it again each second.
+      // The sidecar caches its status in memory and updates as `status.json` changes.
       WatchRemoteAccess: () =>
         Stream.tick("1 second").pipe(
           Stream.mapEffect(() => sidecar.status),
-          Stream.changes,
+          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
         ),
 
       SetRemoteAccess: ({ enabled }) => sidecar.setEnabled(enabled),

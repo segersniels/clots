@@ -55,8 +55,11 @@ The sidecar stores its Tailscale state in `~/.clots/tailscale/` and writes `stat
 
 | `state` | Meaning |
 | --- | --- |
-| `needs_login` | Open `authUrl` to authenticate the `clots` node |
-| `needs_https` | Enable HTTPS certificates in your Tailscale DNS settings |
+| `starting` | The sidecar is connecting to Tailscale or provisioning its HTTPS certificate |
+| `needs_login` | Open `authUrl` to authenticate the `clots` node (or approve it in the admin console when Device Approval is on) |
+| `needs_https` | Enable MagicDNS and HTTPS certificates in your Tailscale DNS settings |
 | `ready` | The server is reachable at `url` |
 
-To remove the node completely, delete it in the Tailscale admin console and delete `~/.clots/tailscale/`.
+To use a custom Tailscale node name (useful when running clots on multiple machines), set `CLOTS_TAILNET_HOSTNAME` before running `clots up` or `clots serve`. Set `CLOTS_TAILNET_DEBUG=1` to include verbose `tsnet` logs in stderr.
+
+To remove the node completely and sign in fresh, delete it in the Tailscale admin console and run `clots tailscale reset` (which clears `~/.clots/tailscale/`).
