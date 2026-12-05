@@ -24,11 +24,19 @@ const savedOrigin = localStorage.getItem(STORAGE_KEY);
 /** Holds the server that this phone uses. It is `null` until the operator enters an address. */
 export const server = makeStore<Server | null>(savedOrigin === null ? null : open(savedOrigin));
 
-// An added server that was away waits minutes between tries, so the operator who comes back to the app gets a try at once.
+/**
+ * A stream can stop without an error while the phone holds the app in the background. An added
+ * server that was away waits minutes between tries. The operator who comes back to the app gets
+ * new streams and a try at once.
+ */
 AppState.addEventListener("change", (state) => {
-  if (state === "active") {
-    server.get()?.client.wake();
+  if (state !== "active") {
+    return;
   }
+
+  const client = server.get()?.client;
+  client?.resubscribe();
+  client?.wake();
 });
 
 /** Turns what the operator typed, such as `clots.example.ts.net/`, into the origin of the server. */
