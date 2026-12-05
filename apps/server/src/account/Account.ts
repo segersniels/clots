@@ -154,13 +154,19 @@ const askClaudeCode = async (claudePath: string, home: string): Promise<Account>
 
 let cached: Account | undefined;
 
+/** The read that runs now. Every caller that asks during it shares it, so only one `claude` process starts. */
+let runningRead: Promise<Account> | undefined;
+
 /** Reads the server's Claude login and the usage limits of its plan, at most once a minute. */
 export const readAccount = async (claudePath: string, home: string): Promise<Account> => {
   if (cached !== undefined && Date.now() - cached.checkedAt < CACHE_MS) {
     return cached;
   }
 
-  cached = await askClaudeCode(claudePath, home);
+  runningRead ??= askClaudeCode(claudePath, home).finally(() => {
+    runningRead = undefined;
+  });
+  cached = await runningRead;
 
   return cached;
 };

@@ -38,12 +38,11 @@ interface GitHubRelease {
 
 let lastCheck: { readonly at: number; readonly release: Release | undefined } | undefined;
 
-/** Fetches the latest release, at most once per check interval. Returns `undefined` when GitHub does not answer. */
-const latestRelease = async (): Promise<Release | undefined> => {
-  if (lastCheck !== undefined && Date.now() - lastCheck.at < CHECK_INTERVAL_MS) {
-    return lastCheck.release;
-  }
+/** The check that runs now, which every caller that asks during it shares. */
+let runningCheck: Promise<Release | undefined> | undefined;
 
+/** Asks GitHub for the latest release. Returns `undefined` when GitHub does not answer. */
+const checkLatestRelease = async (): Promise<Release | undefined> => {
   const release = await fetch(LATEST_RELEASE_URL, {
     headers: { "User-Agent": "clots", Accept: "application/vnd.github+json" },
   })
@@ -66,6 +65,19 @@ const latestRelease = async (): Promise<Release | undefined> => {
   }
 
   return release;
+};
+
+/** Finds the latest release, with at most one call to GitHub per check interval. */
+const latestRelease = async (): Promise<Release | undefined> => {
+  if (lastCheck !== undefined && Date.now() - lastCheck.at < CHECK_INTERVAL_MS) {
+    return lastCheck.release;
+  }
+
+  runningCheck ??= checkLatestRelease().finally(() => {
+    runningCheck = undefined;
+  });
+
+  return runningCheck;
 };
 
 /**
