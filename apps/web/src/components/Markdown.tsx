@@ -7,7 +7,12 @@ import {
 } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
 import type { ComponentProps } from "react";
-import { Streamdown, useIsCodeFenceIncomplete, type ExtraProps } from "streamdown";
+import {
+  Streamdown,
+  defaultRemarkPlugins,
+  useIsCodeFenceIncomplete,
+  type ExtraProps,
+} from "streamdown";
 
 import {
   CodeBlock,
@@ -74,6 +79,28 @@ function MarkdownCode({
     />
   );
 }
+
+/** A node of the markdown tree, with only the fields that the image walk reads. */
+interface MarkdownNode {
+  readonly type: string;
+  url?: string;
+  readonly children?: ReadonlyArray<MarkdownNode>;
+}
+
+/** Gives each embedded image with a `file://` address its plain path. */
+const stripFileScheme = (node: MarkdownNode) => {
+  if (node.type === "image" && node.url !== undefined) {
+    node.url = node.url.replace(/^file:\/\//, "");
+  }
+
+  node.children?.forEach(stripFileScheme);
+};
+
+/**
+ * The markdown plugins of a message. Streamdown blocks a `file://` address before the image
+ * component sees it, and a bot names a file on its host with or without that scheme.
+ */
+const REMARK_PLUGINS = [...Object.values(defaultRemarkPlugins), () => stripFileScheme];
 
 /**
  * Shows an image or a video that a bot embeds with markdown image syntax. A bot gives a file on its
@@ -145,6 +172,7 @@ export function Markdown({
   return (
     <Streamdown
       controls={false}
+      remarkPlugins={REMARK_PLUGINS}
       components={showsMedia ? { code: ChipOrCode, img } : { code: ChipOrCode }}
     >
       {markdown}
