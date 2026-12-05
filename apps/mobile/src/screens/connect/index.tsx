@@ -1,4 +1,5 @@
 import { addFailureText, SELF_HOSTING_GUIDE, type AddServerFailure } from "@clots/client-runtime";
+import { SERVER_PATH } from "@clots/contracts";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -52,15 +53,41 @@ const splitScheme = (address: string) => {
   return { scheme, rest };
 };
 
-/** Asks the server for an answer. It returns what went wrong, or `null` when the server answered. */
+/** Asks the server for its descriptor. Returns what went wrong, or `null` when a clots server answered. */
 async function findConnectionError(origin: string) {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), ANSWER_TIMEOUT_MS);
 
   try {
-    await fetch(origin, { signal: timeout.signal });
+    const response = await fetch(origin + SERVER_PATH, { signal: timeout.signal });
 
-    return null;
+    if (response.status === 403) {
+      const body = await response.text().catch(() => "");
+
+      return body.includes("not admitted")
+        ? "This Tailscale account is not admitted"
+        : "Access denied (HTTP 403)";
+    }
+
+    if (response.status === 502 || response.status === 503) {
+      return `Server not reachable behind Tailscale (HTTP ${response.status})`;
+    }
+
+    if (!response.ok) {
+      return `HTTP ${response.status}`;
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      const descriptor = (await response.json().catch(() => null)) as { name?: unknown } | null;
+
+      return typeof descriptor?.name === "string" ? null : "Not a clots server";
+    }
+
+    // Older clots servers without `/server` fall back to the SPA shell.
+    const html = await response.text().catch(() => "");
+
+    return html.includes("<title>Clots</title>") ? null : "Not a clots server";
   } catch (error) {
     if (timeout.signal.aborted) {
       return "No answer in 10 seconds";
