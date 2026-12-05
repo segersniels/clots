@@ -54,10 +54,15 @@ export function fontOf(weight = 400, size = DEFAULT_SIZE) {
   };
 }
 
-/** Finds the weight and the font size that the classes or the style of a text ask for. */
+/** Finds the font that the classes or the style of a text ask for: the code font, or Allo at their weight and size. */
 function fontOfText(className: string | undefined, style: StyleProp<TextStyle>) {
   const { fontWeight, fontSize } = StyleSheet.flatten(style) ?? {};
   const classNames = className?.split(/\s+/) ?? [];
+
+  // The family of the app in the style wins over a class, so a code text gets its font here.
+  if (classNames.includes("font-mono")) {
+    return { fontFamily: MONO_FAMILY };
+  }
 
   const weightClass = classNames.findLast((name) => name in CLASS_WEIGHTS);
   const classWeight = weightClass === undefined ? undefined : CLASS_WEIGHTS[weightClass];
