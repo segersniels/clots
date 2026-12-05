@@ -17,7 +17,8 @@ const LINE_CONTEXT = 24;
 
 /** Puts the bots in the order of their last message, which the search and the shortcuts share. */
 export const byRecent = (bots: ReadonlyArray<BotSummary>) =>
-  bots.toSorted((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+  // Hermes has no `toSorted`.
+  [...bots].sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
 
 /** Picks the line of a message that holds the match, as plain text, and cuts its start so the match stays in view. */
 export const matchLine = (text: string, term: string) => {

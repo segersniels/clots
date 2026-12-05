@@ -1166,9 +1166,10 @@ export const makeServers = (options: {
 
       return found.length === 1
         ? found[0]!
-        : found
+        : // Hermes in the mobile app has no `toSorted`, and `flat` already made a new array.
+          found
             .flat()
-            .toSorted((a, b) => b.createdAt - a.createdAt)
+            .sort((a, b) => b.createdAt - a.createdAt)
             .slice(0, limit);
     },
 
