@@ -179,7 +179,11 @@ export class BotRepository extends Context.Service<
             WHERE thread_id = threads.id AND role NOT IN ('trace', 'compact', 'settings')
             ORDER BY sequence DESC LIMIT 1
           ) AS lastMessageText,
-          (SELECT MAX(created_at) FROM messages WHERE thread_id = threads.id) AS lastMessageAt
+          (
+            SELECT created_at FROM messages
+            WHERE thread_id = threads.id
+            ORDER BY sequence DESC LIMIT 1
+          ) AS lastMessageAt
         FROM bots
         JOIN threads ON threads.bot_id = bots.id
         LEFT JOIN projects ON projects.id = bots.project_id

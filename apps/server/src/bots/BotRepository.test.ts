@@ -229,6 +229,25 @@ test("a move to a project with another directory forgets the session, and a move
   expect(sessions).toEqual(["session-1", null]);
 });
 
+test("the bot list shows the time of the newest message of a bot", async () => {
+  const bot = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sql = yield* SqlClient.SqlClient;
+      const created = yield* bots.create(newScout);
+      const first = yield* bots.appendMessage(created.id, "user", "one");
+      const newest = yield* bots.appendMessage(created.id, "assistant", "two");
+      // The newest message is the last in sequence, also when a clock change gives it an older time.
+      yield* sql`UPDATE messages SET created_at = 200 WHERE id = ${first!.id}`;
+      yield* sql`UPDATE messages SET created_at = 100 WHERE id = ${newest!.id}`;
+
+      return yield* bots.find(created.id);
+    }).pipe(Effect.orDie),
+  );
+
+  expect(bot?.lastMessageAt).toBe(100);
+});
+
 test("the stored session id comes back, so a restart resumes the same session", async () => {
   const bot = await run(
     Effect.gen(function* () {
