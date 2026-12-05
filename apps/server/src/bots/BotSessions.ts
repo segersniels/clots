@@ -415,8 +415,6 @@ export class BotSessions extends Context.Service<
      * process with the bot's settings answers without a prompt, so it costs no tokens.
      */
     loadSkills(bot: StoredBot): Effect.Effect<void>;
-    /** Stops the session of a deleted bot and forgets its live state. */
-    remove(botId: BotId): Effect.Effect<void>;
     /**
      * Deletes a bot and everything it owns: its session, its browser, its rows and notes, and its
      * Claude transcripts. The session and the browser stop first, so neither writes to the files while they go.
@@ -1259,9 +1257,9 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
-                const messages = (
-                  await Effect.runPromise(repository.messagesAfter(bot.id, 0))
-                ).slice(-count);
+                const messages = await Effect.runPromise(
+                  repository.messagesBefore(bot.id, Number.MAX_SAFE_INTEGER, count),
+                );
                 const live = runtimes.get(bot.id)?.live ?? IDLE;
                 const lines = messages.map(lineOf);
                 const now = [
@@ -2533,8 +2531,6 @@ export class BotSessions extends Context.Service<
         stop,
 
         loadSkills,
-
-        remove: removeRuntime,
 
         deleteBot,
         createRoutine,

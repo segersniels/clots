@@ -11,7 +11,7 @@ import type {
 } from "@clots/contracts";
 
 /** The fields that the operator chooses for a new bot. */
-export type NewBot = Pick<Bot, "name" | "instructions" | "color" | "shape">;
+type NewBot = Pick<Bot, "name" | "instructions" | "color" | "shape">;
 
 /** The fields of a bot that an update can change. A field that is absent keeps its value. */
 export type BotChanges = { readonly [Field in keyof NewBot]?: NewBot[Field] | undefined };

@@ -22,9 +22,9 @@ const CHECK_INTERVAL_MS = 60_000;
 /** The bundle of this platform in a release, as the release workflow names it. */
 const BUNDLE_NAME = `clots-${process.platform}-${process.arch}`;
 
-export interface Release {
+interface Release {
   readonly version: string;
-  /** The release page, for the desktop app, which does not update itself yet. */
+  /** The release page, for a client that shows the release notes. */
   readonly url: string;
   /** The bundle of this platform, if the release has one. */
   readonly bundleUrl: string | undefined;
@@ -39,7 +39,7 @@ interface GitHubRelease {
 let lastCheck: { readonly at: number; readonly release: Release | undefined } | undefined;
 
 /** Fetches the latest release, at most once per check interval. Returns `undefined` when GitHub does not answer. */
-export const latestRelease = async (): Promise<Release | undefined> => {
+const latestRelease = async (): Promise<Release | undefined> => {
   if (lastCheck !== undefined && Date.now() - lastCheck.at < CHECK_INTERVAL_MS) {
     return lastCheck.release;
   }
@@ -72,7 +72,7 @@ export const latestRelease = async (): Promise<Release | undefined> => {
  * Tells whether this server can replace itself: it must be the installed binary, and the
  * background service must run it, so that the service starts the new version.
  */
-export const canUpdateServer = () =>
+const canUpdateServer = () =>
   runsInstalled && dirname(process.execPath) === INSTALL_DIRECTORY && serviceIsRunning();
 
 /** Returns the latest release when this server can install it, or explains why it cannot. */

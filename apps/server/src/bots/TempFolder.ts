@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { StoredBot } from "./BotRepository.ts";
 
 /** The session folder size above which clots asks a bot to clean up. */
-export const SESSION_FOLDER_LIMIT_KB = 2 * 1024 * 1024;
+const SESSION_FOLDER_LIMIT_KB = 2 * 1024 * 1024;
 
 /** The growth above the remembered size that brings the line back. Small growth, such as a log, does not. */
 export const WARNING_STEP_KB = 1024 * 1024;

@@ -20,7 +20,7 @@ const RESTART_BASE_DELAY_MS = 2_000;
 const RESTART_MAX_DELAY_MS = 30_000;
 
 /** What the sidecar reports in `status.json`. The Go struct in `apps/sidecar/main.go` matches it. */
-export interface SidecarStatus {
+interface SidecarStatus {
   readonly state: "starting" | "needs_login" | "needs_https" | "ready";
   readonly authUrl?: string;
   readonly url?: string;
@@ -107,10 +107,6 @@ const isProcessRunning = (pid: number) => {
   return state !== "" && !state.startsWith("Z");
 };
 
-const sleepSync = (ms: number) => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-};
-
 /**
  * Stops the sidecar that an earlier server left behind and waits briefly for it to exit so two
  * sidecars never share the same Tailscale state directory. `bun --watch` reloads the server inside
@@ -150,7 +146,7 @@ const stopPreviousSidecar = (pidFile: string) => {
       return;
     }
 
-    sleepSync(50);
+    Bun.sleepSync(50);
   }
 };
 
@@ -190,16 +186,6 @@ export class Sidecar extends Context.Service<
 
       // Cached in memory so OriginCheck and status streams never block on disk I/O per request.
       let cached: RemoteAccess = toRemoteAccess(undefined, built, enabled);
-      let cachedJson = JSON.stringify(cached);
-
-      const setCached = (next: RemoteAccess) => {
-        const encoded = JSON.stringify(next);
-        if (encoded !== cachedJson) {
-          cached = next;
-          cachedJson = encoded;
-        }
-      };
-
       const clearRestartTimer = () => {
         if (restartTimer !== undefined) {
           clearTimeout(restartTimer);
@@ -224,7 +210,7 @@ export class Sidecar extends Context.Service<
           restartAttempts = 0;
         }
 
-        setCached(next);
+        cached = next;
       };
 
       /** Starts the sidecar, after it stops one that an earlier start left behind. */
@@ -238,7 +224,7 @@ export class Sidecar extends Context.Service<
         stopPreviousSidecar(pidFile);
         // Never serve a status left behind by a previous run before the new sidecar connects.
         rmSync(statusFile, { force: true });
-        setCached({ state: "starting" });
+        cached = { state: "starting" };
 
         const args = [
           SIDECAR_BINARY,
@@ -265,7 +251,7 @@ export class Sidecar extends Context.Service<
           stopPoller();
           rmSync(statusFile, { force: true });
           rmSync(pidFile, { force: true });
-          setCached({ state: "starting" });
+          cached = { state: "starting" };
 
           const delayMs = Math.min(
             RESTART_MAX_DELAY_MS,
@@ -289,7 +275,7 @@ export class Sidecar extends Context.Service<
         current?.kill();
         stopPreviousSidecar(pidFile);
         rmSync(statusFile, { force: true });
-        setCached(toRemoteAccess(undefined, built, false));
+        cached = toRemoteAccess(undefined, built, false);
       };
 
       if (!built) {

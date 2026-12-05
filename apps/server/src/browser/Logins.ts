@@ -16,7 +16,7 @@ const CHROME_EPOCH_OFFSET_MS = 11_644_473_600_000;
 const SITE_DATA = ["Cookies", "Cookies-journal", "Local Storage", "IndexedDB"];
 
 /** The login of a bot on one site, from the HttpOnly cookies in its profile. */
-export interface SiteLogin {
+interface SiteLogin {
   /** The names of the HttpOnly cookies. Another bot with names that this bot lacks has a login that this bot has not. */
   readonly names: ReadonlySet<string>;
   /** The time of the latest cookie change, in Unix milliseconds. */

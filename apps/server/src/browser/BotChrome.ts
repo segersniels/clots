@@ -170,7 +170,7 @@ export const closeChrome = async (port: number, profile: string) => {
 };
 
 /** The title and address of one page of the bot's Chrome. */
-export interface PageInfo {
+interface PageInfo {
   readonly targetId: string;
   readonly title: string;
   readonly url: string;
