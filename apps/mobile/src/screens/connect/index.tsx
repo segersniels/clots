@@ -87,7 +87,7 @@ async function findConnectionError(origin: string) {
     // Older clots servers without `/server` fall back to the SPA shell.
     const html = await response.text().catch(() => "");
 
-    return html.includes("<title>Clots</title>") ? null : "Not a clots server";
+    return html.includes("<title>clots</title>") ? null : "Not a clots server";
   } catch (error) {
     if (timeout.signal.aborted) {
       return "No answer in 10 seconds";
