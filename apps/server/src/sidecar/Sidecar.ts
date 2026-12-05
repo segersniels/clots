@@ -94,14 +94,17 @@ export const toRemoteAccess = (
   };
 };
 
+/**
+ * Checks whether a process still runs. A stopped child of this server stays in the process table
+ * as a zombie until the event loop collects it, and the synchronous wait blocks that loop, so a
+ * zombie counts as stopped.
+ */
 const isProcessRunning = (pid: number) => {
-  try {
-    process.kill(pid, 0);
+  const state = Bun.spawnSync(["ps", "-p", String(pid), "-o", "stat="])
+    .stdout.toString()
+    .trim();
 
-    return true;
-  } catch {
-    return false;
-  }
+  return state !== "" && !state.startsWith("Z");
 };
 
 const sleepSync = (ms: number) => {
