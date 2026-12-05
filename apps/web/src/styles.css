@@ -46,7 +46,6 @@
   --sidebar-foreground: #111111;
   --sidebar-accent: #e6e6e6;
   --sidebar-accent-foreground: #111111;
-  --sidebar-border: #e4e4e4;
   --attention: #2f7cf6;
   --skill: #7c3aed;
   --draft: #c2410c;
@@ -80,7 +79,6 @@ body,
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --font-heading: var(--font-sans);
   --font-sans: "Allo", "Allo Fallback", ui-sans-serif, system-ui, sans-serif;
-  --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -138,7 +136,6 @@ body,
   --sidebar-foreground: #f4f4f5;
   --sidebar-accent: #262628;
   --sidebar-accent-foreground: #f4f4f5;
-  --sidebar-border: #232325;
   --attention: #5b9bff;
   --skill: #b69cff;
   --draft: #fb923c;

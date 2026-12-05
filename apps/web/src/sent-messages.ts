@@ -4,7 +4,7 @@ import type { BotId } from "@clots/contracts";
 import { client } from "./client.ts";
 
 /** A file of a message that the operator sent. An image has `previewUrl`, its local copy, until the server's copy shows. */
-export interface SentFile {
+interface SentFile {
   readonly name: string;
   readonly mediaType: string;
   readonly size: number;
