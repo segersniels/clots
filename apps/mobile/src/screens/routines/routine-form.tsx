@@ -2,6 +2,7 @@ import {
   CUSTOM_SCHEDULE,
   DEFAULT_SCHEDULE,
   SCHEDULE_PRESETS,
+  hasErrorTag,
   isTooManyClones,
 } from "@clots/client-runtime";
 import type { ClotsClient } from "@clots/client-runtime";
@@ -71,6 +72,7 @@ export function RoutineForm({
   const [place, setPlace] = useState<RoutinePlace>(schedule?.place ?? "here");
   const [invalidCron, setInvalidCron] = useState(false);
   const [tooManyClones, setTooManyClones] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
   const picker = useReferencePicker({
@@ -95,6 +97,7 @@ export function RoutineForm({
 
   const save = async () => {
     setSaving(true);
+    setSaveFailed(false);
 
     try {
       if (schedule === undefined) {
@@ -108,8 +111,10 @@ export function RoutineForm({
       // The server rejects a cron expression that it cannot parse, and a clone past the limit.
       if (isTooManyClones(error)) {
         setTooManyClones(true);
-      } else {
+      } else if (hasErrorTag(error, "InvalidCron")) {
         setInvalidCron(true);
+      } else {
+        setSaveFailed(true);
       }
 
       setSaving(false);
@@ -234,6 +239,11 @@ export function RoutineForm({
           {tooManyClones && (
             <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
               {bot.name} has the most clones already. Delete one, or run the routine here.
+            </Text>
+          )}
+          {saveFailed && (
+            <Text accessibilityRole="alert" className="px-1 text-sm text-destructive">
+              The server did not save this routine. Try again.
             </Text>
           )}
         </SheetField>

@@ -1,3 +1,4 @@
+import { hasErrorTag } from "@clots/client-runtime";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -18,6 +19,7 @@ export function NewProject({ server: { client } }: { server: Server }) {
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState("");
   const [directoryMissing, setDirectoryMissing] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const serverList = useStore(client.list);
   // Only a connected server can create the project, so the choice falls back to the first one, as in New bot.
@@ -37,14 +39,20 @@ export function NewProject({ server: { client } }: { server: Server }) {
     }
 
     setCreating(true);
+    setDirectoryMissing(false);
+    setCreateFailed(false);
     const projectDirectory = directory.trim() === "" ? null : directory.trim();
 
     try {
       await client.createProject(name.trim(), projectDirectory, serverKey);
       router.back();
-    } catch {
-      // The server rejects a directory that does not exist on the host.
-      setDirectoryMissing(true);
+    } catch (error) {
+      if (hasErrorTag(error, "ProjectDirectoryNotFound")) {
+        // The server rejects a directory that does not exist on the host.
+        setDirectoryMissing(true);
+      } else {
+        setCreateFailed(true);
+      }
     }
 
     setCreating(false);
@@ -104,6 +112,11 @@ export function NewProject({ server: { client } }: { server: Server }) {
         {directoryMissing && (
           <Text accessibilityRole="alert" className="px-1 text-[12.5px] text-destructive">
             This directory does not exist on {place}.
+          </Text>
+        )}
+        {createFailed && (
+          <Text accessibilityRole="alert" className="px-1 text-[12.5px] text-destructive">
+            The server did not create this project. Try again.
           </Text>
         )}
       </View>

@@ -1,3 +1,5 @@
+import { hasErrorTag } from "./errors.ts";
+
 /** The value of the schedule choice that opens the field for a cron expression. */
 export const CUSTOM_SCHEDULE = "custom";
 
@@ -14,8 +16,7 @@ export const SCHEDULE_PRESETS = [
 export const DEFAULT_SCHEDULE = SCHEDULE_PRESETS[1]!.value;
 
 /** Checks whether the server refused a clone, because the bot has the most clones already. */
-export const isTooManyClones = (error: unknown) =>
-  typeof error === "object" && error !== null && "_tag" in error && error._tag === "TooManyClones";
+export const isTooManyClones = (error: unknown) => hasErrorTag(error, "TooManyClones");
 
 /** Describes how often a routine runs, such as "weekdays". A cron expression without a preset shows as it is. */
 export const scheduleRule = (cron: string) =>

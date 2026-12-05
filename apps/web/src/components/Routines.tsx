@@ -49,6 +49,7 @@ import {
   CUSTOM_SCHEDULE,
   DEFAULT_SCHEDULE,
   SCHEDULE_PRESETS,
+  hasErrorTag,
   isTooManyClones,
   scheduleRule,
   formatClock,
@@ -113,6 +114,7 @@ function RoutineForm({
   const [place, setPlace] = useState<RoutinePlace>(schedule?.place ?? "here");
   const [invalidCron, setInvalidCron] = useState(false);
   const [tooManyClones, setTooManyClones] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const cron = preset === CUSTOM_SCHEDULE ? customCron.trim() : preset;
   // An edit that changes nothing would only restart the schedule, so Save waits for a change.
@@ -137,6 +139,7 @@ function RoutineForm({
     }
 
     setSaving(true);
+    setSaveFailed(false);
 
     try {
       if (schedule === undefined) {
@@ -150,8 +153,10 @@ function RoutineForm({
       // The server rejects a cron expression that it cannot parse, and a clone past the limit.
       if (isTooManyClones(error)) {
         setTooManyClones(true);
-      } else {
+      } else if (hasErrorTag(error, "InvalidCron")) {
         setInvalidCron(true);
+      } else {
+        setSaveFailed(true);
       }
 
       setSaving(false);
@@ -256,6 +261,12 @@ function RoutineForm({
       {tooManyClones && (
         <p className="mt-2 text-[0.8125rem] text-destructive">
           {bot.name} has the most clones already. Delete one, or run the routine here.
+        </p>
+      )}
+
+      {saveFailed && (
+        <p role="alert" className="mt-2 text-[0.8125rem] text-destructive">
+          The server did not save this routine. Try again.
         </p>
       )}
 

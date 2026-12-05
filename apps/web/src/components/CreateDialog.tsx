@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, servers, useStore } from "../client.ts";
-import { TEMPLATES, type AppServer, type BotTemplate } from "@clots/client-runtime";
+import { TEMPLATES, hasErrorTag, type AppServer, type BotTemplate } from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, FILLED_FIELD } from "./Dialog.tsx";
 import { ProjectSelect, ServerSelect } from "./ProjectPicker.tsx";
@@ -523,6 +523,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState("");
   const [directoryMissing, setDirectoryMissing] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const serverList = useStore(servers.list);
   const [serverKey, setServerKey] = useState(() => servers.list.get()[0]?.key ?? "");
@@ -532,14 +533,20 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
   const create = async (event: FormEvent) => {
     event.preventDefault();
     setCreating(true);
+    setDirectoryMissing(false);
+    setCreateFailed(false);
     const projectDirectory = directory.trim() === "" ? null : directory.trim();
 
     try {
       await client.createProject(name.trim(), projectDirectory, serverKey);
       onCreated();
-    } catch {
-      // The server rejects a directory that does not exist on the host.
-      setDirectoryMissing(true);
+    } catch (error) {
+      if (hasErrorTag(error, "ProjectDirectoryNotFound")) {
+        // The server rejects a directory that does not exist on the host.
+        setDirectoryMissing(true);
+      } else {
+        setCreateFailed(true);
+      }
     }
 
     setCreating(false);
@@ -579,6 +586,11 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
         {directoryMissing && (
           <p role="alert" className="px-1 text-[12.5px] text-destructive">
             This directory does not exist on {place}.
+          </p>
+        )}
+        {createFailed && (
+          <p role="alert" className="px-1 text-[12.5px] text-destructive">
+            The server did not create this project. Try again.
           </p>
         )}
       </div>
