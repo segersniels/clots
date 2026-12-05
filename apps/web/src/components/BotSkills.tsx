@@ -1,5 +1,11 @@
+import {
+  finishSkillName,
+  SKILL_SAVE_FAILURES,
+  skillSaveFailureOf,
+  slugWhileTyping,
+} from "@clots/client-runtime";
 import type { BotSkill, BotSummary } from "@clots/contracts";
-import { BoxIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { BoxIcon, PlusIcon } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import {
@@ -13,57 +19,21 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import { PANE_EMPTY, PANE_LABEL } from "./BotSettings.tsx";
-import { Collapse } from "./Collapse.tsx";
 import { Dialog, DialogFooter, DIALOG_FIELD, THIN_SCROLLBAR } from "./Dialog.tsx";
+import { PaneRow, useRemoveWithCollapse } from "./PaneList.tsx";
 import { SkillPreview } from "./SkillPreview.tsx";
-
-/** How long a removed skill takes to close. It matches the Collapse transition. */
-const CLOSE_MS = 200;
 
 /** How long a skill that appeared while the pane was open keeps its ring. */
 const RING_MS = 1600;
 
-/** Claude Code takes skill names of up to 64 characters. */
-const MAX_NAME = 64;
-
-/** Turns typed text into a skill name while the operator types: lowercase, and a hyphen for any other character. */
-const slugWhileTyping = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .slice(0, MAX_NAME);
-
-/** Finishes a typed skill name: one hyphen between words, and none at the ends. */
-const finishName = (name: string) => name.replace(/-+/g, "-").replace(/^-|-$/g, "");
-
-/** Tells the operator why the server did not save a skill. */
-const SAVE_FAILURES = {
-  name: "Use lowercase letters, digits and hyphens for the name.",
-  taken: "This bot already has a skill with this name.",
-  missing: "This skill was deleted. Cancel and add it again.",
-} as const;
-
-const failureOf = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "reason" in error &&
-  typeof error.reason === "string" &&
-  error.reason in SAVE_FAILURES
-    ? SAVE_FAILURES[error.reason as keyof typeof SAVE_FAILURES]
-    : "The skill could not be saved.";
+/** Tells the operator that the server no longer has the skill that they edit. */
+const SKILL_MISSING = "This skill was deleted. Cancel and add it again.";
 
 /**
  * Adds a skill, or edits one with `skill`. A name that the operator's own Claude Code skills also
@@ -90,7 +60,11 @@ function SkillForm({
   const [body, setBody] = useState(skill?.body ?? "");
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const finished = { name: finishName(name), description: description.trim(), body: body.trim() };
+  const finished = {
+    name: finishSkillName(name),
+    description: description.trim(),
+    body: body.trim(),
+  };
   const taken = finished.name !== skill?.name && ownNames.has(finished.name);
   const changed =
     skill === undefined ||
@@ -120,7 +94,7 @@ function SkillForm({
       await client.saveBotSkill(bot.id, finished, editedName);
       onDone();
     } catch (error) {
-      setFailure(failureOf(error));
+      setFailure(skillSaveFailureOf(error, SKILL_MISSING));
       setSaving(false);
     }
   };
@@ -206,7 +180,7 @@ function SkillForm({
 
       {(taken || failure !== null) && (
         <p role="alert" className="-mt-2 px-1 text-[12.5px] text-destructive">
-          {taken ? SAVE_FAILURES.taken : failure}
+          {taken ? SKILL_SAVE_FAILURES.taken : failure}
         </p>
       )}
 
@@ -252,15 +226,7 @@ function SkillRow({
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const [shown, setShown] = useState(false);
   const [ringing, setRinging] = useState(isNew);
-
-  // The row mounts closed and opens on the next frame, so a new skill eases in.
-  useMountEffect(() => {
-    const frame = requestAnimationFrame(() => setShown(true));
-
-    return () => cancelAnimationFrame(frame);
-  });
 
   useMountEffect(() => {
     if (!isNew) {
@@ -272,8 +238,15 @@ function SkillRow({
     return () => clearTimeout(timer);
   });
 
-  const content = (
-    <>
+  return (
+    <PaneRow
+      removing={removing}
+      readOnly={readOnly}
+      actionsLabel="Skill actions"
+      className={`transition-[background-color,box-shadow] duration-300 ease-out hover:bg-muted ${ringing ? "ring-[1.5px] ring-attention/55" : "ring-0 ring-attention/0"}`}
+      onEdit={onEdit}
+      onRemove={onRemove}
+    >
       <BoxIcon className="row-span-2 size-[17px] text-skill" />
       <span className="col-start-2 truncate">
         {skill.name}
@@ -286,62 +259,7 @@ function SkillRow({
       <span className="col-start-2 row-start-2 truncate text-[0.8125rem] text-muted-foreground">
         {skill.description}
       </span>
-    </>
-  );
-
-  if (readOnly) {
-    return (
-      <Collapse open={shown && !removing}>
-        <div className="pb-1">
-          <div className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-px rounded-xl bg-muted/60 py-2 pr-2.5 pl-2.5">
-            {content}
-          </div>
-        </div>
-      </Collapse>
-    );
-  }
-
-  return (
-    <Collapse open={shown && !removing}>
-      <div className="pb-1">
-        <div
-          className={`group grid grid-cols-[minmax(0,1fr)_28px] items-center rounded-xl bg-muted/60 pr-1.5 transition-[background-color,box-shadow] duration-300 ease-out hover:bg-muted ${ringing ? "ring-[1.5px] ring-attention/55" : "ring-0 ring-attention/0"}`}
-        >
-          <button
-            type="button"
-            onClick={onEdit}
-            className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-px rounded-xl py-2 pl-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
-          >
-            {content}
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Skill actions"
-                  className="text-muted-foreground data-popup-open:bg-muted data-popup-open:text-foreground group-hover:hover:bg-background/60"
-                />
-              }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-36">
-              <DropdownMenuItem onClick={onEdit}>
-                <PencilIcon />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                <Trash2Icon />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-    </Collapse>
+    </PaneRow>
   );
 }
 
@@ -357,7 +275,7 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
     null,
   );
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  const [removing, remove] = useRemoveWithCollapse((name) => client.deleteBotSkill(bot.id, name));
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   const isClone = bot.clonedFrom !== null;
   // The skills of the first list are not new. Each later skill is new once.
@@ -390,20 +308,6 @@ export function BotSkills({ bot }: { bot: BotSummary }) {
   const openEditor = (skill: BotSkill | undefined) => {
     setEditing({ skill, round: (editing?.round ?? 0) + 1 });
     setDialogOpen(true);
-  };
-
-  const remove = (name: string) => {
-    setRemoving((names) => new Set(names).add(name));
-    setTimeout(() => {
-      void client.deleteBotSkill(bot.id, name).finally(() =>
-        setRemoving((names) => {
-          const next = new Set(names);
-          next.delete(name);
-
-          return next;
-        }),
-      );
-    }, CLOSE_MS);
   };
 
   if (isClone && (own === null || own.length === 0)) {

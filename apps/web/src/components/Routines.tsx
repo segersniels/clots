@@ -4,11 +4,8 @@ import {
   ClockIcon,
   CopyIcon,
   MessageSquareIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
   PlayIcon,
   PlusIcon,
-  Trash2Icon,
 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
@@ -24,13 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -41,7 +32,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import { knownNames, type KnownNames } from "@clots/client-runtime";
@@ -65,6 +55,7 @@ import {
   DIALOG_FIELD,
   THIN_SCROLLBAR,
 } from "./Dialog.tsx";
+import { PaneRow, useRemoveWithCollapse } from "./PaneList.tsx";
 import { FOOTER_SELECT_TRIGGER } from "./ProjectPicker.tsx";
 import { ReferenceText } from "./ReferenceText.tsx";
 
@@ -80,9 +71,6 @@ const ROW_SELECT_TRIGGER = cn(
 
 /** The labels of the select. The menu says "Custom…", because it opens a field, and the button says "Custom". */
 const OPTIONS = [...SCHEDULE_PRESETS, { label: "Custom", value: CUSTOM_SCHEDULE }];
-
-/** How long a removed routine takes to close. It matches the Collapse transition. */
-const CLOSE_MS = 200;
 
 /**
  * Adds a routine, or edits one with `schedule`. Its schedule is a preset or a custom cron
@@ -300,14 +288,6 @@ function RoutineRow({
   onRemove: () => void;
 }) {
   const bots = useStore(client.bots);
-  const [shown, setShown] = useState(false);
-
-  // The row mounts closed and opens on the next frame, so a new routine eases in.
-  useMountEffect(() => {
-    const frame = requestAnimationFrame(() => setShown(true));
-
-    return () => cancelAnimationFrame(frame);
-  });
 
   // The next run comes first, so the narrow pane cuts off the rule and not the next run.
   const rule = scheduleRule(schedule.cron);
@@ -317,8 +297,24 @@ function RoutineRow({
   // The clone's own pane shows only this routine, so it needs no sign of where the routine runs.
   const PlaceIcon = schedule.place === "clone" && !readOnly ? CopyIcon : ClockIcon;
   const Icon = schedule.paused ? CirclePauseIcon : PlaceIcon;
-  const content = (
-    <>
+
+  return (
+    <PaneRow
+      removing={removing}
+      readOnly={readOnly}
+      actionsLabel="Routine actions"
+      className="transition-colors duration-150 hover:bg-muted"
+      menuItems={
+        <DropdownMenuItem
+          onClick={() => void client.setSchedulePaused(schedule.id, !schedule.paused)}
+        >
+          {schedule.paused ? <PlayIcon /> : <CirclePauseIcon />}
+          {schedule.paused ? "Resume" : "Pause"}
+        </DropdownMenuItem>
+      }
+      onEdit={onEdit}
+      onRemove={onRemove}
+    >
       <Icon
         className={`row-span-2 size-[17px] text-muted-foreground transition-opacity ${schedule.paused ? "opacity-50" : ""}`}
       />
@@ -331,66 +327,7 @@ function RoutineRow({
       <span className="col-start-2 row-start-2 truncate text-[0.8125rem] text-muted-foreground tabular-nums">
         {when}
       </span>
-    </>
-  );
-
-  if (readOnly) {
-    return (
-      <Collapse open={shown && !removing}>
-        <div className="pb-1">
-          <div className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-px rounded-xl bg-muted/60 py-2 pr-2.5 pl-2.5">
-            {content}
-          </div>
-        </div>
-      </Collapse>
-    );
-  }
-
-  return (
-    <Collapse open={shown && !removing}>
-      <div className="pb-1">
-        <div className="group grid grid-cols-[minmax(0,1fr)_28px] items-center rounded-xl bg-muted/60 pr-1.5 transition-colors duration-150 hover:bg-muted">
-          <button
-            type="button"
-            onClick={onEdit}
-            className="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-px rounded-xl py-2 pl-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring/40"
-          >
-            {content}
-          </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Routine actions"
-                  className="text-muted-foreground data-popup-open:bg-muted data-popup-open:text-foreground group-hover:hover:bg-background/60"
-                />
-              }
-            >
-              <MoreHorizontalIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-36">
-              <DropdownMenuItem onClick={onEdit}>
-                <PencilIcon />
-                Edit
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => void client.setSchedulePaused(schedule.id, !schedule.paused)}
-              >
-                {schedule.paused ? <PlayIcon /> : <CirclePauseIcon />}
-                {schedule.paused ? "Resume" : "Pause"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                <Trash2Icon />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-    </Collapse>
+    </PaneRow>
   );
 }
 
@@ -410,7 +347,7 @@ export function Routines({ bot }: { bot: BotSummary }) {
     null,
   );
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  const [removing, remove] = useRemoveWithCollapse(client.deleteSchedule);
   const [confirmingDelete, setConfirmingDelete] = useState<Schedule | null>(null);
   const isClone = bot.clonedFrom !== null;
   // The clone that runs the routine goes with it, so the confirmation names it.
@@ -419,20 +356,6 @@ export function Routines({ bot }: { bot: BotSummary }) {
   const openEditor = (schedule: Schedule | undefined) => {
     setEditing({ schedule, round: (editing?.round ?? 0) + 1 });
     setDialogOpen(true);
-  };
-
-  const remove = (id: string) => {
-    setRemoving((ids) => new Set(ids).add(id));
-    setTimeout(() => {
-      void client.deleteSchedule(id).finally(() =>
-        setRemoving((ids) => {
-          const next = new Set(ids);
-          next.delete(id);
-
-          return next;
-        }),
-      );
-    }, CLOSE_MS);
   };
 
   if (isClone && (schedules === null || schedules.length === 0)) {

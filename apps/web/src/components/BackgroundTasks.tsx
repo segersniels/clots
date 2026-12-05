@@ -15,12 +15,10 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
+import { CLOSE_MS } from "./PaneList.tsx";
 
 /** How long a row or the line takes to fade out. */
 const FADE_MS = 150;
-
-/** How long the open list takes to close, the same as the height change of the trace content. */
-const CLOSE_MS = 200;
 
 interface Row {
   readonly task: BackgroundTask;
