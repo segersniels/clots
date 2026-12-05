@@ -136,7 +136,7 @@ export function DragMirror({
       </div>
       <span
         style={{ transform: `translate(${character.x}px, ${character.y}px)` }}
-        className="absolute top-0 left-0 flex transition-transform duration-250 ease-out motion-reduce:transition-none"
+        className="absolute top-0 left-0 z-2 flex transition-transform duration-250 ease-out motion-reduce:transition-none"
       >
         <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={CHARACTER_SIZE} />
       </span>
