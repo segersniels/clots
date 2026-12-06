@@ -18,8 +18,10 @@ const data = (changes: Partial<PullRequestData["repository"]["pullRequest"]> = {
         body: "Body",
         state: "OPEN",
         headRefName: "fix",
+        headRefOid: "head",
         additions: 5,
         deletions: 2,
+        createdAt: "2026-12-04T09:00:00Z",
         author: mara,
         viewerLatestReview: null,
         commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] },
@@ -71,6 +73,9 @@ const data = (changes: Partial<PullRequestData["repository"]["pullRequest"]> = {
             { id: "R3", body: "Draft", state: "PENDING", submittedAt: null, author: me },
           ],
         },
+        reviewRequests: { nodes: [] },
+        latestReviews: { nodes: [] },
+        latestOpinionatedReviews: { nodes: [] },
         ...changes,
       },
     },
@@ -89,6 +94,8 @@ test("builds the pull request that the clients show", () => {
     branch: "fix",
     state: "open",
     checks: "running",
+    author: mara,
+    createdAt: Date.parse("2026-12-04T09:00:00Z"),
     viewerIsAuthor: false,
     viewerReview: null,
     files: [
@@ -170,4 +177,49 @@ test("maps the states that decide the review buttons and the checks icon", () =>
   expect(
     toPullRequest(ref, data({ viewerLatestReview: { state: "COMMENTED" } }), []).viewerReview,
   ).toBeNull();
+});
+
+test("lists the reviewers once each, with their latest verdict, and leaves out the author", () => {
+  const person = (login: string) => ({ login, avatarUrl: `https://avatars/${login}` });
+  const verdict = (login: string, state: string, oid: string, isMinimized = false) => ({
+    state,
+    isMinimized,
+    author: person(login),
+    commit: { oid },
+  });
+
+  const pull = toPullRequest(
+    ref,
+    data({
+      // A team request has no login. Theo was asked again after an approval.
+      reviewRequests: {
+        nodes: [{ requestedReviewer: person("theo") }, { requestedReviewer: {} }],
+      },
+      latestReviews: {
+        nodes: ["kai", "lena", "theo", "sam", "mara", "hidden"].map((login) => ({
+          isMinimized: login === "hidden",
+          author: person(login),
+        })),
+      },
+      latestOpinionatedReviews: {
+        nodes: [
+          verdict("kai", "CHANGES_REQUESTED", "head"),
+          verdict("lena", "APPROVED", "older"),
+          verdict("theo", "APPROVED", "head"),
+          verdict("mara", "APPROVED", "head"),
+        ],
+      },
+    }),
+    [],
+  );
+
+  expect(
+    pull.reviewers?.map(({ person: { login }, state, stale }) => ({ login, state, stale })),
+  ).toEqual([
+    { login: "theo", state: null, stale: false },
+    { login: "kai", state: "changes_requested", stale: false },
+    { login: "lena", state: "approved", stale: true },
+    // Sam only commented. Mara wrote the pull request, so she does not review it.
+    { login: "sam", state: null, stale: false },
+  ]);
 });

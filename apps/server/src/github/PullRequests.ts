@@ -5,6 +5,7 @@ import {
   type PullRequestConversationItem,
   type PullRequestFile,
   type PullRequestRef,
+  type PullRequestReviewer,
 } from "@clots/contracts";
 
 /**
@@ -15,7 +16,7 @@ const PULL_REQUEST_QUERY = `query($owner: String!, $repo: String!, $number: Int!
   viewer { login }
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      id url title body state headRefName additions deletions
+      id url title body state headRefName headRefOid additions deletions createdAt
       author { login avatarUrl }
       viewerLatestReview { state }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -31,6 +32,13 @@ const PULL_REQUEST_QUERY = `query($owner: String!, $repo: String!, $number: Int!
       }
       comments(first: 100) { nodes { id body createdAt author { login avatarUrl } } }
       reviews(first: 100) { nodes { id body state submittedAt author { login avatarUrl } } }
+      reviewRequests(first: 100) {
+        nodes { requestedReviewer { ... on User { login avatarUrl } ... on Bot { login avatarUrl } } }
+      }
+      latestReviews(first: 100) { nodes { isMinimized author { login avatarUrl } } }
+      latestOpinionatedReviews(first: 100) {
+        nodes { state isMinimized author { login avatarUrl } commit { oid } }
+      }
     }
   }
 }`;
@@ -59,8 +67,10 @@ export interface PullRequestData {
       readonly body: string;
       readonly state: "OPEN" | "CLOSED" | "MERGED";
       readonly headRefName: string;
+      readonly headRefOid: string;
       readonly additions: number;
       readonly deletions: number;
+      readonly createdAt: string;
       readonly author: GraphQLPerson | null;
       readonly viewerLatestReview: { readonly state: string } | null;
       readonly commits: {
@@ -99,6 +109,26 @@ export interface PullRequestData {
           readonly state: string;
           readonly submittedAt: string | null;
           readonly author: GraphQLPerson | null;
+        }>;
+      };
+      /** A request for a team holds no login, so it comes as an empty object. */
+      readonly reviewRequests: {
+        readonly nodes: ReadonlyArray<{
+          readonly requestedReviewer: Partial<GraphQLPerson> | null;
+        }>;
+      };
+      readonly latestReviews: {
+        readonly nodes: ReadonlyArray<{
+          readonly isMinimized: boolean;
+          readonly author: GraphQLPerson | null;
+        }>;
+      };
+      readonly latestOpinionatedReviews: {
+        readonly nodes: ReadonlyArray<{
+          readonly state: string;
+          readonly isMinimized: boolean;
+          readonly author: GraphQLPerson | null;
+          readonly commit: { readonly oid: string } | null;
         }>;
       };
     };
@@ -149,10 +179,61 @@ const REVIEW_STATES: Record<string, PullRequestConversationItem["reviewState"]> 
 
 const STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const;
 
+/** The verdicts that give a reviewer a ring. A dismissed review counts as none. */
+const REVIEWER_STATES: Record<string, PullRequestReviewer["state"]> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes_requested",
+};
+
 /** A later comment-only review does not undo an approval, so only these two states count. */
 const VIEWER_REVIEWS: Record<string, PullRequest["viewerReview"]> = {
   APPROVED: "approved",
   CHANGES_REQUESTED: "changes_requested",
+};
+
+/**
+ * Lists the people asked to review and the people who reviewed, each once and without the author,
+ * as t3code does: the requested ones first, then the reviewers in GitHub's order. A hidden review
+ * does not count. A new request asks for a new review, so it clears the earlier verdict.
+ */
+const toReviewers = (pull: PullRequestData["repository"]["pullRequest"]): PullRequestReviewer[] => {
+  const author = pull.author?.login;
+  const requested = pull.reviewRequests.nodes.flatMap(({ requestedReviewer }) =>
+    requestedReviewer?.login === undefined
+      ? []
+      : [{ login: requestedReviewer.login, avatarUrl: requestedReviewer.avatarUrl ?? "" }],
+  );
+  const reviewed = pull.latestReviews.nodes.flatMap((review) =>
+    review.isMinimized || review.author === null ? [] : [review.author],
+  );
+  const verdicts = new Map(
+    pull.latestOpinionatedReviews.nodes
+      .filter((review) => !review.isMinimized && review.author !== null)
+      .map((review) => [review.author!.login, review]),
+  );
+  const reviewers = new Map<string, PullRequestReviewer>();
+
+  for (const person of requested) {
+    reviewers.set(person.login, { person, state: null, stale: false });
+  }
+
+  for (const person of reviewed) {
+    if (reviewers.has(person.login)) {
+      continue;
+    }
+
+    const verdict = verdicts.get(person.login);
+    const state = REVIEWER_STATES[verdict?.state ?? ""] ?? null;
+    reviewers.set(person.login, {
+      person,
+      state,
+      stale: state !== null && verdict?.commit?.oid !== pull.headRefOid,
+    });
+  }
+
+  reviewers.delete(author ?? "");
+
+  return [...reviewers.values()];
 };
 
 /** Builds the pull request that the clients show from GitHub's two answers. */
@@ -226,11 +307,14 @@ export const toPullRequest = (
     checks: toChecks(pull.commits.nodes[0]?.commit.statusCheckRollup?.state),
     additions: pull.additions,
     deletions: pull.deletions,
+    author,
+    createdAt: Date.parse(pull.createdAt),
     viewerIsAuthor: author.login === data.viewer.login,
     viewerReview,
     files: restFiles.map((file): PullRequestFile => ({ ...file, viewed: viewed.has(file.path) })),
     threads,
     conversation: [...comments, ...reviews].sort((a, b) => a.createdAt - b.createdAt),
+    reviewers: toReviewers(pull),
   };
 };
 
@@ -397,6 +481,56 @@ export const setFileViewed = async (ref: PullRequestRef, path: string, viewed: b
     `mutation($pullRequestId: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $pullRequestId, path: $path }) { clientMutationId } }`,
     { pullRequestId: await pullRequestId(ref), path },
   );
+
+  return getPullRequest(ref);
+};
+
+/**
+ * Lists the people who can be asked to review, without the author. GitHub's assignable users need no
+ * push or org rights to read, as in t3code. A large repository lists only its first 100.
+ */
+export const listReviewerCandidates = async (ref: PullRequestRef) => {
+  const data = await graphql<{
+    repository: {
+      assignableUsers: { nodes: ReadonlyArray<GraphQLPerson> };
+      pullRequest: { author: GraphQLPerson | null };
+    };
+  }>(
+    `
+      query ($owner: String!, $repo: String!, $number: Int!) {
+        repository(owner: $owner, name: $repo) {
+          assignableUsers(first: 100) {
+            nodes {
+              login
+              avatarUrl
+            }
+          }
+          pullRequest(number: $number) {
+            author {
+              login
+              avatarUrl
+            }
+          }
+        }
+      }
+    `,
+    refVariables(ref),
+  );
+  const author = data.repository.pullRequest.author?.login;
+
+  return data.repository.assignableUsers.nodes.filter((person) => person.login !== author);
+};
+
+/** Asks a person to review, through the REST call that t3code also uses. */
+export const requestReviewer = async (ref: PullRequestRef, login: string) => {
+  await gh([
+    "api",
+    "--method",
+    "POST",
+    `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/requested_reviewers`,
+    "-f",
+    `reviewers[]=${login}`,
+  ]);
 
   return getPullRequest(ref);
 };

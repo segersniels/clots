@@ -477,6 +477,10 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         github(() => PullRequests.commentOnPullRequest(ref, body)),
       ReviewPullRequest: ({ ref, event, body }) =>
         github(() => PullRequests.reviewPullRequest(ref, event, body)),
+      ListPullRequestReviewerCandidates: ({ ref }) =>
+        github(() => PullRequests.listReviewerCandidates(ref)),
+      RequestPullRequestReviewer: ({ ref, login }) =>
+        github(() => PullRequests.requestReviewer(ref, login)),
       SetPullRequestFileViewed: ({ ref, path, viewed }) =>
         github(() => PullRequests.setFileViewed(ref, path, viewed)),
 
