@@ -14,7 +14,7 @@ import {
   MessageCircleIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 // oxlint-disable-next-line no-restricted-imports -- The review window has its own layout, like the browser window.
@@ -26,7 +26,7 @@ import { useHighlighter } from "@/hooks/use-highlighted-code";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { loadPullRequest, writePullRequest } from "../pull-requests.ts";
+import { loadPullRequest, usePendingComments, writePullRequest } from "../pull-requests.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
   ChecksIcon,
@@ -38,6 +38,7 @@ import {
   shownFiles,
   useHideTests,
 } from "./PullRequestParts.tsx";
+import { CommentBox, PendingCard } from "./PullRequestLineComments.tsx";
 import { Reviewers } from "./PullRequestReviewers.tsx";
 import { Avatar, CommentHead, ThreadCard } from "./PullRequestThread.tsx";
 
@@ -100,17 +101,33 @@ const threadsAt = (
 ) =>
   line === null ? [] : threads.filter((thread) => thread.line === line && thread.side === side);
 
-/** Shows one file: its header with the Viewed toggle, then its unified diff with the threads under their lines. */
+/** The rows that the operator selected by their line numbers, from `anchor` to `end` in either order. */
+interface LineSelection {
+  readonly anchor: number;
+  readonly end: number;
+}
+
+/**
+ * Shows one file: its header with the Viewed toggle, then its unified diff with the threads under
+ * their lines. A click on a line number selects the line, and a drag or a shift-click selects a range
+ * within one hunk. The comment box then opens under the last selected line.
+ */
 function FileDiff({
   botId,
   pull,
   file,
+  onClose,
 }: {
   botId: BotId;
   pull: PullRequest;
   file: PullRequestFile;
+  onClose: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [selection, setSelection] = useState<LineSelection | null>(null);
+  const [writing, setWriting] = useState(false);
+  const dragging = useRef(false);
+  const pending = usePendingComments(pull.ref).filter((comment) => comment.path === file.path);
   const threads = pull.threads.filter((thread) => thread.path === file.path);
   // A thread whose code moved away has no line in this diff, so it shows after the diff.
   const unplaced = threads.filter((thread) => thread.line === null);
@@ -121,6 +138,58 @@ function FileDiff({
       ? null
       : tokenizePatchRows(rows, (side) => highlighter.highlight(side).lines);
   // Each thread's key holds its resolved state, so a thread folds into its row once it is resolved, as on GitHub.
+
+  const first = selection === null ? -1 : Math.min(selection.anchor, selection.end);
+  const last = selection === null ? -1 : Math.max(selection.anchor, selection.end);
+
+  /** Tells whether a range from the anchor to `index` stays within one hunk, as GitHub needs. */
+  const inAnchorHunk = (anchor: number, index: number) =>
+    !rows
+      .slice(Math.min(anchor, index), Math.max(anchor, index) + 1)
+      .some((row) => row.kind === "hunk");
+
+  const startSelection = (index: number, extend: boolean) => {
+    // A new selection waits until the open box closes, as in t3code.
+    if (writing) {
+      return;
+    }
+
+    if (extend && selection !== null && inAnchorHunk(selection.anchor, index)) {
+      setSelection({ anchor: selection.anchor, end: index });
+    } else {
+      setSelection({ anchor: index, end: index });
+    }
+
+    dragging.current = true;
+    // The button can come up outside the diff, so the window hears it.
+    window.addEventListener(
+      "mouseup",
+      () => {
+        dragging.current = false;
+        setWriting(true);
+      },
+      { once: true },
+    );
+  };
+
+  const extendSelection = (index: number) => {
+    if (dragging.current && selection !== null && inAnchorHunk(selection.anchor, index)) {
+      setSelection({ anchor: selection.anchor, end: index });
+    }
+  };
+
+  const closeBox = () => {
+    setWriting(false);
+    setSelection(null);
+  };
+
+  /** Finds the pending comments that end on a row, on its side. */
+  const pendingAt = (row: PatchRow) =>
+    pending.filter(
+      (comment) =>
+        (comment.side === "RIGHT" && comment.line === row.newLine && row.kind !== "del") ||
+        (comment.side === "LEFT" && comment.line === row.oldLine && row.kind === "del"),
+    );
 
   const toggleViewed = () =>
     void writePullRequest(
@@ -166,7 +235,13 @@ function FileDiff({
           )}
           {rows.map((row, index) => (
             <div key={index}>
-              <DiffRow row={row} code={code?.[index] ?? row.text} />
+              <DiffRow
+                row={row}
+                code={code?.[index] ?? row.text}
+                selected={index >= first && index <= last}
+                onNumberDown={(extend) => startSelection(index, extend)}
+                onNumberEnter={() => extendSelection(index)}
+              />
               {row.kind !== "hunk" &&
                 [
                   ...threadsAt(threads, row.newLine, "RIGHT"),
@@ -176,6 +251,20 @@ function FileDiff({
                     <ThreadCard botId={botId} pull={pull} thread={thread} />
                   </div>
                 ))}
+              {row.kind !== "hunk" &&
+                pendingAt(row).map((comment) => (
+                  <PendingCard key={comment.id} botId={botId} pull={pull} comment={comment} />
+                ))}
+              {writing && index === last && (
+                <CommentBox
+                  botId={botId}
+                  pull={pull}
+                  path={file.path}
+                  selected={rows.slice(first, last + 1)}
+                  onDone={closeBox}
+                  onSentToAgent={onClose}
+                />
+              )}
             </div>
           ))}
           {unplaced.map((thread) => (
@@ -202,13 +291,39 @@ const ROW_MARKS = { hunk: "", add: "+", del: "-", context: "" } as const;
  * Shows one diff row: the old and new line numbers, the mark and the code. The two number columns and
  * the mark take 82 px, the left margin of a thread card, so a card lines up with the code.
  */
-function DiffRow({ row, code }: { row: PatchRow; code: ReactNode }) {
+function DiffRow({
+  row,
+  code,
+  selected,
+  onNumberDown,
+  onNumberEnter,
+}: {
+  row: PatchRow;
+  code: ReactNode;
+  selected: boolean;
+  onNumberDown: (extend: boolean) => void;
+  onNumberEnter: () => void;
+}) {
+  const selectable = row.kind !== "hunk";
+  const number = `w-8 shrink-0 pr-1.5 text-right select-none ${selected ? "text-attention" : "text-muted-foreground"} ${selectable ? "cursor-pointer" : ""}`;
+  const numberEvents = selectable
+    ? {
+        onMouseDown: (event: MouseEvent) => {
+          event.preventDefault();
+          onNumberDown(event.shiftKey);
+        },
+        onMouseEnter: onNumberEnter,
+      }
+    : {};
+
   return (
-    <div className={`flex min-w-max whitespace-pre ${ROW_TINTS[row.kind]}`}>
-      <span className="w-8 shrink-0 pr-1.5 text-right text-muted-foreground select-none">
+    <div
+      className={`flex min-w-max whitespace-pre ${ROW_TINTS[row.kind]} ${selected ? "relative after:pointer-events-none after:absolute after:inset-0 after:bg-attention/12" : ""}`}
+    >
+      <span className={number} {...numberEvents}>
         {row.oldLine ?? ""}
       </span>
-      <span className="w-8 shrink-0 pr-1.5 text-right text-muted-foreground select-none">
+      <span className={number} {...numberEvents}>
         {row.newLine ?? ""}
       </span>
       <span className="w-[18px] shrink-0 text-center text-muted-foreground select-none">
@@ -340,7 +455,12 @@ export function PullRequestWindow({
         style={{ top: 28, left: 40, right: 40, bottom: 28 }}
       >
         <RefreshOnOpen botId={botId} pull={pull} />
-        <WindowBody botId={botId} pull={pull} initialFile={initialFile} />
+        <WindowBody
+          botId={botId}
+          pull={pull}
+          initialFile={initialFile}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -350,10 +470,12 @@ function WindowBody({
   botId,
   pull,
   initialFile,
+  onClose,
 }: {
   botId: BotId;
   pull: PullRequest;
   initialFile: string | null;
+  onClose: () => void;
 }) {
   const [hideTests, toggleHideTests] = useHideTests();
   const { files, hiddenCount } = shownFiles(pull, hideTests);
@@ -479,7 +601,13 @@ function WindowBody({
                 <Conversation botId={botId} pull={pull} onJump={jump} />
               )}
               {selectedFile !== undefined && (
-                <FileDiff botId={botId} pull={pull} file={selectedFile} />
+                <FileDiff
+                  key={selectedFile.path}
+                  botId={botId}
+                  pull={pull}
+                  file={selectedFile}
+                  onClose={onClose}
+                />
               )}
             </MainSection>
           </div>

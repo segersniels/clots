@@ -9,8 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 
-import { client, useStore } from "../client.ts";
-import { writePullRequest } from "../pull-requests.ts";
+import { useStore } from "../client.ts";
+import { sendReview, usePendingComments } from "../pull-requests.ts";
 
 /** GitHub text names no clots skills or bots, so its markdown shows no chips. */
 export const NO_REFERENCES = { known: knownNames([], []), bots: [] };
@@ -120,28 +120,42 @@ export function ReviewDone({ review }: { review: "approved" | "changes_requested
 const REVIEWS = {
   approve: {
     title: "Approve this pull request",
+    titleWithComments: "Approve with",
     placeholder: "Add a comment (optional)",
     send: "Approve",
   },
   request_changes: {
     title: "Request changes",
+    titleWithComments: "Request changes with",
     placeholder: "What needs to change?",
     send: "Request changes",
   },
+  comment: {
+    title: "Send",
+    titleWithComments: "Send",
+    placeholder: "Add a comment (optional)",
+    send: "Send",
+  },
 } as const;
 
+/** Counts the pending comments in words, such as "1 comment" or "2 comments". */
+const commentCount = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
+
 /**
- * Approves the pull request or requests changes, from a popover under its button. The text stays
- * while the popover closes, until the view closes. A failed send keeps it open with GitHub's message.
+ * Sends a review from a popover under its button: an approval, a request for changes, or only the
+ * pending line comments. The pending comments go with each of them. The text stays while the popover
+ * closes, until the view closes. A failed send keeps it open with GitHub's message.
  */
 function ReviewButton({
   botId,
   pull,
   event,
+  pending,
 }: {
   botId: BotId;
   pull: PullRequest;
-  event: "approve" | "request_changes";
+  event: "approve" | "request_changes" | "comment";
+  pending: number;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -150,13 +164,14 @@ function ReviewButton({
   const box = useRef<HTMLTextAreaElement>(null);
   const review = REVIEWS[event];
   const approves = event === "approve";
+  const title = pending > 0 ? `${review.titleWithComments} ${commentCount(pending)}` : review.title;
   // GitHub needs a reason to request changes.
-  const ready = !sending && (approves || text.trim() !== "");
+  const ready = !sending && (event !== "request_changes" || text.trim() !== "");
 
   const send = () => {
     setSending(true);
     setError(null);
-    writePullRequest(pull.ref, client.reviewPullRequest(botId, pull.ref, event, text.trim())).then(
+    sendReview(botId, pull.ref, event, text.trim()).then(
       () => {
         setSending(false);
         setOpen(false);
@@ -179,16 +194,16 @@ function ReviewButton({
         }
       >
         {approves && <CheckIcon />}
-        {review.send}
+        {event === "comment" ? `Send ${commentCount(pending)}` : review.send}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-85">
-        <PopoverTitle>{review.title}</PopoverTitle>
+        <PopoverTitle>{title}</PopoverTitle>
         <Textarea
           ref={box}
           className="resize-none"
           value={text}
           placeholder={review.placeholder}
-          aria-label={review.title}
+          aria-label={title}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready) {
@@ -211,23 +226,29 @@ function ReviewButton({
   );
 }
 
-/** Shows Request changes and Approve, or the operator's own review in place of the button that sent it. */
+/**
+ * Shows Request changes and Approve, or the operator's own review in place of the button that sent it.
+ * Pending line comments add a button that sends only them, which GitHub allows after a review too.
+ */
 export function ReviewButtons({ botId, pull }: { botId: BotId; pull: PullRequest }) {
+  const pending = usePendingComments(pull.ref).length;
+
   if (!canReview(pull)) {
     return null;
   }
 
   return (
     <>
+      {pending > 0 && <ReviewButton botId={botId} pull={pull} event="comment" pending={pending} />}
       {pull.viewerReview === "changes_requested" ? (
         <ReviewDone review="changes_requested" />
       ) : (
-        <ReviewButton botId={botId} pull={pull} event="request_changes" />
+        <ReviewButton botId={botId} pull={pull} event="request_changes" pending={pending} />
       )}
       {pull.viewerReview === "approved" ? (
         <ReviewDone review="approved" />
       ) : (
-        <ReviewButton botId={botId} pull={pull} event="approve" />
+        <ReviewButton botId={botId} pull={pull} event="approve" pending={pending} />
       )}
     </>
   );

@@ -1,5 +1,10 @@
 import { makeStore } from "@clots/client-runtime";
-import type { BotId, PullRequest, PullRequestRef } from "@clots/contracts";
+import type {
+  BotId,
+  PullRequest,
+  PullRequestRef,
+  PullRequestReviewComment,
+} from "@clots/contracts";
 
 import { client, useStore } from "./client.ts";
 
@@ -62,3 +67,61 @@ export const writePullRequest = (ref: PullRequestRef, write: Promise<PullRequest
     (pull) => stores.get(keyOf(ref))?.set(() => ({ status: "loaded", pull })),
     (error: unknown) => Promise.reject(new Error(messageOf(error))),
   );
+
+/** A comment on lines of the diff that waits for the operator's next review. */
+export type PendingComment = PullRequestReviewComment & { readonly id: string };
+
+/** Holds the pending comments of each pull request until a review sends them or the page closes. */
+const pendingStores = new Map<
+  string,
+  ReturnType<typeof makeStore<ReadonlyArray<PendingComment>>>
+>();
+
+const pendingStoreOf = (ref: PullRequestRef) => {
+  const key = keyOf(ref);
+  const existing = pendingStores.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const store = makeStore<ReadonlyArray<PendingComment>>([]);
+  pendingStores.set(key, store);
+
+  return store;
+};
+
+/** Follows the comments that wait for the next review of a pull request. */
+export const usePendingComments = (ref: PullRequestRef) => useStore(pendingStoreOf(ref));
+
+/** Keeps a comment for the next review. */
+export const addPendingComment = (ref: PullRequestRef, comment: PullRequestReviewComment) =>
+  pendingStoreOf(ref).set((comments) => [...comments, { ...comment, id: crypto.randomUUID() }]);
+
+/** Discards a comment that waits for the next review. */
+export const discardPendingComment = (ref: PullRequestRef, id: string) =>
+  pendingStoreOf(ref).set((comments) => comments.filter((comment) => comment.id !== id));
+
+/**
+ * Sends a review. With pending comments it sends them along and clears them once GitHub has them,
+ * so a failed send keeps them.
+ */
+export const sendReview = (
+  botId: BotId,
+  ref: PullRequestRef,
+  event: "approve" | "request_changes" | "comment",
+  body: string,
+) => {
+  const pending = pendingStoreOf(ref).get();
+  if (pending.length === 0 && event !== "comment") {
+    return writePullRequest(ref, client.reviewPullRequest(botId, ref, event, body));
+  }
+
+  const comments = pending.map(({ id: _id, ...comment }) => comment);
+
+  return writePullRequest(
+    ref,
+    client.submitPullRequestReview(botId, ref, event, body, comments),
+  ).then(() =>
+    pendingStoreOf(ref).set((current) => current.filter((comment) => !pending.includes(comment))),
+  );
+};
