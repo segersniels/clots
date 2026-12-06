@@ -5,6 +5,7 @@ import {
   type PullRequestConversationItem,
   type PullRequestFile,
   type PullRequestRef,
+  type PullRequestReviewComment,
   type PullRequestReviewer,
 } from "@clots/contracts";
 
@@ -318,11 +319,18 @@ export const toPullRequest = (
   };
 };
 
-/** Runs `gh` with the server's login. A failed run fails with gh's own message. */
-const gh = async (args: ReadonlyArray<string>) => {
-  let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
+/**
+ * Runs `gh` with the server's login, and gives it `input` on stdin. A failed run fails with gh's own
+ * message.
+ */
+const gh = async (args: ReadonlyArray<string>, input?: string) => {
+  let child: Bun.Subprocess<"ignore" | Blob, "pipe", "pipe">;
   try {
-    child = Bun.spawn(["gh", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    child = Bun.spawn(["gh", ...args], {
+      stdin: input === undefined ? "ignore" : new Blob([input]),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
   } catch {
     throw new GitHubError({
       message:
@@ -469,6 +477,57 @@ export const reviewPullRequest = async (
       event: event === "approve" ? "APPROVE" : "REQUEST_CHANGES",
       body,
     },
+  );
+
+  return getPullRequest(ref);
+};
+
+const REVIEW_EVENTS = {
+  approve: "APPROVE",
+  request_changes: "REQUEST_CHANGES",
+  comment: "COMMENT",
+} as const;
+
+/** Builds the REST body of a review with comments on lines of the diff. */
+export const reviewSubmission = (
+  event: keyof typeof REVIEW_EVENTS,
+  body: string,
+  comments: ReadonlyArray<PullRequestReviewComment>,
+) => ({
+  event: REVIEW_EVENTS[event],
+  body,
+  comments: comments.map(({ path, line, side, startLine, startSide, body }) => ({
+    path,
+    line,
+    side,
+    // GitHub refuses a range that starts where it ends, so one line goes without a start.
+    ...(startLine === undefined || (startLine === line && startSide === side)
+      ? {}
+      : { start_line: startLine, start_side: startSide }),
+    body,
+  })),
+});
+
+/**
+ * Sends a review with comments on lines of the diff, as one REST call. The comments are JSON, so
+ * they go on stdin and no shell reads them.
+ */
+export const submitReview = async (
+  ref: PullRequestRef,
+  event: keyof typeof REVIEW_EVENTS,
+  body: string,
+  comments: ReadonlyArray<PullRequestReviewComment>,
+) => {
+  await gh(
+    [
+      "api",
+      "--method",
+      "POST",
+      `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/reviews`,
+      "--input",
+      "-",
+    ],
+    JSON.stringify(reviewSubmission(event, body, comments)),
   );
 
   return getPullRequest(ref);

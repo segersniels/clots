@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { toPullRequest, type PullRequestData } from "./PullRequests.ts";
+import { reviewSubmission, toPullRequest, type PullRequestData } from "./PullRequests.ts";
 
 const mara = { login: "mara", avatarUrl: "https://avatars/mara" };
 const me = { login: "me", avatarUrl: "https://avatars/me" };
@@ -222,4 +222,22 @@ test("lists the reviewers once each, with their latest verdict, and leaves out t
     // Sam only commented. Mara wrote the pull request, so she does not review it.
     { login: "sam", state: null, stale: false },
   ]);
+});
+
+test("sends line comments with a review, and a range only when it spans lines", () => {
+  expect(
+    reviewSubmission("comment", "", [
+      { path: "a.ts", line: 12, side: "RIGHT", startLine: 10, startSide: "RIGHT", body: "Range" },
+      { path: "a.ts", line: 4, side: "LEFT", startLine: 4, startSide: "LEFT", body: "One line" },
+      { path: "b.ts", line: 7, side: "RIGHT", body: "No start" },
+    ]),
+  ).toEqual({
+    event: "COMMENT",
+    body: "",
+    comments: [
+      { path: "a.ts", line: 12, side: "RIGHT", start_line: 10, start_side: "RIGHT", body: "Range" },
+      { path: "a.ts", line: 4, side: "LEFT", body: "One line" },
+      { path: "b.ts", line: 7, side: "RIGHT", body: "No start" },
+    ],
+  });
 });
