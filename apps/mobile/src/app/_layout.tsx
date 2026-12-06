@@ -12,6 +12,7 @@ import { FONT_FAMILY } from "@/components/ui/text";
 import { BotNotifications } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useStatusBarStyle } from "@/hooks/use-status-bar-style";
 import { ThreadTitle } from "@/screens/thread/thread-header";
 import { hideSplashWhenReady } from "@/utils/splash";
 
@@ -28,6 +29,7 @@ export default function RootLayout() {
     Allo: require("../../assets/fonts/AlloVariable.ttf"),
   });
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
+  const statusBarStyle = useStatusBarStyle();
   const background = useCssVariable("--background");
   const foreground = useCssVariable("--foreground");
   const border = useCssVariable("--border");
@@ -62,6 +64,7 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           <Stack
             screenOptions={{
+              ...statusBarStyle,
               headerShadowVisible: false,
               headerBackButtonDisplayMode: "minimal",
               headerTitleStyle: { fontFamily: FONT_FAMILY, fontWeight: "600" },
