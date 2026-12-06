@@ -70,6 +70,16 @@ export const PullRequestConversationItem = Schema.Struct({
 });
 export type PullRequestConversationItem = typeof PullRequestConversationItem.Type;
 
+/** A person asked to review the pull request, or one who reviewed it, with their latest verdict. */
+export const PullRequestReviewer = Schema.Struct({
+  person: GitHubPerson,
+  /** The latest approval or change request. It is `null` while the review is requested, or after only comments. */
+  state: Schema.NullOr(Schema.Literals(["approved", "changes_requested"])),
+  /** The verdict was given on an earlier commit than the head of the pull request. */
+  stale: Schema.Boolean,
+});
+export type PullRequestReviewer = typeof PullRequestReviewer.Type;
+
 export const PullRequest = Schema.Struct({
   ref: PullRequestRef,
   url: Schema.String,
@@ -82,6 +92,10 @@ export const PullRequest = Schema.Struct({
   checks: Schema.NullOr(Schema.Literals(["passed", "failed", "running"])),
   additions: Schema.Number,
   deletions: Schema.Number,
+  /** The person who opened the pull request. An older server sends none. */
+  author: Schema.optional(GitHubPerson),
+  /** When the pull request was opened, in milliseconds. An older server sends none. */
+  createdAt: Schema.optional(Schema.Number),
   /** The operator opened the pull request, so GitHub does not let them review it. */
   viewerIsAuthor: Schema.Boolean,
   /** The latest review of the operator that approved or requested changes. */
@@ -90,6 +104,8 @@ export const PullRequest = Schema.Struct({
   threads: Schema.Array(PullRequestThread),
   /** The comments and reviews with a body, oldest first. */
   conversation: Schema.Array(PullRequestConversationItem),
+  /** The reviewers, without the author. An older server sends none. */
+  reviewers: Schema.optional(Schema.Array(PullRequestReviewer)),
 });
 export type PullRequest = typeof PullRequest.Type;
 

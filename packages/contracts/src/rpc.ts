@@ -21,7 +21,7 @@ import {
   Upload,
   ClientDiagnostics,
 } from "./domain.ts";
-import { GitHubError, PullRequest, PullRequestRef } from "./pull-requests.ts";
+import { GitHubError, GitHubPerson, PullRequest, PullRequestRef } from "./pull-requests.ts";
 
 /** The path of the RPC WebSocket on the clots server. */
 export const RPC_PATH = "/rpc";
@@ -508,6 +508,18 @@ export class ClotsRpcs extends RpcGroup.make(
       event: Schema.Literals(["approve", "request_changes"]),
       body: Schema.String,
     },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /** Lists the people who can be asked to review the pull request, without its author. */
+  Rpc.make("ListPullRequestReviewerCandidates", {
+    payload: { ref: PullRequestRef },
+    success: Schema.Array(GitHubPerson),
+    error: GitHubError,
+  }),
+  /** Asks a person to review the pull request. */
+  Rpc.make("RequestPullRequestReviewer", {
+    payload: { ref: PullRequestRef, login: Schema.String },
     success: PullRequest,
     error: GitHubError,
   }),
