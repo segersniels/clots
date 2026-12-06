@@ -16,6 +16,7 @@ import {
   type RoutinePlace,
   type Schedule,
   type Skill,
+  type GitHubPerson,
   type PullRequest,
   type PullRequestRef,
   type UpdateInfo,
@@ -157,6 +158,16 @@ export interface ClotsClient {
     ref: PullRequestRef,
     event: "approve" | "request_changes",
     body: string,
+  ): Promise<PullRequest>;
+  /** Lists the people who can be asked to review the pull request, without its author. */
+  listPullRequestReviewerCandidates(
+    botId: BotId,
+    ref: PullRequestRef,
+  ): Promise<ReadonlyArray<GitHubPerson>>;
+  requestPullRequestReviewer(
+    botId: BotId,
+    ref: PullRequestRef,
+    login: string,
   ): Promise<PullRequest>;
   setPullRequestFileViewed(
     botId: BotId,
@@ -541,6 +552,10 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
       call((rpc) => rpc.CommentOnPullRequest({ ref, body })),
     reviewPullRequest: (_botId, ref, event, body) =>
       call((rpc) => rpc.ReviewPullRequest({ ref, event, body })),
+    listPullRequestReviewerCandidates: (_botId, ref) =>
+      call((rpc) => rpc.ListPullRequestReviewerCandidates({ ref })),
+    requestPullRequestReviewer: (_botId, ref, login) =>
+      call((rpc) => rpc.RequestPullRequestReviewer({ ref, login })),
     setPullRequestFileViewed: (_botId, ref, path, viewed) =>
       call((rpc) => rpc.SetPullRequestFileViewed({ ref, path, viewed })),
     remoteAccess,
