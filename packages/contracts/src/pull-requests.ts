@@ -80,6 +80,20 @@ export const PullRequestReviewer = Schema.Struct({
 });
 export type PullRequestReviewer = typeof PullRequestReviewer.Type;
 
+/**
+ * A comment on lines of the diff, sent with a review. `side` is RIGHT for a new or unchanged line and
+ * LEFT for a deleted one. A range adds where it starts.
+ */
+export const PullRequestReviewComment = Schema.Struct({
+  path: Schema.String,
+  line: Schema.Number,
+  side: Schema.Literals(["LEFT", "RIGHT"]),
+  startLine: Schema.optional(Schema.Number),
+  startSide: Schema.optional(Schema.Literals(["LEFT", "RIGHT"])),
+  body: Schema.String,
+});
+export type PullRequestReviewComment = typeof PullRequestReviewComment.Type;
+
 export const PullRequest = Schema.Struct({
   ref: PullRequestRef,
   url: Schema.String,

@@ -21,7 +21,13 @@ import {
   Upload,
   ClientDiagnostics,
 } from "./domain.ts";
-import { GitHubError, GitHubPerson, PullRequest, PullRequestRef } from "./pull-requests.ts";
+import {
+  GitHubError,
+  GitHubPerson,
+  PullRequest,
+  PullRequestRef,
+  PullRequestReviewComment,
+} from "./pull-requests.ts";
 
 /** The path of the RPC WebSocket on the clots server. */
 export const RPC_PATH = "/rpc";
@@ -507,6 +513,20 @@ export class ClotsRpcs extends RpcGroup.make(
       ref: PullRequestRef,
       event: Schema.Literals(["approve", "request_changes"]),
       body: Schema.String,
+    },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /**
+   * Sends a review with comments on lines of the diff. It is a call of its own, so a server without
+   * it fails the review and does not send it without the comments.
+   */
+  Rpc.make("SubmitPullRequestReview", {
+    payload: {
+      ref: PullRequestRef,
+      event: Schema.Literals(["approve", "request_changes", "comment"]),
+      body: Schema.String,
+      comments: Schema.Array(PullRequestReviewComment),
     },
     success: PullRequest,
     error: GitHubError,
