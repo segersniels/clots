@@ -1,4 +1,4 @@
-import { isTestFile } from "@clots/client-runtime";
+import { formatAge, isTestFile } from "@clots/client-runtime";
 import type { PullRequest } from "@clots/contracts";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -14,8 +14,9 @@ import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { setTestsHidden, testsHidden } from "@/utils/pull-requests";
 
-import { ChecksIcon, DiffStat } from "./parts";
+import { ChecksIcon, DiffStat, PersonAvatar } from "./parts";
 import { reviewAllowed, type ReviewEvent } from "./review";
+import { ReviewersRow } from "./reviewers";
 import { usePullRequest } from "./use-pull-request";
 
 /**
@@ -94,29 +95,34 @@ function Overview({ pullRequest }: { pullRequest: PullRequest }) {
         <Text selectable className="text-xl font-semibold text-foreground">
           {pullRequest.title}
         </Text>
-        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <ChecksIcon pullRequest={pullRequest} />
-          <Pressable
-            accessibilityRole="link"
-            accessibilityHint="Opens the pull request on GitHub"
-            onPress={() => void WebBrowser.openBrowserAsync(pullRequest.url)}
-            hitSlop={6}
-            className="active:opacity-70"
-          >
-            <Text className="text-[13px] text-foreground">
-              {pullRequest.ref.repo} #{pullRequest.ref.number}
-            </Text>
-          </Pressable>
-          <View className="flex-row items-center gap-1">
-            <GitBranch size={12} color={mutedForeground} />
-            <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
-              {pullRequest.branch}
-            </Text>
+        <View className="gap-1.5">
+          <AuthorLine pullRequest={pullRequest} />
+          <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+            <ChecksIcon pullRequest={pullRequest} />
+            <Pressable
+              accessibilityRole="link"
+              accessibilityHint="Opens the pull request on GitHub"
+              onPress={() => void WebBrowser.openBrowserAsync(pullRequest.url)}
+              hitSlop={6}
+              className="active:opacity-70"
+            >
+              <Text className="text-[13px] text-foreground">
+                {pullRequest.ref.repo} #{pullRequest.ref.number}
+              </Text>
+            </Pressable>
+            <View className="flex-row items-center gap-1">
+              <GitBranch size={12} color={mutedForeground} />
+              <Text numberOfLines={1} className="text-[13px] text-muted-foreground">
+                {pullRequest.branch}
+              </Text>
+            </View>
           </View>
         </View>
       </View>
       {pullRequest.body.trim() !== "" && <Markdown>{pullRequest.body}</Markdown>}
       <View>
+        {/* An older server sends no reviewers, so the row stays away. */}
+        {pullRequest.reviewers !== undefined && <ReviewersRow pullRequest={pullRequest} />}
         <ListRow
           icon={<MessageCircle size={16} color={mutedForeground} />}
           label="Conversation"
@@ -176,6 +182,28 @@ function Overview({ pullRequest }: { pullRequest: PullRequest }) {
         )}
       </View>
     </ScrollView>
+  );
+}
+
+/** Names who opened the pull request and when. An older server sends no author, so the line stays away. */
+function AuthorLine({ pullRequest }: { pullRequest: PullRequest }) {
+  const { author, createdAt } = pullRequest;
+  if (author === undefined) {
+    return null;
+  }
+
+  const age = createdAt === undefined ? null : formatAge(createdAt);
+  // Under a minute, the age reads "now", as on the web.
+  const opened = age === "now" ? " · opened now" : ` · opened ${age} ago`;
+
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <PersonAvatar person={author} size={16} />
+      <Text numberOfLines={1} className="shrink text-[13px] text-muted-foreground">
+        <Text className="text-[13px] font-medium text-foreground">{author.login}</Text>
+        {age === null ? "" : opened}
+      </Text>
+    </View>
   );
 }
 

@@ -9,7 +9,7 @@ import { Markdown } from "@/components/markdown";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
-import { ChecksIcon, DiffStat } from "@/screens/pull-request/parts";
+import { ChecksIcon, DiffStat, PersonAvatar } from "@/screens/pull-request/parts";
 import { reviewAllowed } from "@/screens/pull-request/review";
 import { pullRequestKey, pullRequestStore } from "@/utils/pull-requests";
 
@@ -123,7 +123,7 @@ function ApproveIcon() {
   return <Check size={14} color={primaryForeground} />;
 }
 
-/** The line under the title: the repository and number, the count of files and the size of the change. */
+/** The line under the title: the author, the repository and number, the count of files and the size of the change. */
 function RowMeta({
   pullRequestRef,
   pullRequest,
@@ -139,11 +139,26 @@ function RowMeta({
   }
 
   const fileCount = pullRequest.files.length;
+  const { author } = pullRequest;
 
   return (
-    <Text numberOfLines={1} className="text-xs text-muted-foreground">
-      {name} · {fileCount} {fileCount === 1 ? "file" : "files"} ·{" "}
-      <DiffStat additions={pullRequest.additions} deletions={pullRequest.deletions} />
-    </Text>
+    <View className="flex-row items-center">
+      {/* The author and the size of the change stay whole, so only the name and the files truncate. */}
+      {author !== undefined && (
+        <>
+          <PersonAvatar person={author} size={16} style={{ marginRight: 4 }} />
+          <Text className="shrink-0 text-xs text-muted-foreground">
+            <Text className="text-xs text-foreground">{author.login}</Text> ·{" "}
+          </Text>
+        </>
+      )}
+      <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
+        {name} · {fileCount} {fileCount === 1 ? "file" : "files"}
+      </Text>
+      <Text className="shrink-0 text-xs text-muted-foreground">
+        {" · "}
+        <DiffStat additions={pullRequest.additions} deletions={pullRequest.deletions} />
+      </Text>
+    </View>
   );
 }

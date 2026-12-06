@@ -1,6 +1,7 @@
-import type { PullRequest } from "@clots/contracts";
+import type { GitHubPerson, PullRequest } from "@clots/contracts";
+import { Image } from "expo-image";
 import { CircleCheck, CircleX } from "lucide-react-native";
-import { View } from "react-native";
+import { View, type ViewStyle } from "react-native";
 
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
@@ -60,5 +61,40 @@ export function DiffStat({
       <Text className={`${className} text-diff-add-foreground`}>+{additions}</Text>{" "}
       <Text className={`${className} text-diff-del-foreground`}>−{deletions}</Text>
     </Text>
+  );
+}
+
+/**
+ * Shows the GitHub avatar of a person in a circle. The first letter of the login sits under the
+ * image on a gray circle, so a person without an avatar, or one that does not load, still shows.
+ */
+export function PersonAvatar({
+  person,
+  size,
+  style,
+}: {
+  person: GitHubPerson;
+  size: number;
+  style?: ViewStyle;
+}) {
+  return (
+    <View
+      className="items-center justify-center overflow-hidden rounded-full bg-input"
+      style={[{ width: size, height: size }, style]}
+    >
+      <Text
+        className="font-medium text-muted-foreground uppercase"
+        style={{ fontSize: size * 0.5, lineHeight: size }}
+      >
+        {person.login.slice(0, 1)}
+      </Text>
+      {person.avatarUrl !== "" && (
+        <Image
+          source={{ uri: person.avatarUrl }}
+          style={{ position: "absolute", width: size, height: size }}
+          accessibilityIgnoresInvertColors
+        />
+      )}
+    </View>
   );
 }
