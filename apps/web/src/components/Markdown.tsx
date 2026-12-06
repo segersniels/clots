@@ -2,6 +2,7 @@ import {
   botFileUrl,
   CHIP_MARK,
   prepareReferences,
+  pullRequestsIn,
   readMediaSource,
   type KnownNames,
 } from "@clots/client-runtime";
@@ -9,6 +10,7 @@ import type { BotId, BotSummary } from "@clots/contracts";
 import type { ComponentProps } from "react";
 import {
   Streamdown,
+  defaultComponents,
   defaultRemarkPlugins,
   useIsCodeFenceIncomplete,
   type ExtraProps,
@@ -27,6 +29,7 @@ import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 
 import { servers } from "../client.ts";
 import { ImageAttachment } from "./MessageAttachments.tsx";
+import { PullRequestLink } from "./PullRequestLink.tsx";
 import { ReferenceChip } from "./ReferenceText.tsx";
 
 /** The known skills and bots, so that the references in a message show as chips. */
@@ -169,11 +172,27 @@ export function Markdown({
   const img = ({ src, alt }: ComponentProps<"img"> & ExtraProps) =>
     typeof src === "string" && <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
 
+  /** Opens a link to a pull request in the review window. All other links open as before. */
+  const a = (props: ComponentProps<"a"> & ExtraProps) => {
+    const link = <defaultComponents.a {...props} />;
+    const href = props.href ?? "";
+    const [pullRef] = pullRequestsIn(href);
+    if (pullRef === undefined) {
+      return link;
+    }
+
+    return (
+      <PullRequestLink botId={botId} pullRef={pullRef} url={href}>
+        {link}
+      </PullRequestLink>
+    );
+  };
+
   return (
     <Streamdown
       controls={false}
       remarkPlugins={REMARK_PLUGINS}
-      components={showsMedia ? { code: ChipOrCode, img } : { code: ChipOrCode }}
+      components={showsMedia ? { code: ChipOrCode, img, a } : { code: ChipOrCode, a }}
     >
       {markdown}
     </Streamdown>
