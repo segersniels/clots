@@ -49,6 +49,11 @@
   --attention: #2f7cf6;
   --skill: #7c3aed;
   --draft: #c2410c;
+  --success: #1a7f37;
+  --diff-add: #e6f6ea;
+  --diff-add-foreground: #1a7f37;
+  --diff-del: #fdecec;
+  --diff-del-foreground: #cf222e;
 }
 
 html,
@@ -86,6 +91,11 @@ body,
   --color-attention: var(--attention);
   --color-skill: var(--skill);
   --color-draft: var(--draft);
+  --color-success: var(--success);
+  --color-diff-add: var(--diff-add);
+  --color-diff-add-foreground: var(--diff-add-foreground);
+  --color-diff-del: var(--diff-del);
+  --color-diff-del-foreground: var(--diff-del-foreground);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -139,6 +149,11 @@ body,
   --attention: #5b9bff;
   --skill: #b69cff;
   --draft: #fb923c;
+  --success: #4ac26b;
+  --diff-add: #12261a;
+  --diff-add-foreground: #4ac26b;
+  --diff-del: #2b1517;
+  --diff-del-foreground: #ff7b72;
 }
 
 @layer base {

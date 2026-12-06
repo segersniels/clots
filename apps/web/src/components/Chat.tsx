@@ -3,6 +3,7 @@ import {
   formatAgo,
   formatClock,
   LOGIN_RISK,
+  pullRequestsIn,
   SENDER_LABELS,
   showsTimeLabel,
   unconfirmedMessages,
@@ -67,6 +68,7 @@ import { windowFocused } from "../lib/window-focus.ts";
 import { releasePreview, sentMessages, type SentMessage } from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
+import { PullRequestRow } from "./PullRequestRow.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
@@ -414,12 +416,28 @@ function BotReply({
   known: KnownNames;
   bots: ReadonlyArray<BotSummary>;
 }) {
+  const pullRequests = pullRequestsIn(message.text);
+
   return (
-    <FromBot>
-      <Markdown botId={message.botId} references={{ known, bots }}>
-        {message.text}
-      </Markdown>
-    </FromBot>
+    <>
+      <FromBot>
+        <Markdown botId={message.botId} references={{ known, bots }}>
+          {message.text}
+        </Markdown>
+      </FromBot>
+      {/* Each pull request that the reply links to gets a row under it. */}
+      {pullRequests.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-1.5">
+          {pullRequests.map((ref) => (
+            <PullRequestRow
+              key={`${ref.owner}/${ref.repo}#${ref.number}`}
+              botId={message.botId}
+              pullRef={ref}
+            />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

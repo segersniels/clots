@@ -8,9 +8,8 @@ type Highlighter = Awaited<ReturnType<typeof loadHighlighter>>;
 /** The highlighters that finished loading, by language, so every code block of a language shares one. */
 const loadedHighlighters = new Map<string, Highlighter>();
 
-export function useHighlightedCode(value: string, language: string) {
-  // A trailing newline would render as an extra empty line.
-  const code = value.endsWith("\n") ? value.slice(0, -1) : value;
+/** Follows the highlighter of a language. It is `null` while it loads, and for a language that is not listed. */
+export function useHighlighter(language: string) {
   const subscribe = (onLoaded: () => void) => {
     let cancelled = false;
 
@@ -34,10 +33,13 @@ export function useHighlightedCode(value: string, language: string) {
     };
   };
 
-  const highlighter = useSyncExternalStore(
-    subscribe,
-    () => loadedHighlighters.get(language) ?? null,
-  );
+  return useSyncExternalStore(subscribe, () => loadedHighlighters.get(language) ?? null);
+}
+
+export function useHighlightedCode(value: string, language: string) {
+  // A trailing newline would render as an extra empty line.
+  const code = value.endsWith("\n") ? value.slice(0, -1) : value;
+  const highlighter = useHighlighter(language);
 
   /**
    * The complete lines, highlighted. While the code streams, only the new
