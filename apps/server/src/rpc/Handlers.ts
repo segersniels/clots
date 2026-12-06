@@ -4,6 +4,7 @@ import {
   ClotsRpcs,
   InvalidSkill,
   ProjectDirectoryNotFound,
+  GitHubError,
   UpdateFailed,
   botsToNotify,
   normalizeServerUrl,
@@ -17,6 +18,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { readAccount } from "../account/Account.ts";
+import * as PullRequests from "../github/PullRequests.ts";
 import { deleteBotSkill, readBotSkills, saveBotSkill, writeBotSkills } from "../bots/BotPlugin.ts";
 import { BotRepository, type StoredBot } from "../bots/BotRepository.ts";
 import { Peers } from "../bots/Peers.ts";
@@ -30,6 +32,16 @@ import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { appendDiagnostics } from "../service/DiagnosticsLog.ts";
 import { availableServerUpdate, installRelease, updateInfo } from "../service/Update.ts";
 import { Sidecar } from "../sidecar/Sidecar.ts";
+
+/** Runs a call to GitHub. A failure that gh did not explain still reaches the client as a `GitHubError`. */
+const github = <A>(call: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: call,
+    catch: (error) =>
+      error instanceof GitHubError
+        ? error
+        : new GitHubError({ message: error instanceof Error ? error.message : String(error) }),
+  });
 
 /** The longest status line. The sidebar and the bot picker truncate it to their width, so this only caps what goes over the wire. */
 const STATUS_LINE_LENGTH = 300;
@@ -455,6 +467,18 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       GetUpdateInfo: () => Effect.promise(() => updateInfo()),
 
       GetAccount: () => Effect.promise(() => readAccount(config.claudePath, config.home)),
+
+      GetPullRequest: ({ ref }) => github(() => PullRequests.getPullRequest(ref)),
+      ReplyToPullRequestThread: ({ ref, threadId, body }) =>
+        github(() => PullRequests.replyToThread(ref, threadId, body)),
+      ResolvePullRequestThread: ({ ref, threadId }) =>
+        github(() => PullRequests.resolveThread(ref, threadId)),
+      CommentOnPullRequest: ({ ref, body }) =>
+        github(() => PullRequests.commentOnPullRequest(ref, body)),
+      ReviewPullRequest: ({ ref, event, body }) =>
+        github(() => PullRequests.reviewPullRequest(ref, event, body)),
+      SetPullRequestFileViewed: ({ ref, path, viewed }) =>
+        github(() => PullRequests.setFileViewed(ref, path, viewed)),
 
       ReportDiagnostics: ({ report }) =>
         Effect.sync(() =>

@@ -1,0 +1,402 @@
+import {
+  GitHubError,
+  type GitHubPerson,
+  type PullRequest,
+  type PullRequestConversationItem,
+  type PullRequestFile,
+  type PullRequestRef,
+} from "@clots/contracts";
+
+/**
+ * Reads what the review viewer shows in one call. The patches are not in GraphQL, so they come from
+ * the REST files list.
+ */
+const PULL_REQUEST_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      id url title body state headRefName additions deletions
+      author { login avatarUrl }
+      viewerLatestReview { state }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      files(first: 100) { nodes { path viewerViewedState } }
+      reviewThreads(first: 100) {
+        nodes {
+          id path line originalLine diffSide isResolved isOutdated
+          resolvedBy { login }
+          comments(first: 100) {
+            nodes { id body createdAt author { login avatarUrl } pullRequestReview { id } }
+          }
+        }
+      }
+      comments(first: 100) { nodes { id body createdAt author { login avatarUrl } } }
+      reviews(first: 100) { nodes { id body state submittedAt author { login avatarUrl } } }
+    }
+  }
+}`;
+
+/** A deleted account shows as "ghost" on GitHub, with no avatar. */
+interface GraphQLPerson {
+  readonly login: string;
+  readonly avatarUrl: string;
+}
+
+interface GraphQLComment {
+  readonly id: string;
+  readonly body: string;
+  readonly createdAt: string;
+  readonly author: GraphQLPerson | null;
+}
+
+/** The answer of `PULL_REQUEST_QUERY`, as far as the viewer reads it. */
+export interface PullRequestData {
+  readonly viewer: { readonly login: string };
+  readonly repository: {
+    readonly pullRequest: {
+      readonly id: string;
+      readonly url: string;
+      readonly title: string;
+      readonly body: string;
+      readonly state: "OPEN" | "CLOSED" | "MERGED";
+      readonly headRefName: string;
+      readonly additions: number;
+      readonly deletions: number;
+      readonly author: GraphQLPerson | null;
+      readonly viewerLatestReview: { readonly state: string } | null;
+      readonly commits: {
+        readonly nodes: ReadonlyArray<{
+          readonly commit: { readonly statusCheckRollup: { readonly state: string } | null };
+        }>;
+      };
+      readonly files: {
+        readonly nodes: ReadonlyArray<{
+          readonly path: string;
+          readonly viewerViewedState: string;
+        }>;
+      };
+      readonly reviewThreads: {
+        readonly nodes: ReadonlyArray<{
+          readonly id: string;
+          readonly path: string;
+          readonly line: number | null;
+          readonly originalLine: number | null;
+          readonly diffSide: "LEFT" | "RIGHT";
+          readonly isResolved: boolean;
+          readonly isOutdated: boolean;
+          readonly resolvedBy: { readonly login: string } | null;
+          readonly comments: {
+            readonly nodes: ReadonlyArray<
+              GraphQLComment & { readonly pullRequestReview: { readonly id: string } | null }
+            >;
+          };
+        }>;
+      };
+      readonly comments: { readonly nodes: ReadonlyArray<GraphQLComment> };
+      readonly reviews: {
+        readonly nodes: ReadonlyArray<{
+          readonly id: string;
+          readonly body: string;
+          readonly state: string;
+          readonly submittedAt: string | null;
+          readonly author: GraphQLPerson | null;
+        }>;
+      };
+    };
+  };
+}
+
+/** One file of the REST files list. */
+export interface RestFile {
+  readonly path: string;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly patch: string | null;
+}
+
+const GHOST: GitHubPerson = { login: "ghost", avatarUrl: "" };
+
+const toPerson = (person: GraphQLPerson | null): GitHubPerson => person ?? GHOST;
+
+const toComment = (comment: GraphQLComment) => ({
+  id: comment.id,
+  author: toPerson(comment.author),
+  body: comment.body,
+  createdAt: Date.parse(comment.createdAt),
+});
+
+/** Maps GitHub's check rollup to the one icon that the row shows. */
+const toChecks = (state: string | undefined): PullRequest["checks"] => {
+  if (state === undefined) {
+    return null;
+  }
+
+  if (state === "SUCCESS") {
+    return "passed";
+  }
+
+  if (state === "FAILURE" || state === "ERROR") {
+    return "failed";
+  }
+
+  return "running";
+};
+
+const REVIEW_STATES: Record<string, PullRequestConversationItem["reviewState"]> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes_requested",
+  COMMENTED: "commented",
+};
+
+const STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as const;
+
+/** A later comment-only review does not undo an approval, so only these two states count. */
+const VIEWER_REVIEWS: Record<string, PullRequest["viewerReview"]> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes_requested",
+};
+
+/** Builds the pull request that the clients show from GitHub's two answers. */
+export const toPullRequest = (
+  ref: PullRequestRef,
+  data: PullRequestData,
+  restFiles: ReadonlyArray<RestFile>,
+): PullRequest => {
+  const pull = data.repository.pullRequest;
+  const author = toPerson(pull.author);
+  const viewed = new Set(
+    pull.files.nodes.filter((file) => file.viewerViewedState === "VIEWED").map((file) => file.path),
+  );
+
+  const threads = pull.reviewThreads.nodes.map((thread) => ({
+    id: thread.id,
+    path: thread.path,
+    line: thread.line,
+    side: thread.diffSide,
+    resolved: thread.isResolved,
+    resolvedBy: thread.resolvedBy?.login ?? null,
+    outdated: thread.isOutdated,
+    comments: thread.comments.nodes.map(toComment),
+  }));
+
+  /** Lists the threads that a review opened, so the conversation can link to each one. */
+  const lineCommentsOf = (reviewId: string) =>
+    pull.reviewThreads.nodes
+      .filter((thread) => thread.comments.nodes[0]?.pullRequestReview?.id === reviewId)
+      .map((thread) => ({
+        threadId: thread.id,
+        path: thread.path,
+        line: thread.line ?? thread.originalLine,
+      }));
+
+  const reviews = pull.reviews.nodes.flatMap((review): PullRequestConversationItem[] => {
+    const lineComments = lineCommentsOf(review.id);
+
+    // A pending review is not posted yet, and an empty review without line comments says nothing.
+    if (review.submittedAt === null || (review.body.trim() === "" && lineComments.length === 0)) {
+      return [];
+    }
+
+    return [
+      {
+        id: review.id,
+        author: toPerson(review.author),
+        body: review.body,
+        createdAt: Date.parse(review.submittedAt),
+        kind: "review",
+        reviewState: REVIEW_STATES[review.state] ?? "commented",
+        lineComments,
+      },
+    ];
+  });
+
+  const comments = pull.comments.nodes.map((comment): PullRequestConversationItem => ({
+    ...toComment(comment),
+    kind: "comment",
+  }));
+
+  const viewerReview = VIEWER_REVIEWS[pull.viewerLatestReview?.state ?? ""] ?? null;
+
+  return {
+    ref,
+    url: pull.url,
+    title: pull.title,
+    body: pull.body,
+    branch: pull.headRefName,
+    state: STATES[pull.state],
+    checks: toChecks(pull.commits.nodes[0]?.commit.statusCheckRollup?.state),
+    additions: pull.additions,
+    deletions: pull.deletions,
+    viewerIsAuthor: author.login === data.viewer.login,
+    viewerReview,
+    files: restFiles.map((file): PullRequestFile => ({ ...file, viewed: viewed.has(file.path) })),
+    threads,
+    conversation: [...comments, ...reviews].sort((a, b) => a.createdAt - b.createdAt),
+  };
+};
+
+/** Runs `gh` with the server's login. A failed run fails with gh's own message. */
+const gh = async (args: ReadonlyArray<string>) => {
+  let child: Bun.Subprocess<"ignore", "pipe", "pipe">;
+  try {
+    child = Bun.spawn(["gh", ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  } catch {
+    throw new GitHubError({
+      message:
+        "The GitHub CLI (gh) is not installed on the server. Install it and run gh auth login.",
+    });
+  }
+
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+
+  if (code !== 0) {
+    throw new GitHubError({ message: err.trim().replace(/^gh: /, "") || `gh failed (${code})` });
+  }
+
+  return out;
+};
+
+/** Runs a GraphQL query or mutation. Each variable goes as its own argument, so no shell reads it. */
+const graphql = async <T>(query: string, variables: Record<string, string | number>) => {
+  const args = Object.entries(variables).flatMap(([name, value]) =>
+    typeof value === "number" ? ["-F", `${name}=${value}`] : ["-f", `${name}=${value}`],
+  );
+  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${query}`, ...args])) as {
+    readonly data: T;
+  };
+
+  return answer.data;
+};
+
+const refVariables = (ref: PullRequestRef) => ({
+  owner: ref.owner,
+  repo: ref.repo,
+  number: ref.number,
+});
+
+/** Reads a pull request with its files, threads and conversation. */
+export const getPullRequest = async (ref: PullRequestRef) => {
+  const [data, files] = await Promise.all([
+    graphql<PullRequestData>(PULL_REQUEST_QUERY, refVariables(ref)),
+    gh([
+      "api",
+      "--paginate",
+      `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}/files`,
+      "--jq",
+      ".[] | {path: .filename, additions, deletions, patch}",
+    ]),
+  ]);
+  const restFiles = files
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const file = JSON.parse(line) as RestFile;
+
+      return { ...file, patch: file.patch ?? null };
+    });
+
+  return toPullRequest(ref, data, restFiles);
+};
+
+/** Finds the node id of a pull request, which each mutation names. */
+const pullRequestId = async (ref: PullRequestRef) => {
+  const data = await graphql<{ repository: { pullRequest: { id: string } } }>(
+    `
+      query ($owner: String!, $repo: String!, $number: Int!) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $number) {
+            id
+          }
+        }
+      }
+    `,
+    refVariables(ref),
+  );
+
+  return data.repository.pullRequest.id;
+};
+
+/** Each write posts at once, without a pending review, and answers with the updated pull request. */
+export const replyToThread = async (ref: PullRequestRef, threadId: string, body: string) => {
+  await graphql(
+    `
+      mutation ($threadId: ID!, $body: String!) {
+        addPullRequestReviewThreadReply(
+          input: { pullRequestReviewThreadId: $threadId, body: $body }
+        ) {
+          clientMutationId
+        }
+      }
+    `,
+    { threadId, body },
+  );
+
+  return getPullRequest(ref);
+};
+
+export const resolveThread = async (ref: PullRequestRef, threadId: string) => {
+  await graphql(
+    `
+      mutation ($threadId: ID!) {
+        resolveReviewThread(input: { threadId: $threadId }) {
+          clientMutationId
+        }
+      }
+    `,
+    { threadId },
+  );
+
+  return getPullRequest(ref);
+};
+
+export const commentOnPullRequest = async (ref: PullRequestRef, body: string) => {
+  await graphql(
+    `
+      mutation ($subjectId: ID!, $body: String!) {
+        addComment(input: { subjectId: $subjectId, body: $body }) {
+          clientMutationId
+        }
+      }
+    `,
+    { subjectId: await pullRequestId(ref), body },
+  );
+
+  return getPullRequest(ref);
+};
+
+export const reviewPullRequest = async (
+  ref: PullRequestRef,
+  event: "approve" | "request_changes",
+  body: string,
+) => {
+  await graphql(
+    `
+      mutation ($pullRequestId: ID!, $event: PullRequestReviewEvent!, $body: String!) {
+        addPullRequestReview(input: { pullRequestId: $pullRequestId, event: $event, body: $body }) {
+          clientMutationId
+        }
+      }
+    `,
+    {
+      pullRequestId: await pullRequestId(ref),
+      event: event === "approve" ? "APPROVE" : "REQUEST_CHANGES",
+      body,
+    },
+  );
+
+  return getPullRequest(ref);
+};
+
+export const setFileViewed = async (ref: PullRequestRef, path: string, viewed: boolean) => {
+  const mutation = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
+
+  await graphql(
+    `mutation($pullRequestId: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $pullRequestId, path: $path }) { clientMutationId } }`,
+    { pullRequestId: await pullRequestId(ref), path },
+  );
+
+  return getPullRequest(ref);
+};
