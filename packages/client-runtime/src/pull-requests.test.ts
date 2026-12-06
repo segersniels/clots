@@ -1,0 +1,88 @@
+import { expect, test } from "bun:test";
+
+import {
+  isTestFile,
+  languageOfPath,
+  parsePatch,
+  pullRequestsIn,
+  tokenizePatchRows,
+} from "./pull-requests.ts";
+
+test("finds each linked pull request once, in order", () => {
+  expect(
+    pullRequestsIn(
+      "See https://github.com/a/b.c/pull/12, then https://github.com/x/y/pull/3/files and https://github.com/a/b.c/pull/12 again. Not https://github.com/a/b/issues/4.",
+    ),
+  ).toEqual([
+    { owner: "a", repo: "b.c", number: 12 },
+    { owner: "x", repo: "y", number: 3 },
+  ]);
+});
+
+test("names test files by the Hide tests rule", () => {
+  expect(
+    ["a/Thing.test.tsx", "b.spec.ts", "src/__tests__/x.ts", "test/setup.ts", "apps/test/a.go"].map(
+      isTestFile,
+    ),
+  ).toEqual([true, true, true, true, true]);
+  expect(["src/testing.ts", "latest/a.ts", "contest.ts", "src/tests/a.ts"].map(isTestFile)).toEqual(
+    [false, false, false, false],
+  );
+});
+
+test("numbers the rows of a patch from its hunk headers", () => {
+  const patch = [
+    "@@ -50,3 +63,3 @@ export function Tasks() {",
+    " const a = 1;",
+    "-const b = 2;",
+    "+const b = 3;",
+    "\\ No newline at end of file",
+    "@@ -90 +93,2 @@",
+    "+added",
+    " end",
+  ].join("\n");
+
+  expect(parsePatch(patch)).toEqual([
+    {
+      kind: "hunk",
+      oldLine: null,
+      newLine: null,
+      text: "@@ -50,3 +63,3 @@ export function Tasks() {",
+    },
+    { kind: "context", oldLine: 50, newLine: 63, text: "const a = 1;" },
+    { kind: "del", oldLine: 51, newLine: null, text: "const b = 2;" },
+    { kind: "add", oldLine: null, newLine: 64, text: "const b = 3;" },
+    { kind: "hunk", oldLine: null, newLine: null, text: "@@ -90 +93,2 @@" },
+    { kind: "add", oldLine: null, newLine: 93, text: "added" },
+    { kind: "context", oldLine: 90, newLine: 94, text: "end" },
+  ]);
+});
+
+test("colors the old and the new side each as one stream", () => {
+  const rows = parsePatch(
+    ["@@ -1,3 +1,3 @@", " a", "-b", "+B", " c", "@@ -9 +9 @@", "-d", "+D"].join("\n"),
+  );
+  /** Marks each line with its side and its index in that side's stream. */
+  const tokenize = (side: string) => (code: string) =>
+    code.split("\n").map((text, index) => `${side}${index}:${text}`);
+  const calls: string[] = [];
+
+  const lines = tokenizePatchRows(rows, (code) => {
+    calls.push(code);
+
+    return tokenize(calls.length === 1 ? "old" : "new")(code);
+  });
+
+  expect(calls).toEqual(["a\nb\nc\nd", "a\nB\nc\nD"]);
+  expect(lines).toEqual([null, "new0:a", "old1:b", "new1:B", "new2:c", null, "old3:d", "new3:D"]);
+});
+
+test("names the language of a file from its extension", () => {
+  expect(["a/b.tsx", "x.MJS", "Makefile", "c.json", "d.go"].map(languageOfPath)).toEqual([
+    "tsx",
+    "javascript",
+    "",
+    "json",
+    "go",
+  ]);
+});

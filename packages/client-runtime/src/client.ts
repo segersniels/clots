@@ -16,6 +16,8 @@ import {
   type RoutinePlace,
   type Schedule,
   type Skill,
+  type PullRequest,
+  type PullRequestRef,
   type UpdateInfo,
   type Account,
   type MessageHit,
@@ -133,6 +135,35 @@ export interface ClotsClient {
   deleteSchedule(id: string): Promise<void>;
   getUpdateInfo(): Promise<UpdateInfo>;
   getAccount(): Promise<Account>;
+  /**
+   * Reads a pull request that a bot named, through the gh login of the bot's server. It fails with a
+   * `GitHubError`. Each write below posts on GitHub at once and answers with the updated pull request.
+   */
+  getPullRequest(botId: BotId, ref: PullRequestRef): Promise<PullRequest>;
+  replyToPullRequestThread(
+    botId: BotId,
+    ref: PullRequestRef,
+    threadId: string,
+    body: string,
+  ): Promise<PullRequest>;
+  resolvePullRequestThread(
+    botId: BotId,
+    ref: PullRequestRef,
+    threadId: string,
+  ): Promise<PullRequest>;
+  commentOnPullRequest(botId: BotId, ref: PullRequestRef, body: string): Promise<PullRequest>;
+  reviewPullRequest(
+    botId: BotId,
+    ref: PullRequestRef,
+    event: "approve" | "request_changes",
+    body: string,
+  ): Promise<PullRequest>;
+  setPullRequestFileViewed(
+    botId: BotId,
+    ref: PullRequestRef,
+    path: string,
+    viewed: boolean,
+  ): Promise<PullRequest>;
   /** Follows the server's name, tailnet address and links. It holds `null` until the first value arrives, and stays `null` on a server that is older than linking. */
   readonly server: Store<ServerInfo | null>;
   /** Follows how other devices reach the server over Tailscale. It holds `null` until the first state arrives. */
@@ -500,6 +531,18 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     deleteSchedule: (id) => call((rpc) => rpc.DeleteSchedule({ id })),
     getUpdateInfo: () => call((rpc) => rpc.GetUpdateInfo()),
     getAccount: () => call((rpc) => rpc.GetAccount()),
+    // The server's own gh login answers, so the bot only picks the server, in `Servers`.
+    getPullRequest: (_botId, ref) => call((rpc) => rpc.GetPullRequest({ ref })),
+    replyToPullRequestThread: (_botId, ref, threadId, body) =>
+      call((rpc) => rpc.ReplyToPullRequestThread({ ref, threadId, body })),
+    resolvePullRequestThread: (_botId, ref, threadId) =>
+      call((rpc) => rpc.ResolvePullRequestThread({ ref, threadId })),
+    commentOnPullRequest: (_botId, ref, body) =>
+      call((rpc) => rpc.CommentOnPullRequest({ ref, body })),
+    reviewPullRequest: (_botId, ref, event, body) =>
+      call((rpc) => rpc.ReviewPullRequest({ ref, event, body })),
+    setPullRequestFileViewed: (_botId, ref, path, viewed) =>
+      call((rpc) => rpc.SetPullRequestFileViewed({ ref, path, viewed })),
     remoteAccess,
     // The answer holds the new state, so the store shows it before the next report of the stream.
     setRemoteAccess: (enabled) =>

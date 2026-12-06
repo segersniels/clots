@@ -18,3 +18,4 @@ export * from "./thread.ts";
 export * from "./time.ts";
 export * from "./usage.ts";
 export * from "./servers.ts";
+export * from "./pull-requests.ts";

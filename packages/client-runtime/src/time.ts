@@ -96,3 +96,23 @@ export const formatAgo = (time: number, now = Date.now()) => {
 
   return ago.format(-Math.floor(elapsed / unit[1]), unit[0]);
 };
+
+/** The units of `formatAge`, from the largest, with their short label and length in milliseconds. */
+const AGE_UNITS: ReadonlyArray<[string, number]> = [
+  ["y", 365 * DAY_MS],
+  ["w", 7 * DAY_MS],
+  ["d", DAY_MS],
+  ["h", 60 * 60 * 1000],
+  ["m", 60 * 1000],
+];
+
+/** Formats the age of a comment as GitHub does in a thread, for example "2h", "20m" or "now". */
+export const formatAge = (time: number, now = Date.now()) => {
+  const elapsed = now - time;
+  const unit = AGE_UNITS.find(([, length]) => elapsed >= length);
+  if (unit === undefined) {
+    return "now";
+  }
+
+  return `${Math.floor(elapsed / unit[1])}${unit[0]}`;
+};

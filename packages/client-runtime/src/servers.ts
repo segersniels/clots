@@ -1149,6 +1149,17 @@ export const makeServers = (options: {
     deleteSchedule: (id) => clientOf(scheduleServers.get(id) ?? primaryKey).deleteSchedule(id),
 
     getUpdateInfo: () => primary.getUpdateInfo(),
+    getPullRequest: (botId, ref) => forBot(botId).getPullRequest(botId, ref),
+    replyToPullRequestThread: (botId, ref, threadId, body) =>
+      forBot(botId).replyToPullRequestThread(botId, ref, threadId, body),
+    resolvePullRequestThread: (botId, ref, threadId) =>
+      forBot(botId).resolvePullRequestThread(botId, ref, threadId),
+    commentOnPullRequest: (botId, ref, body) =>
+      forBot(botId).commentOnPullRequest(botId, ref, body),
+    reviewPullRequest: (botId, ref, event, body) =>
+      forBot(botId).reviewPullRequest(botId, ref, event, body),
+    setPullRequestFileViewed: (botId, ref, path, viewed) =>
+      forBot(botId).setPullRequestFileViewed(botId, ref, path, viewed),
     getAccount: () => primary.getAccount(),
     setRemoteAccess: (enabled) => primary.setRemoteAccess(enabled),
 
