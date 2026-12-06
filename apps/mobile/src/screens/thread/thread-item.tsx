@@ -1,9 +1,11 @@
 import {
   formatClock,
+  pullRequestsIn,
   SENDER_LABELS,
   showsTimeLabel,
   workedForTitle,
   type KnownNames,
+  type Servers,
 } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import { View } from "react-native";
@@ -12,6 +14,7 @@ import { Markdown } from "@/components/markdown";
 import { Bubble, Message } from "@/components/ui/bubble";
 
 import { MessageAttachments } from "./message-attachments";
+import { PullRequestRow } from "./pull-request-row";
 import { Steps } from "./steps";
 import { Text } from "@/components/ui/text";
 
@@ -24,6 +27,7 @@ export function ThreadItem({
   previous,
   sending,
   origin,
+  client,
   references,
 }: {
   message: ThreadMessage;
@@ -33,6 +37,8 @@ export function ThreadItem({
   sending: boolean;
   /** The origin of the server, which serves the files of a message. */
   origin: string;
+  /** The servers, which load the pull requests that a reply links to. */
+  client: Servers;
   /** The known skills and bots, which show as chips in a message on the operator's side. */
   references: { known: KnownNames; bots: ReadonlyArray<BotSummary> };
 }) {
@@ -72,13 +78,24 @@ export function ThreadItem({
         </Text>
       )}
       {fromBot ? (
-        <Message>
-          <Bubble variant="muted">
-            <Markdown files={{ origin, botId: message.botId }} references={references}>
-              {message.text}
-            </Markdown>
-          </Bubble>
-        </Message>
+        <View className="gap-1.5">
+          <Message>
+            <Bubble variant="muted">
+              <Markdown files={{ origin, botId: message.botId }} references={references}>
+                {message.text}
+              </Markdown>
+            </Bubble>
+          </Message>
+          {/* A pull request that the reply links to shows under it, so the operator can review it here. */}
+          {pullRequestsIn(message.text).map((pullRequestRef) => (
+            <PullRequestRow
+              key={`${pullRequestRef.owner}/${pullRequestRef.repo}#${pullRequestRef.number}`}
+              client={client}
+              botId={message.botId}
+              pullRequestRef={pullRequestRef}
+            />
+          ))}
+        </View>
       ) : (
         <Message align="end" sending={sending}>
           {senderLabel !== undefined && (

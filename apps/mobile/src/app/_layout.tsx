@@ -109,6 +109,18 @@ export default function RootLayout() {
               name="bots/[botId]/tasks"
               options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
             />
+            {/**
+             * The review of a pull request fills the screen, with its own pages inside. The sheet of
+             * Android takes every swipe down in a page that scrolls, so there it is a full screen.
+             */}
+            <Stack.Screen
+              name="bots/[botId]/pr"
+              options={{ ...formSheet, sheetAllowedDetents: [1] }}
+            />
+            <Stack.Screen
+              name="bots/[botId]/pr-review"
+              options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
+            />
             <Stack.Screen name="new-bot" options={formSheet} />
             <Stack.Screen name="bots/[botId]/skill" options={formSheet} />
             <Stack.Screen name="bots/[botId]/routine" options={formSheet} />

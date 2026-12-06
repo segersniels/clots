@@ -274,6 +274,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                   sending={sendingIds.has(item.id)}
                   // A bot of an added server serves its files from there.
                   origin={client.originOf(bot.id) || origin}
+                  client={client}
                   references={references}
                 />
               )}
