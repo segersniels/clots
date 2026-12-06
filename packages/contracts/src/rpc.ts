@@ -21,6 +21,7 @@ import {
   Upload,
   ClientDiagnostics,
 } from "./domain.ts";
+import { GitHubError, PullRequest, PullRequestRef } from "./pull-requests.ts";
 
 /** The path of the RPC WebSocket on the clots server. */
 export const RPC_PATH = "/rpc";
@@ -477,4 +478,43 @@ export class ClotsRpcs extends RpcGroup.make(
   }),
   /** Installs the latest release and restarts the server. The connection drops, and the client connects again. */
   Rpc.make("UpdateServer", { error: UpdateFailed }),
+  /** Reads a pull request from GitHub with the server's gh login: its files, review threads and conversation. */
+  Rpc.make("GetPullRequest", {
+    payload: { ref: PullRequestRef },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /** Posts a reply in a review thread at once, without a pending review. */
+  Rpc.make("ReplyToPullRequestThread", {
+    payload: { ref: PullRequestRef, threadId: Schema.String, body: Schema.String },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  Rpc.make("ResolvePullRequestThread", {
+    payload: { ref: PullRequestRef, threadId: Schema.String },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /** Posts a comment on the pull request itself. */
+  Rpc.make("CommentOnPullRequest", {
+    payload: { ref: PullRequestRef, body: Schema.String },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /** Approves the pull request or requests changes. A request for changes needs a body. */
+  Rpc.make("ReviewPullRequest", {
+    payload: {
+      ref: PullRequestRef,
+      event: Schema.Literals(["approve", "request_changes"]),
+      body: Schema.String,
+    },
+    success: PullRequest,
+    error: GitHubError,
+  }),
+  /** Marks a file of the pull request as viewed on GitHub, or not viewed. */
+  Rpc.make("SetPullRequestFileViewed", {
+    payload: { ref: PullRequestRef, path: Schema.String, viewed: Schema.Boolean },
+    success: PullRequest,
+    error: GitHubError,
+  }),
 ) {}

@@ -5,3 +5,4 @@ export * from "./notifications.ts";
 export * from "./version.ts";
 export * from "./servers.ts";
 export * from "./references.ts";
+export * from "./pull-requests.ts";
