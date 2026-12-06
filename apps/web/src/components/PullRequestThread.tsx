@@ -19,16 +19,20 @@ import { Markdown } from "./Markdown.tsx";
 import { NO_REFERENCES } from "./PullRequestParts.tsx";
 
 /** Shows a person's GitHub picture. A deleted account has none, so it shows its first letter. */
-export function Avatar({ person }: { person: GitHubPerson }) {
+export function Avatar({ person, size = 18 }: { person: GitHubPerson; size?: 16 | 18 }) {
+  const sizeClass = size === 16 ? "size-4" : "size-[18px]";
+
   if (person.avatarUrl === "") {
     return (
-      <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-background text-[10px] font-semibold uppercase">
+      <span
+        className={`flex ${sizeClass} shrink-0 items-center justify-center rounded-full bg-muted-foreground text-[10px] font-semibold text-background uppercase`}
+      >
         {person.login[0]}
       </span>
     );
   }
 
-  return <img src={person.avatarUrl} alt="" className="size-[18px] shrink-0 rounded-full" />;
+  return <img src={person.avatarUrl} alt="" className={`${sizeClass} shrink-0 rounded-full`} />;
 }
 
 /** Shows who wrote a comment and how long ago, as in the threads and the conversation. */

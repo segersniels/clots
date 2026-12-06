@@ -1,4 +1,5 @@
 import {
+  formatAge,
   languageOfPath,
   parsePatch,
   tokenizePatchRows,
@@ -32,11 +33,13 @@ import {
   DiffStat,
   HANGING_LISTS,
   NO_REFERENCES,
+  canReview,
   ReviewButtons,
   shownFiles,
   useHideTests,
 } from "./PullRequestParts.tsx";
-import { CommentHead, ThreadCard } from "./PullRequestThread.tsx";
+import { Reviewers } from "./PullRequestReviewers.tsx";
+import { Avatar, CommentHead, ThreadCard } from "./PullRequestThread.tsx";
 
 /** What the main area shows: the description, the conversation, or one file. */
 type Section =
@@ -55,6 +58,13 @@ function CountPill({ count }: { count: number }) {
 const openThreadsOf = (pull: PullRequest, path: string) =>
   pull.threads.filter((thread) => thread.path === path && !thread.resolved && !thread.outdated)
     .length;
+
+/** Says how long ago the pull request opened, in the short form of the comment times. */
+const openedAgo = (createdAt: number) => {
+  const age = formatAge(createdAt);
+
+  return age === "now" ? "now" : `${age} ago`;
+};
 
 /** The class of a row in the left nav. The selected row gets the sidebar fill. */
 const navRow = (selected: boolean) =>
@@ -367,6 +377,10 @@ function WindowBody({
         <GitHubLink pull={pull} />
         <ChecksIcon pull={pull} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Reviewers botId={botId} pull={pull} />
+          {pull.reviewers !== undefined && canReview(pull) && (
+            <div className="h-4 w-px bg-border" />
+          )}
           <ReviewButtons botId={botId} pull={pull} />
           <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
             <XIcon />
@@ -443,6 +457,15 @@ function WindowBody({
             >
               {section.kind === "description" && (
                 <div className={`mx-auto max-w-[720px] text-sm ${HANGING_LISTS}`}>
+                  {pull.author !== undefined && pull.createdAt !== undefined && (
+                    <div className="mb-3 flex items-center gap-1.5 text-[0.8125rem]">
+                      <Avatar person={pull.author} size={16} />
+                      <span className="font-medium">{pull.author.login}</span>
+                      <span className="text-muted-foreground">
+                        · opened {openedAgo(pull.createdAt)}
+                      </span>
+                    </div>
+                  )}
                   {pull.body.trim() === "" ? (
                     <p className="text-muted-foreground">No description.</p>
                   ) : (

@@ -17,6 +17,7 @@ import {
   shownFiles,
   useHideTests,
 } from "./PullRequestParts.tsx";
+import { Avatar } from "./PullRequestThread.tsx";
 import { PullRequestWindow } from "./PullRequestWindow.tsx";
 
 /**
@@ -55,6 +56,15 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium">{pull.title}</span>
             <span className="block truncate text-[0.8125rem] text-muted-foreground">
+              {pull.author !== undefined && (
+                <>
+                  <span className="inline-flex items-center gap-1 align-top text-foreground">
+                    <Avatar person={pull.author} size={16} />
+                    {pull.author.login}
+                  </span>
+                  {" · "}
+                </>
+              )}
               {pull.ref.repo} #{pull.ref.number} · {files.length}{" "}
               {files.length === 1 ? "file" : "files"} ·{" "}
               <DiffStat additions={additions} deletions={deletions} />
