@@ -1,0 +1,59 @@
+name: Preview
+
+# A maintainer builds a preview of any branch by hand from the Actions tab, to try it on a Mac before a
+# release. Each run replaces the one "preview" prerelease, so the download link stays the same.
+# GitHub never counts a prerelease as the latest release, so `clots update` and the app's updates ignore it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/sidecar/go.mod
+          cache-dependency-path: apps/sidecar/go.sum
+      # The preview counts as the next patch, so a preview app never offers the release it came after as an update.
+      # The server reads its version from the root package.json, so the build sets it there too.
+      - name: Set the preview version
+        run: |
+          version=$(jq -r .version package.json | awk -F. -v run="$GITHUB_RUN_NUMBER" '{ print $1 "." $2 "." $3 + 1 "-preview." run }')
+          jq --arg version "$version" '.version = $version' package.json > package.json.next
+          mv package.json.next package.json
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - run: bun run build:cli
+      - uses: ./.github/actions/build-mac-app
+        with:
+          version: ${{ env.VERSION }}
+          csc-link: ${{ secrets.CSC_LINK }}
+          csc-key-password: ${{ secrets.CSC_KEY_PASSWORD }}
+          apple-api-key: ${{ secrets.APPLE_API_KEY }}
+          apple-api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
+          apple-api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+      # Only the DMG goes up. Without latest-mac.yml, a preview app does not update itself.
+      - name: Replace the preview release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          gh release delete preview --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create preview Clots.dmg \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Preview $VERSION" \
+            --notes "A preview build of \`$BRANCH\` at $GITHUB_SHA. It is not a release and does not update itself."
