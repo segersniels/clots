@@ -8,7 +8,7 @@ Thanks for your interest in contributing to clots! This guide covers local devel
 
 ## Setup
 
-Install the prerequisites from [Installing & building](./install.md#requirements) and log in to Claude (`claude auth login`). Then:
+Install the prerequisites from [Build from source](./install.md#build-from-source) and log in to Claude (`claude auth login`). Then:
 
 ```shell
 git clone https://github.com/segersniels/clots.git

@@ -1,4 +1,4 @@
-# Installing & building
+# Running a server
 
 The clots server runs on Linux (`x64` and `arm64`) and macOS (Apple Silicon): a home server, a Mac that stays on, or a VPS.
 

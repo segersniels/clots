@@ -15,7 +15,7 @@ You never need to run or configure the sidecar manually.
 
 ## Set up on a standalone server
 
-Run `clots up` on your server (see [Installing & building](./install.md)). It prints a Tailscale sign-in link and QR code—open the link and approve the `clots` node.
+Run `clots up` on your server (see [Running a server](./install.md)). It prints a Tailscale sign-in link and QR code—open the link and approve the `clots` node.
 
 Your tailnet must have HTTPS certificates enabled. If they aren't enabled yet, `clots up` will let you know. Turn them on in the Tailscale admin console under **DNS → HTTPS Certificates**: <https://login.tailscale.com/admin/dns>.
 

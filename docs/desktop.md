@@ -35,7 +35,7 @@ When you first open Clots, it asks where your bots should run:
 
   After the setup, the app offers to connect a server on another machine as well. Its bots show next to the bots on this machine.
 
-- **Connect to a server**: Enter the Tailscale address that `clots up` printed on your server (for example `clots.your-tailnet.ts.net`). The app runs no server of its own, so this machine needs no Claude Code. See [Installing & building](./install.md) to set up a remote server.
+- **Connect to a server**: Enter the Tailscale address that `clots up` printed on your server (for example `clots.your-tailnet.ts.net`). The app runs no server of its own, so this machine needs no Claude Code. See [Running a server](./install.md) to set up a remote server.
 
 Add more servers at any time from the menu bar via **Server → Add Server…**. To run bots on this machine later, choose **Server → Run Bots on This Machine…**, or **Run bots on this device** in **Preferences**. Your servers stay in the list, and their bots work together with the bots on this machine. To start over, remove the server in **Preferences**, and the app asks again where your bots should run.
 

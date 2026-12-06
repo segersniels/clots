@@ -45,7 +45,7 @@ curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersni
 clots up
 ```
 
-`clots up` prints a Tailscale sign-in link, followed by your server's private tailnet URL. In the Clots app, choose **On another machine** and paste that address. See [Remote access with Tailscale](./docs/remote-access.md) and [Installing & building](./docs/install.md) for the full setup.
+`clots up` prints a Tailscale sign-in link, followed by your server's private tailnet URL. In the Clots app, choose **On another machine** and paste that address. See [Remote access with Tailscale](./docs/remote-access.md) and [Running a server](./docs/install.md) for the full setup.
 
 clots checks for new releases automatically and lets you update the server with one click from the sidebar.
 
@@ -63,8 +63,8 @@ Each bot has a name, a clot character (it breathes when idle, rolls a droplet wh
 ## Documentation
 
 - [**Getting started**](./docs/getting-started.md) — creating bots, projects, skills, routines, browser take-over, and shortcuts
-- [**Installing & building**](./docs/install.md) — server requirements, CLI commands, background service, and building from source
 - [**Desktop app**](./docs/desktop.md) — installing the Mac app, first-run setup, and updates
+- [**Running a server**](./docs/install.md) — a server on Linux or another Mac, CLI commands, background service, and building from source
 - [**Remote access with Tailscale**](./docs/remote-access.md) — connecting from other devices over your private tailnet
 - [**Configuration**](./docs/config.md) — environment variables, data directory layout, and permissions
 - [**Architecture**](./docs/architecture.md) — how the server, sidecar, clients, and push relay fit together
