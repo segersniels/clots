@@ -1,4 +1,10 @@
-import type { BotSkill, InvalidSkill } from "@clots/contracts";
+import {
+  knownNames,
+  MARKDOWN_CODE,
+  splitReferences,
+  type BotSkill,
+  type InvalidSkill,
+} from "@clots/contracts";
 import {
   existsSync,
   mkdirSync,
@@ -9,9 +15,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { StoredBot } from "./BotRepository.ts";
+import { claudeConfigFolder } from "./ClaudeEnvironment.ts";
 
 /**
  * Names the plugin of every bot. Claude Code calls each skill `/bot:<skill>`, and clots shows only
@@ -126,31 +133,37 @@ const skillFolders = (bot: StoredBot) => {
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
+/** Reads a SKILL.md as its frontmatter fields and its body. A file without frontmatter is all body. */
+const readSkillFile = (file: string) => {
+  const text = readFileSync(file, "utf8");
+  const parts = FRONTMATTER.exec(text);
+
+  if (parts === null) {
+    return { fields: {} as Record<string, unknown>, body: text.trim() };
+  }
+
+  // A skill can hold any YAML. A file that does not parse still shows its body.
+  let fields: unknown = null;
+  try {
+    fields = Bun.YAML.parse(parts[1]!);
+  } catch {}
+
+  return {
+    fields: (typeof fields === "object" && fields !== null ? fields : {}) as Record<
+      string,
+      unknown
+    >,
+    body: parts[2]!.trim(),
+  };
+};
+
 /** Reads the bot's own skills from their files. The folder name is the skill's name, as Claude Code sees it. */
 export const readBotSkills = (bot: StoredBot): Array<BotSkill> =>
   skillFolders(bot).map(({ name, file }) => {
-    const text = readFileSync(file, "utf8");
-    const parts = FRONTMATTER.exec(text);
+    const { fields, body } = readSkillFile(file);
+    const description = typeof fields.description === "string" ? fields.description : "";
 
-    if (parts === null) {
-      return { name, description: "", body: text.trim() };
-    }
-
-    // The bot can write any YAML. A file that does not parse still shows its body.
-    let fields: unknown = null;
-    try {
-      fields = Bun.YAML.parse(parts[1]!);
-    } catch {}
-
-    const description =
-      typeof fields === "object" &&
-      fields !== null &&
-      "description" in fields &&
-      typeof fields.description === "string"
-        ? fields.description
-        : "";
-
-    return { name, description, body: parts[2]!.trim() };
+    return { name, description, body };
   });
 
 /**
@@ -279,6 +292,63 @@ export const toOwnSkills = (bot: StoredBot, text: string) => {
   return text.replace(SKILL_REFERENCE, (reference, before: string, name: string) =>
     own.has(name) ? `${before}/${OWN_PREFIX}${name}` : reference,
   );
+};
+
+/**
+ * Finds the SKILL.md of a skill by name. The bot's own skill hides the others, and a skill of the
+ * operator hides a project skill of the same name, as in Claude Code.
+ */
+const skillFile = (bot: StoredBot, name: string) =>
+  [
+    skillsFolder(bot),
+    join(claudeConfigFolder(), "skills"),
+    join(bot.projectDirectory ?? bot.workingDirectory, ".claude", "skills"),
+  ]
+    .map((folder) => join(folder, name, "SKILL.md"))
+    .find((file) => existsSync(file));
+
+/**
+ * Adds the steps of each skill that the prompt names after its start, as `$skill` or `/skill`, but
+ * only for a skill with `disable-model-invocation`. Claude Code runs only a `/skill` that starts the
+ * prompt, and it hides such a skill from the model, so the bot cannot load it by itself.
+ */
+export const invokedSkillsNote = (bot: StoredBot, text: string, skills: Iterable<string>) => {
+  // A reference in code is only an example.
+  const prose = text.replaceAll(MARKDOWN_CODE, (code) => " ".repeat(code.length));
+  const parts = splitReferences(prose, knownNames(skills, []));
+  const names = new Set(
+    parts.flatMap((part, index) => {
+      const startsPrompt = parts.slice(0, index).every((before) => before.text.trim() === "");
+
+      if (part.reference?.kind !== "skill" || (startsPrompt && part.text.startsWith("/"))) {
+        return [];
+      }
+
+      return [part.reference.name];
+    }),
+  );
+
+  const blocks = [...names].flatMap((name) => {
+    const file = skillFile(bot, name);
+    if (file === undefined) {
+      return [];
+    }
+
+    const { fields, body } = readSkillFile(file);
+    if (fields["disable-model-invocation"] !== true) {
+      return [];
+    }
+
+    return [
+      `<skill name="${name}" location="${file}">\nReferences are relative to ${dirname(file)}.\n\n${body}\n</skill>`,
+    ];
+  });
+
+  if (blocks.length === 0) {
+    return "";
+  }
+
+  return `\n\nThe user invoked these skills. Follow their instructions:\n\n${blocks.join("\n\n")}`;
 };
 
 /** Tells a bot with skills of its own to prefer them, because the model sees both skills of a shared name. */

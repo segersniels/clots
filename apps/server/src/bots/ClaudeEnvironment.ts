@@ -43,13 +43,12 @@ export const makeClaudeEnvironment = (
   return environment;
 };
 
+/** Finds the folder where `claude` keeps its settings, skills and transcripts. */
+export const claudeConfigFolder = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+
 /** Builds the path of the folder where `claude` keeps the transcripts of one working directory. */
 const transcriptFolder = (directory: string) =>
-  join(
-    process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
-    "projects",
-    directory.replaceAll(/[^a-zA-Z0-9]/g, "-"),
-  );
+  join(claudeConfigFolder(), "projects", directory.replaceAll(/[^a-zA-Z0-9]/g, "-"));
 
 /**
  * Deletes the transcripts that `claude` kept for a bot. The folder of the notes directory belongs

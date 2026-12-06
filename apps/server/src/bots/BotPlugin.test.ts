@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,6 +7,7 @@ import {
   botPlugins,
   botSkillsSignature,
   deleteBotSkill,
+  invokedSkillsNote,
   readBotSkills,
   saveBotSkill,
   showOwnSkills,
@@ -145,4 +146,90 @@ test("a skill file without valid frontmatter still shows its body", () => {
 
   writeFileSync(file, "---\ndescription: [unclosed\n---\nSteps.");
   expect(readBotSkills(bot)).toEqual([{ name: "seo", description: "", body: "Steps." }]);
+});
+
+/** Writes a SKILL.md into `folder`, which holds one folder per skill. */
+const writeSkill = (folder: string, name: string, frontmatter: string, body: string) => {
+  mkdirSync(join(folder, name), { recursive: true });
+  writeFileSync(
+    join(folder, name, "SKILL.md"),
+    `---\nname: ${name}\n${frontmatter}---\n\n${body}\n`,
+  );
+};
+
+/** Makes a bot in a project, with an operator skills folder of its own, as Claude Code finds them. */
+const botWithSkillFolders = () => {
+  const bot = {
+    ...newBot(),
+    projectDirectory: mkdtempSync(join(tmpdir(), "clots-project-")),
+  } as StoredBot;
+  const claudeFolder = mkdtempSync(join(tmpdir(), "clots-claude-"));
+  process.env.CLAUDE_CONFIG_DIR = claudeFolder;
+
+  return {
+    bot,
+    userSkills: join(claudeFolder, "skills"),
+    projectSkills: join(bot.projectDirectory!, ".claude", "skills"),
+  };
+};
+
+/** The operator's own Claude Code folder, which the tests of invoked skills replace. */
+const ownClaudeFolder = process.env.CLAUDE_CONFIG_DIR;
+
+afterEach(() => {
+  if (ownClaudeFolder === undefined) {
+    delete process.env.CLAUDE_CONFIG_DIR;
+  } else {
+    process.env.CLAUDE_CONFIG_DIR = ownClaudeFolder;
+  }
+});
+
+/** The frontmatter line that hides a skill from the model. */
+const HIDDEN = "disable-model-invocation: true\n";
+
+test("a prompt carries the steps of a hidden skill that it names after its start", () => {
+  const { bot, userSkills } = botWithSkillFolders();
+  writeSkill(userSkills, "fast-review", `description: Review a PR.\n${HIDDEN}`, "Review the PR.");
+
+  const note = invokedSkillsNote(bot, "Overseer: $fast-review https://x/pull/1", ["fast-review"]);
+
+  expect(note).toBe(
+    `\n\nThe user invoked these skills. Follow their instructions:\n\n<skill name="fast-review" location="${join(userSkills, "fast-review", "SKILL.md")}">\nReferences are relative to ${join(userSkills, "fast-review")}.\n\nReview the PR.\n</skill>`,
+  );
+  expect(invokedSkillsNote(bot, "Then run /fast-review on it", ["fast-review"])).toBe(note);
+  expect(invokedSkillsNote(bot, "$fast-review it, and $fast-review again", ["fast-review"])).toBe(
+    note,
+  );
+});
+
+test("a prompt does not carry a skill that Claude Code or the bot loads by itself", () => {
+  const { bot, userSkills } = botWithSkillFolders();
+  writeSkill(userSkills, "fast-review", HIDDEN, "Review the PR.");
+  writeSkill(userSkills, "kiss", "", "Keep it small.");
+  const known = ["fast-review", "kiss"];
+
+  // Claude Code runs a leading `/skill` itself, and the model sees a skill without the flag.
+  expect(invokedSkillsNote(bot, "/fast-review https://x/pull/1", known)).toBe("");
+  expect(invokedSkillsNote(bot, "Use $kiss here", known)).toBe("");
+  // A reference in code, an unknown name and a path name no skill.
+  expect(invokedSkillsNote(bot, "Type `$fast-review` to start", known)).toBe("");
+  expect(invokedSkillsNote(bot, "Use $fast", known)).toBe("");
+  expect(invokedSkillsNote(bot, "See a/fast-review", known)).toBe("");
+});
+
+test("an invoked skill comes from the bot first, then the operator, then the project", () => {
+  const { bot, userSkills, projectSkills } = botWithSkillFolders();
+  writeSkill(projectSkills, "ship", HIDDEN, "The project's steps.");
+  writeSkill(projectSkills, "deploy", HIDDEN, "The project's deploy.");
+  writeSkill(userSkills, "deploy", HIDDEN, "The operator's deploy.");
+  writeSkill(userSkills, "seo", HIDDEN, "The operator's seo.");
+  writeSkill(join(bot.workingDirectory, "plugin", "skills"), "seo", HIDDEN, "The bot's seo.");
+
+  const note = invokedSkillsNote(bot, "Go: $ship, $deploy and $seo", ["ship", "deploy", "seo"]);
+
+  expect(note).toContain("The project's steps.");
+  expect(note).toContain("The operator's deploy.");
+  expect(note).not.toContain("The project's deploy.");
+  expect(note).toContain("The bot's seo.");
+  expect(note).not.toContain("The operator's seo.");
 });

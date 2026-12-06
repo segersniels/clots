@@ -70,6 +70,7 @@ import {
   botPlugins,
   botSkillsSignature,
   ensurePluginManifest,
+  invokedSkillsNote,
   OWN_SKILLS_NOTE,
   saveBotSkill,
   showOwnSkills,
@@ -2330,6 +2331,12 @@ export class BotSessions extends Context.Service<
               ? ""
               : `\n\nAttached files:\n${saved.map((file) => file.path).join("\n")}`;
           const note = yield* mentionNote(text, bot);
+          const knownSkills = yield* repository.skills(bot.id);
+          const invoked = invokedSkillsNote(
+            bot,
+            text,
+            knownSkills.map((skill) => skill.name),
+          );
           const origins: Partial<Record<MessageRole, string>> = {
             bot: "\n\n(This came from another clots bot. Answer with send_bot_message only when it needs an answer.)",
             // Without this, a bot that gets its routine's prompt can set the routine up again instead of doing it.
@@ -2348,7 +2355,7 @@ export class BotSessions extends Context.Service<
                 ...images,
                 {
                   type: "text",
-                  text: `${toOwnSkills(bot, text)}${paths}${note}${origin}${cleanup}`.trim(),
+                  text: `${toOwnSkills(bot, text)}${paths}${note}${invoked}${origin}${cleanup}`.trim(),
                 },
               ],
             },
