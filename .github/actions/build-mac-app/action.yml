@@ -1,0 +1,51 @@
+name: Build the Clots app
+description: Builds Clots.dmg and the update files, and moves them to the repository root.
+
+# A composite action cannot read secrets, so the workflow passes the Apple secrets as inputs.
+inputs:
+  version:
+    description: "Version that the app reports, such as 0.2.0"
+    required: true
+  csc-link:
+    required: false
+  csc-key-password:
+    required: false
+  apple-api-key:
+    required: false
+  apple-api-key-id:
+    required: false
+  apple-api-issuer:
+    required: false
+
+runs:
+  using: composite
+  steps:
+    # The app updates itself from the zip and latest-mac.yml. macOS installs an update only into an app
+    # with a Developer ID signature, so a build without the Apple secrets, such as in a fork, does not update itself.
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CSC_LINK: ${{ inputs.csc-link }}
+        CSC_KEY_PASSWORD: ${{ inputs.csc-key-password }}
+        APPLE_API_KEY: ${{ inputs.apple-api-key }}
+        APPLE_API_KEY_ID: ${{ inputs.apple-api-key-id }}
+        APPLE_API_ISSUER: ${{ inputs.apple-api-issuer }}
+      run: |
+        bun run --cwd apps/desktop build
+        bun run --cwd apps/desktop build:native
+        cd apps/desktop
+
+        if [[ -n "$CSC_LINK" && -n "$CSC_KEY_PASSWORD" && -n "$APPLE_API_KEY" && -n "$APPLE_API_KEY_ID" && -n "$APPLE_API_ISSUER" ]]; then
+          # notarytool reads the App Store Connect API key from a file.
+          key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY_ID.p8"
+          (umask 077 && printf '%s' "$APPLE_API_KEY" > "$key")
+          export APPLE_API_KEY="$key"
+          unsigned=()
+        else
+          echo "::warning::The Apple secrets are missing, so the app gets an ad-hoc signature and no notarization."
+          unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER
+          unsigned=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
+        fi
+
+        bunx electron-builder --mac --publish never -c.extraMetadata.version="$VERSION" "${unsigned[@]}"
+        mv release/Clots.dmg release/*.zip release/*.blockmap release/latest-mac.yml ../..
