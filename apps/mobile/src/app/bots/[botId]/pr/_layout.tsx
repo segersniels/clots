@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
-import { useStatusBarStyle } from "@/hooks/use-status-bar-style";
 
 /** Opens the review sheet on its first page, also when a link opens a file in it. */
 export const unstable_settings = { initialRouteName: "index" };
