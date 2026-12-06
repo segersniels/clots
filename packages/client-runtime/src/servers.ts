@@ -1158,6 +1158,8 @@ export const makeServers = (options: {
       forBot(botId).commentOnPullRequest(botId, ref, body),
     reviewPullRequest: (botId, ref, event, body) =>
       forBot(botId).reviewPullRequest(botId, ref, event, body),
+    submitPullRequestReview: (botId, ref, event, body, comments) =>
+      forBot(botId).submitPullRequestReview(botId, ref, event, body, comments),
     listPullRequestReviewerCandidates: (botId, ref) =>
       forBot(botId).listPullRequestReviewerCandidates(botId, ref),
     requestPullRequestReviewer: (botId, ref, login) =>

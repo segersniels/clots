@@ -19,6 +19,7 @@ import {
   type GitHubPerson,
   type PullRequest,
   type PullRequestRef,
+  type PullRequestReviewComment,
   type UpdateInfo,
   type Account,
   type MessageHit,
@@ -158,6 +159,14 @@ export interface ClotsClient {
     ref: PullRequestRef,
     event: "approve" | "request_changes",
     body: string,
+  ): Promise<PullRequest>;
+  /** Sends a review with comments on lines of the diff. */
+  submitPullRequestReview(
+    botId: BotId,
+    ref: PullRequestRef,
+    event: "approve" | "request_changes" | "comment",
+    body: string,
+    comments: ReadonlyArray<PullRequestReviewComment>,
   ): Promise<PullRequest>;
   /** Lists the people who can be asked to review the pull request, without its author. */
   listPullRequestReviewerCandidates(
@@ -552,6 +561,8 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
       call((rpc) => rpc.CommentOnPullRequest({ ref, body })),
     reviewPullRequest: (_botId, ref, event, body) =>
       call((rpc) => rpc.ReviewPullRequest({ ref, event, body })),
+    submitPullRequestReview: (_botId, ref, event, body, comments) =>
+      call((rpc) => rpc.SubmitPullRequestReview({ ref, event, body, comments })),
     listPullRequestReviewerCandidates: (_botId, ref) =>
       call((rpc) => rpc.ListPullRequestReviewerCandidates({ ref })),
     requestPullRequestReviewer: (_botId, ref, login) =>
