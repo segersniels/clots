@@ -7,15 +7,13 @@ The clots server runs on Linux (`x64` and `arm64`) and macOS (Apple Silicon): a 
 
 ## Requirements
 
-| Tool | Version | Needed for |
-| --- | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/setup) | Current | Running bots (every bot is a Claude Code session) |
-| [Bun](https://bun.sh) | 1.4+ | Building or running from source only |
-| [Go](https://go.dev/dl/) | 1.27+ | Building the Tailscale sidecar from source only |
+- **[Claude Code](https://code.claude.com/docs/en/setup)**: every bot is a Claude Code session.
+- **A Claude subscription**: Pro, Max, Team, or Enterprise. clots uses your Claude login only, no API keys.
 
-- **Claude subscription**: Pro, Max, Team, or Enterprise. clots uses your Claude subscription login only (no API keys).
-- **Linux on ARM (`arm64`)**: Install Chromium with your package manager (for example `sudo apt install chromium`). On other platforms, clots downloads Chrome for Testing automatically if Chrome/Chromium isn't installed, but Chrome for Testing has no Linux ARM build.
-- **Running from a git checkout**: You also need Node.js on `PATH` for the bots' browser tool.
+That is all. The `clots` binary needs no Bun or Node, and it downloads a browser for your bots if the machine has no Chrome or Chromium.
+
+> [!NOTE]
+> **Linux on ARM (`arm64`)**: install Chromium yourself, for example with `sudo apt install chromium`. clots cannot download a browser there, because Chrome for Testing has no Linux ARM build.
 
 ## 1. Log in to Claude
 
@@ -49,6 +47,8 @@ clots-linux-x64/clots install
 ```
 
 ### Build from source
+
+Building needs [Bun](https://bun.sh) 1.4+ and [Go](https://go.dev/dl/) 1.27+. To run the server from a git checkout without building, you also need Node.js on `PATH` for the bots' browser tool.
 
 ```shell
 git clone https://github.com/segersniels/clots.git
