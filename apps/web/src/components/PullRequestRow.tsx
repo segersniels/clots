@@ -92,7 +92,7 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
         <div className="flex flex-col gap-3 px-3 pb-3">
           {pull.body.trim() !== "" && (
             <div className={`line-clamp-6 text-sm ${HANGING_LISTS}`}>
-              <Markdown botId={botId} references={NO_REFERENCES}>
+              <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
                 {pull.body}
               </Markdown>
             </div>

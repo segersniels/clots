@@ -7,10 +7,18 @@ import {
   type KnownNames,
 } from "@clots/client-runtime";
 import type { BotId, BotSummary } from "@clots/contracts";
+import {
+  InfoIcon,
+  LightbulbIcon,
+  MessageSquareWarningIcon,
+  OctagonAlertIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import type { ComponentProps } from "react";
 import {
   Streamdown,
   defaultComponents,
+  defaultRehypePlugins,
   defaultRemarkPlugins,
   useIsCodeFenceIncomplete,
   type ExtraProps,
@@ -99,6 +107,84 @@ const stripFileScheme = (node: MarkdownNode) => {
   node.children?.forEach(stripFileScheme);
 };
 
+/** The look of each GitHub alert, such as `> [!WARNING]`, as GitHub shows it. */
+const ALERTS = {
+  note: {
+    title: "Note",
+    Icon: InfoIcon,
+    color: "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400",
+  },
+  tip: { title: "Tip", Icon: LightbulbIcon, color: "border-success text-success" },
+  important: {
+    title: "Important",
+    Icon: MessageSquareWarningIcon,
+    color: "border-violet-600 text-violet-600 dark:border-violet-400 dark:text-violet-400",
+  },
+  warning: {
+    title: "Warning",
+    Icon: TriangleAlertIcon,
+    color: "border-amber-600 text-amber-600 dark:border-amber-400 dark:text-amber-400",
+  },
+  caution: {
+    title: "Caution",
+    Icon: OctagonAlertIcon,
+    color: "border-destructive text-destructive",
+  },
+} as const;
+
+/** Matches the marker that starts a GitHub alert, and the line break after it. */
+const ALERT_MARKER = /^\[!(note|tip|important|warning|caution)\]\s*/i;
+
+/** A node of the HTML tree, with only the fields that the alert walk reads. */
+interface HtmlNode {
+  readonly type: string;
+  readonly tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  readonly children?: ReadonlyArray<HtmlNode>;
+}
+
+/**
+ * Marks each quote that starts with a GitHub alert marker, and takes the marker out of its text.
+ * It runs after the sanitizer, which would take the mark away.
+ */
+const markAlerts = (node: HtmlNode) => {
+  node.children?.forEach(markAlerts);
+
+  const paragraph =
+    node.tagName === "blockquote"
+      ? node.children?.find((child) => child.type === "element")
+      : undefined;
+  const text = paragraph?.tagName === "p" ? paragraph.children?.[0] : undefined;
+  const value = text?.type === "text" ? (text.value ?? "") : "";
+  const marker = ALERT_MARKER.exec(value);
+  if (marker === null || text === undefined) {
+    return;
+  }
+
+  text.value = value.slice(marker[0].length);
+  node.properties = { ...node.properties, dataAlert: marker[1]!.toLowerCase() };
+};
+
+/**
+ * Places an image on its line as GitHub does. GitHub keeps the old `align` attribute, and the
+ * browser reads `middle` as the middle of the image on the baseline of the text.
+ */
+const verticalAlignOf = (align: string | undefined) => {
+  if (align === undefined) {
+    return "baseline";
+  }
+
+  if (align === "middle") {
+    return "-webkit-baseline-middle";
+  }
+
+  return align === "absmiddle" ? "middle" : align;
+};
+
+/** The HTML plugins of a message: Streamdown's own, then the alert marks. */
+const REHYPE_PLUGINS = [...Object.values(defaultRehypePlugins), () => markAlerts];
+
 /**
  * The markdown plugins of a message. Streamdown blocks a `file://` address before the image
  * component sees it, and a bot names a file on its host with or without that scheme.
@@ -130,6 +216,26 @@ function MarkdownMedia({ botId, src, alt }: { botId: BotId; src: string; alt: st
   );
 }
 
+/** Shows a GitHub alert as GitHub does: a colored edge and a title with its icon. Other quotes stay quotes. */
+function MarkdownQuote({ children, ...props }: ComponentProps<"blockquote"> & ExtraProps) {
+  const kind = (props as { "data-alert"?: keyof typeof ALERTS })["data-alert"];
+  if (kind === undefined) {
+    return <defaultComponents.blockquote {...props}>{children}</defaultComponents.blockquote>;
+  }
+
+  const alert = ALERTS[kind];
+
+  return (
+    <div className={`my-4 border-l-2 pl-4 ${alert.color}`}>
+      <p className="flex items-center gap-2 font-medium">
+        <alert.Icon className="size-4" />
+        {alert.title}
+      </p>
+      <div className="text-foreground">{children}</div>
+    </div>
+  );
+}
+
 /**
  * Renders a message as markdown, with each reference to a known skill or bot as a chip. A bot reply
  * also shows the images and videos that the bot embeds. A message that the operator `typed` keeps
@@ -141,6 +247,7 @@ export function Markdown({
   references,
   typed = false,
   showsMedia = !typed,
+  fromGitHub = false,
 }: {
   children: string;
   botId: BotId;
@@ -148,6 +255,8 @@ export function Markdown({
   typed?: boolean;
   /** Shows the images and videos that the message embeds. A message from another bot embeds them as a reply does. */
   showsMedia?: boolean;
+  /** The text comes from GitHub, so its images show as GitHub shows them: in the text, at their own size. */
+  fromGitHub?: boolean;
 }) {
   const { markdown, chips } = prepareReferences(children, references.known, typed);
 
@@ -169,8 +278,30 @@ export function Markdown({
     return <ReferenceChip kind={chip.kind} name={chip.name} bot={bot} />;
   };
 
-  const img = ({ src, alt }: ComponentProps<"img"> & ExtraProps) =>
-    typeof src === "string" && <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
+  /** Draws an embedded image. A bot's image opens in a frame, and GitHub's image keeps its own size in the text. */
+  const image = ({ src, alt, width, height, ...props }: ComponentProps<"img"> & ExtraProps) => {
+    if (typeof src !== "string") {
+      return null;
+    }
+
+    if (!fromGitHub) {
+      return <MarkdownMedia botId={botId} src={src} alt={alt ?? ""} />;
+    }
+
+    // Tailwind's base styles set the height and the vertical alignment of each image, so the HTML's values go in the style.
+    return (
+      <img
+        src={src}
+        alt={alt ?? ""}
+        style={{
+          width: width === undefined ? undefined : Number(width),
+          height: height === undefined ? undefined : Number(height),
+          verticalAlign: verticalAlignOf((props as { align?: string }).align),
+        }}
+        className="inline max-w-full"
+      />
+    );
+  };
 
   /** Opens a link to a pull request in the review window. All other links open as before. */
   const a = (props: ComponentProps<"a"> & ExtraProps) => {
@@ -192,7 +323,12 @@ export function Markdown({
     <Streamdown
       controls={false}
       remarkPlugins={REMARK_PLUGINS}
-      components={showsMedia ? { code: ChipOrCode, img, a } : { code: ChipOrCode, a }}
+      rehypePlugins={REHYPE_PLUGINS}
+      components={
+        showsMedia
+          ? { code: ChipOrCode, img: image, a, blockquote: MarkdownQuote }
+          : { code: ChipOrCode, a, blockquote: MarkdownQuote }
+      }
     >
       {markdown}
     </Streamdown>

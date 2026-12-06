@@ -60,7 +60,7 @@ function ThreadComment({ botId, comment }: { botId: BotId; comment: PullRequestC
     <div className="px-3 pt-2.5 not-first:mt-2.5 not-first:border-t not-first:border-foreground/7">
       <CommentHead author={comment.author} createdAt={comment.createdAt} />
       <div className="mt-0.5 break-words">
-        <Markdown botId={botId} references={NO_REFERENCES}>
+        <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
           {comment.body}
         </Markdown>
       </div>

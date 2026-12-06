@@ -265,7 +265,7 @@ function Conversation({
           </CommentHead>
           {item.body.trim() !== "" && (
             <div className="mt-0.5 break-words">
-              <Markdown botId={botId} references={NO_REFERENCES}>
+              <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
                 {item.body}
               </Markdown>
             </div>
@@ -469,7 +469,7 @@ function WindowBody({
                   {pull.body.trim() === "" ? (
                     <p className="text-muted-foreground">No description.</p>
                   ) : (
-                    <Markdown botId={botId} references={NO_REFERENCES}>
+                    <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
                       {pull.body}
                     </Markdown>
                   )}
