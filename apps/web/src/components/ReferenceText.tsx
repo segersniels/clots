@@ -1,8 +1,33 @@
 import { Character } from "@clots/character";
 import type { BotSummary } from "@clots/contracts";
-import { BoxIcon } from "lucide-react";
+import { BoxIcon, GitPullRequestIcon, MessageSquareIcon } from "lucide-react";
 
-import { splitReferences, type KnownNames, type ReferenceKind } from "@clots/client-runtime";
+import {
+  splitReferences,
+  type KnownNames,
+  type PullRequestChip,
+  type ReferenceKind,
+} from "@clots/client-runtime";
+
+/**
+ * Shows a pull request, or lines of one of its files, as a chip, in a message and in the composer
+ * alike. It has the shape of a reference chip, in green for a pull request and blue for lines.
+ */
+export function PullRequestChipLabel({ chip }: { chip: PullRequestChip }) {
+  const Icon = chip.kind === "pull" ? GitPullRequestIcon : MessageSquareIcon;
+  const color =
+    chip.kind === "pull" ? "bg-success/15 text-success" : "bg-attention/15 text-attention";
+
+  return (
+    <span
+      data-chip
+      className={`inline-flex items-baseline gap-1 rounded-md px-1 font-medium ${color}`}
+    >
+      <Icon className="size-3.5 shrink-0 translate-y-0.5" aria-hidden />
+      {chip.label}
+    </span>
+  );
+}
 
 /**
  * Shows a reference to a skill or a bot as a chip, in a message and in the composer alike. The chip

@@ -3,6 +3,7 @@ import {
   CHIP_MARK,
   prepareReferences,
   isPullRequestPage,
+  pullRequestChipOf,
   pullRequestsIn,
   readMediaSource,
   type KnownNames,
@@ -39,7 +40,7 @@ import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { servers } from "../client.ts";
 import { ImageAttachment } from "./MessageAttachments.tsx";
 import { PullRequestLink } from "./PullRequestLink.tsx";
-import { ReferenceChip } from "./ReferenceText.tsx";
+import { PullRequestChipLabel, ReferenceChip } from "./ReferenceText.tsx";
 
 /** The known skills and bots, so that the references in a message show as chips. */
 interface References {
@@ -304,10 +305,31 @@ export function Markdown({
     );
   };
 
-  /** Opens a link to a pull request in the review window. All other links, such as one to a comment, open as before. */
+  /**
+   * Opens a link to a pull request in the right pane. A chip that the composer wrote opens there too,
+   * at its file for lines. All other links, such as one to a comment, open as before.
+   */
   const a = (props: ComponentProps<"a"> & ExtraProps) => {
-    const link = <defaultComponents.a {...props} />;
     const href = props.href ?? "";
+    const chip =
+      typeof props.children === "string" ? pullRequestChipOf(props.children, href) : null;
+
+    if (chip !== null) {
+      return (
+        <PullRequestLink
+          botId={botId}
+          pullRef={chip.ref}
+          url={href}
+          file={chip.kind === "lines" ? chip.path : null}
+        >
+          <defaultComponents.a {...props} className="no-underline">
+            <PullRequestChipLabel chip={chip} />
+          </defaultComponents.a>
+        </PullRequestLink>
+      );
+    }
+
+    const link = <defaultComponents.a {...props} />;
     const [pullRef] = pullRequestsIn(href);
     if (pullRef === undefined || !isPullRequestPage(href)) {
       return link;

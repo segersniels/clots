@@ -14,6 +14,13 @@ import { saveLastBot } from "@/lib/last-bot";
 import { readPaneOpen, readPaneWidth, savePaneOpen, savePaneWidth } from "@/lib/pane-width";
 
 import { client, useStore } from "../client.ts";
+import {
+  closePullRequest,
+  openPullRequestNow,
+  useOpenPullRequest,
+  type OpenPullRequest,
+} from "../pull-requests.ts";
+import { PullRequestPane } from "../components/PullRequestPane.tsx";
 import { BotIdentity, BotInstructions } from "../components/BotSettings.tsx";
 import { BrowserPane } from "../components/BrowserPane.tsx";
 import { Chat } from "../components/Chat.tsx";
@@ -39,6 +46,21 @@ const DETAILS_WIDTH_KEY = "clots.detailsWidth";
 
 /** The storage key of whether the operator left the details pane open. */
 const DETAILS_OPEN_KEY = "clots.detailsOpen";
+
+/** The width of the pull request pane in pixels until the operator drags its divider. */
+const DEFAULT_PULL_WIDTH = 640;
+
+/** The storage key of the pull request pane width that the operator chose. */
+const PULL_WIDTH_KEY = "clots.prWidth";
+
+/** The width limits of each right pane. A diff needs more room than the details. */
+const PANE_LIMITS = {
+  details: { min: 256, max: 560, defaultWidth: DEFAULT_DETAILS_WIDTH, key: DETAILS_WIDTH_KEY },
+  pull: { min: 480, max: 960, defaultWidth: DEFAULT_PULL_WIDTH, key: PULL_WIDTH_KEY },
+} as const;
+
+/** What the right column shows. One pane shows at a time. */
+type Pane = keyof typeof PANE_LIMITS;
 
 /** The window width from which the details pane is a column beside the chat. It matches the Tailwind `lg` breakpoint. */
 const WIDE_WINDOW = "(min-width: 64rem)";
@@ -72,6 +94,47 @@ function ReadOpenBot({ botId }: { botId: BotId }) {
   return null;
 }
 
+/** Closes the pull request pane of another bot when a bot opens, because that pull request belongs to the other chat. */
+function CloseOtherPull({ botId }: { botId: BotId }) {
+  useMountEffect(() => {
+    const open = openPullRequestNow();
+    if (open !== null && open.botId !== botId) {
+      closePullRequest();
+    }
+  });
+
+  return null;
+}
+
+/**
+ * Brings the right column to the width of the pane that shows, or closes it. The key mounts it on
+ * each change of pane, so each change moves the column once.
+ */
+function PaneSizer({
+  pane,
+  width,
+  panel,
+}: {
+  pane: Pane | null;
+  width: number;
+  panel: ReturnType<typeof usePanelRef>;
+}) {
+  useMountEffect(() => {
+    // The group takes the limits of the new pane after this render, so the resize waits a frame.
+    const frame = requestAnimationFrame(() => {
+      if (pane === null) {
+        panel.current?.collapse();
+      } else {
+        panel.current?.resize(width);
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return null;
+}
+
 /** Forgets a bot that is gone, for example deleted on another device, and goes home. */
 function LeaveMissingBot() {
   const navigate = useNavigate();
@@ -91,6 +154,7 @@ function BotPage() {
   return (
     <>
       <ReadOpenBot key={botId} botId={botId} />
+      <CloseOtherPull key={`pull-${botId}`} botId={botId} />
       <BotView botId={botId} />
     </>
   );
@@ -103,18 +167,56 @@ function BotView({ botId }: { botId: BotId }) {
   const bot = bots.find((candidate) => candidate.id === botId);
   const wide = useMediaQuery(WIDE_WINDOW);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const details = usePanelRef();
+  const panel = usePanelRef();
+  const openPull = useOpenPullRequest();
+  const shownPull = openPull?.botId === botId ? openPull : null;
   // The pane opens as the operator left it. On a narrow window it would cover the chat, so it starts closed there.
   const [detailsOpen, setDetailsOpen] = useState(() => wide && readPaneOpen(DETAILS_OPEN_KEY));
-  // The content stays mounted while the pane closes, and leaves when the pane is gone.
-  const [detailsMounted, setDetailsMounted] = useState(detailsOpen);
-  // The column animates only when it opens, closes or resets. During a drag it follows the pointer at once.
+  // A pull request takes the column from the details. The details come back only by the bot pill.
+  let pane: Pane | null = null;
+  if (shownPull !== null) {
+    pane = "pull";
+  } else if (detailsOpen) {
+    pane = "details";
+  }
+
+  // The content stays mounted while the column closes, and leaves when the column is gone.
+  const [mountedPane, setMountedPane] = useState(pane);
+  const [lastPull, setLastPull] = useState<OpenPullRequest | null>(shownPull);
+  // The column animates only when it opens, closes, swaps or resets. During a drag it follows the pointer at once.
   const [animating, setAnimating] = useState(false);
   // The pane renders with the width after the last drag. The ref follows the pointer, so a drag does not render the whole page on each move.
-  const [settledDetailsWidth, setSettledDetailsWidth] = useState(() =>
-    readPaneWidth(DETAILS_WIDTH_KEY, DEFAULT_DETAILS_WIDTH),
-  );
-  const detailsWidth = useRef(settledDetailsWidth);
+  const [settledWidths, setSettledWidths] = useState(() => ({
+    details: readPaneWidth(DETAILS_WIDTH_KEY, DEFAULT_DETAILS_WIDTH),
+    pull: readPaneWidth(PULL_WIDTH_KEY, DEFAULT_PULL_WIDTH),
+  }));
+  const widths = useRef(settledWidths);
+  const [previousPane, setPreviousPane] = useState(pane);
+
+  if (shownPull !== null && shownPull !== lastPull) {
+    setLastPull(shownPull);
+  }
+
+  if (previousPane !== pane) {
+    setPreviousPane(pane);
+    if (pane !== null) {
+      setMountedPane(pane);
+    }
+
+    // A pull request closes the details, so closing it leaves the column closed.
+    if (pane === "pull" && detailsOpen) {
+      setDetailsOpen(false);
+    }
+
+    // A narrow window slides the pane with CSS alone. Without the animation no transition ends, so the content leaves at once.
+    if (wide && reduceMotion && pane === null) {
+      setMountedPane(null);
+    }
+
+    if (wide && !reduceMotion) {
+      setAnimating(true);
+    }
+  }
 
   // A bot that the operator just created asks for its instructions in its thread, with the caret there.
   const [createdBotId, setCreatedBotId] = useState<BotId | null>(null);
@@ -122,34 +224,15 @@ function BotView({ botId }: { botId: BotId }) {
     setCreatedBotId(botId);
   }
 
+  /** Opens the details, or closes them when they show. They take the place of a pull request. */
   const toggleDetails = () => {
-    const open = !detailsOpen;
-    if (open) {
-      setDetailsMounted(true);
+    const open = pane !== "details";
+    if (shownPull !== null) {
+      closePullRequest();
     }
 
     setDetailsOpen(open);
     savePaneOpen(DETAILS_OPEN_KEY, open);
-
-    // A narrow window slides the pane with CSS alone.
-    if (!wide) {
-      return;
-    }
-
-    // Without the animation no transition ends, so the content leaves at once.
-    if (reduceMotion && !open) {
-      setDetailsMounted(false);
-    }
-
-    if (!reduceMotion) {
-      setAnimating(true);
-    }
-
-    if (open) {
-      details.current?.resize(detailsWidth.current);
-    } else {
-      details.current?.collapse();
-    }
   };
 
   // The bot is gone, for example deleted on another device, so the app forgets it and goes home.
@@ -162,41 +245,46 @@ function BotView({ botId }: { botId: BotId }) {
     return null;
   }
 
+  // The limits of the pane that shows, or of the one that is closing.
+  const sizedPane = pane ?? mountedPane ?? "details";
+  const limits = PANE_LIMITS[sizedPane];
+
   /** Brings the pane back to its default width, as a double-click on the divider does in most apps. */
-  const resetDetailsWidth = () => {
-    if (Math.round(details.current?.getSize().inPixels ?? 0) === DEFAULT_DETAILS_WIDTH) {
+  const resetPaneWidth = () => {
+    if (Math.round(panel.current?.getSize().inPixels ?? 0) === limits.defaultWidth) {
       return;
     }
 
-    detailsWidth.current = DEFAULT_DETAILS_WIDTH;
-    setSettledDetailsWidth(DEFAULT_DETAILS_WIDTH);
-    savePaneWidth(DETAILS_WIDTH_KEY, DEFAULT_DETAILS_WIDTH);
+    widths.current = { ...widths.current, [sizedPane]: limits.defaultWidth };
+    setSettledWidths(widths.current);
+    savePaneWidth(limits.key, limits.defaultWidth);
     if (!reduceMotion) {
       setAnimating(true);
     }
 
-    details.current?.resize(DEFAULT_DETAILS_WIDTH);
+    panel.current?.resize(limits.defaultWidth);
   };
 
-  const followDetailsWidth = ({ inPixels }: PanelSize) => {
+  const followPaneWidth = ({ inPixels }: PanelSize) => {
     // The sizes during an animation are steps on the way, not a width that the operator chose.
     if (animating) {
       return;
     }
 
     // A drag past the minimum width closes the pane.
-    if (inPixels === 0 && detailsOpen) {
+    if (inPixels === 0 && pane === "pull") {
+      closePullRequest();
+    } else if (inPixels === 0 && pane === "details") {
       setDetailsOpen(false);
-      setDetailsMounted(false);
       savePaneOpen(DETAILS_OPEN_KEY, false);
     }
 
-    if (inPixels === 0) {
+    if (inPixels === 0 || pane === null) {
       return;
     }
 
-    detailsWidth.current = inPixels;
-    savePaneWidth(DETAILS_WIDTH_KEY, inPixels);
+    widths.current = { ...widths.current, [pane]: inPixels };
+    savePaneWidth(PANE_LIMITS[pane].key, inPixels);
   };
 
   const finishTransition = (event: TransitionEvent) => {
@@ -209,8 +297,8 @@ function BotView({ botId }: { botId: BotId }) {
       setAnimating(false);
     }
 
-    if ((columnMoved || paneSlid) && !detailsOpen) {
-      setDetailsMounted(false);
+    if ((columnMoved || paneSlid) && pane === null) {
+      setMountedPane(null);
     }
   };
 
@@ -232,7 +320,7 @@ function BotView({ botId }: { botId: BotId }) {
 
         <Button
           variant="secondary"
-          aria-expanded={detailsOpen}
+          aria-expanded={pane === "details"}
           aria-controls="bot-details"
           className="col-start-2 gap-2 rounded-full px-2.5 font-medium"
           onClick={toggleDetails}
@@ -272,7 +360,7 @@ function BotView({ botId }: { botId: BotId }) {
         </Button>
       </header>
 
-      {detailsMounted && (
+      {mountedPane === "details" && (
         <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-5 px-3 pb-4">
             {/* The screen brings its own space above it, so a closed screen leaves no gap under the name. */}
@@ -289,6 +377,13 @@ function BotView({ botId }: { botId: BotId }) {
     </>
   );
 
+  const paneContent =
+    mountedPane === "pull" && lastPull !== null ? (
+      <PullRequestPane open={lastPull} onClose={closePullRequest} />
+    ) : (
+      detailsContent
+    );
+
   // On a narrow window the pane has no column. It slides over the chat.
   if (!wide) {
     return (
@@ -297,14 +392,14 @@ function BotView({ botId }: { botId: BotId }) {
 
         <aside
           id="bot-details"
-          inert={!detailsOpen}
-          className={`absolute inset-y-0 right-0 w-full overflow-hidden bg-background transition-[translate,opacity] duration-300 ease-drawer motion-reduce:duration-200 sm:w-72 ${
-            detailsOpen
+          inert={pane === null}
+          className={`absolute inset-y-0 right-0 z-20 w-full overflow-hidden bg-background transition-[translate,opacity] duration-300 ease-drawer motion-reduce:duration-200 ${mountedPane === "pull" ? "" : "sm:w-72"} ${
+            pane !== null
               ? ""
               : "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0"
           }`}
         >
-          <div className="flex h-full w-full flex-col border-l">{detailsContent}</div>
+          <div className="flex h-full w-full flex-col border-l">{paneContent}</div>
         </aside>
       </div>
     );
@@ -314,44 +409,50 @@ function BotView({ botId }: { botId: BotId }) {
     // On a wide window the pane is a column that grows, so the chat makes room at the same pace.
     <ResizablePanelGroup
       onTransitionEnd={finishTransition}
-      onLayoutChanged={() => setSettledDetailsWidth(detailsWidth.current)}
+      onLayoutChanged={() => setSettledWidths(widths.current)}
       className={animating ? "*:transition-[flex-grow] *:duration-300 *:ease-drawer" : ""}
     >
       <ResizablePanel id="chat" minSize={360}>
         {chat}
       </ResizablePanel>
       <ResizableHandle
-        disabled={!detailsOpen}
+        disabled={pane === null}
         disableDoubleClick
-        onDoubleClick={resetDetailsWidth}
-        className={detailsOpen ? "" : "invisible"}
+        onDoubleClick={resetPaneWidth}
+        className={pane === null ? "invisible" : ""}
       />
       {/* The pane keeps its width in pixels when the window changes size. */}
       <ResizablePanel
         id="details"
-        panelRef={details}
+        panelRef={panel}
         collapsible
         collapsedSize={0}
-        defaultSize={detailsOpen ? settledDetailsWidth : 0}
-        minSize={256}
-        maxSize={560}
+        defaultSize={pane === null ? 0 : settledWidths[pane]}
+        minSize={limits.min}
+        maxSize={limits.max}
         groupResizeBehavior="preserve-pixel-size"
-        onResize={followDetailsWidth}
+        onResize={followPaneWidth}
       >
         <aside
           id="bot-details"
-          inert={!detailsOpen}
+          inert={pane === null}
           className="h-full w-full overflow-hidden bg-background"
         >
           {/* While the column grows or shrinks, the content keeps its width, so it does not reflow on each frame. */}
           <div
             className="flex h-full flex-col"
-            style={{ width: animating ? settledDetailsWidth : "100%" }}
+            style={{ width: animating ? settledWidths[sizedPane] : "100%" }}
           >
-            {detailsContent}
+            {paneContent}
           </div>
         </aside>
       </ResizablePanel>
+      <PaneSizer
+        key={pane ?? "closed"}
+        pane={pane}
+        width={settledWidths[sizedPane]}
+        panel={panel}
+      />
     </ResizablePanelGroup>
   );
 }

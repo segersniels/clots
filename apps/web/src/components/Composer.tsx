@@ -27,6 +27,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
 import { drafts, saveDraft } from "../drafts.ts";
+import { followChatInserts } from "../pull-requests.ts";
 import { addSentMessage, confirmSentMessage, dropSentMessage } from "../sent-messages.ts";
 import { BackgroundTasks } from "./BackgroundTasks.tsx";
 import { StopLine } from "./StopLine.tsx";
@@ -107,6 +108,11 @@ export function Composer({
 
   // A draft that another window saved comes without its files, so the composer counts them again when it opens.
   useMountEffect(() => keepDraft(draft, files));
+
+  // A comment from the pull request pane lands in the field as chips and text, to go with the next message.
+  useMountEffect(() =>
+    followChatInserts(botId, (insert) => field.current?.addPullRequestComment(insert)),
+  );
 
   /** Takes the text that the operator types. A send changes the files before it renders, so the kept files are the current ones. */
   const changeText = (text: string) => {

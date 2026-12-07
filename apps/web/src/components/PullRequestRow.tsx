@@ -4,7 +4,12 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { usePullRequest } from "../pull-requests.ts";
+import {
+  isSamePullRequest,
+  openPullRequest,
+  useOpenPullRequest,
+  usePullRequest,
+} from "../pull-requests.ts";
 import { Collapse } from "./Collapse.tsx";
 import { Markdown } from "./Markdown.tsx";
 import {
@@ -18,18 +23,16 @@ import {
   useHideTests,
 } from "./PullRequestParts.tsx";
 import { Avatar } from "./PullRequestThread.tsx";
-import { PullRequestWindow } from "./PullRequestWindow.tsx";
 
 /**
  * Shows a pull request that a bot named, under its reply. The chevron opens the description, the
- * files and the review buttons in place. A click on the rest opens the review window.
+ * files and the review buttons in place. A click on the rest opens the pull request in the right pane.
  */
 export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: PullRequestRef }) {
   const state = usePullRequest(botId, pullRef);
   const [hideTests] = useHideTests();
   const [expanded, setExpanded] = useState(false);
-  const [windowOpen, setWindowOpen] = useState(false);
-  const [openFile, setOpenFile] = useState<string | null>(null);
+  const openPull = useOpenPullRequest();
 
   // A server without the call, or a pull request that GitHub does not show, keeps only the link in the reply.
   if (state.status !== "loaded") {
@@ -39,18 +42,18 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
   const { pull } = state;
   const { files, additions, deletions } = shownFiles(pull, hideTests);
 
-  const openWindow = (path: string | null) => {
-    setOpenFile(path);
-    setWindowOpen(true);
-  };
+  const inPane =
+    openPull !== null && openPull.botId === botId && isSamePullRequest(openPull.ref, pull.ref);
 
   return (
-    <div className="w-full max-w-[min(100%,560px)] rounded-xl bg-muted/60 transition-opacity duration-200 ease-out starting:opacity-0">
+    <div
+      className={`w-full max-w-[min(100%,560px)] rounded-xl transition-[opacity,background-color] duration-200 ease-out starting:opacity-0 ${inPane ? "bg-muted" : "bg-muted/60"}`}
+    >
       <div className="flex items-center gap-1 pr-2">
         <Button
           variant="ghost"
           className="h-auto min-w-0 flex-1 justify-start gap-3 rounded-xl px-3 py-2.5 text-left font-normal hover:bg-transparent"
-          onClick={() => openWindow(null)}
+          onClick={() => openPullRequest(botId, pull.ref)}
         >
           <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
@@ -104,7 +107,7 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
                 variant="ghost"
                 size="sm"
                 className="justify-start gap-2 px-1.5 font-normal"
-                onClick={() => openWindow(file.path)}
+                onClick={() => openPullRequest(botId, pull.ref, file.path)}
               >
                 <FileIcon className="size-3.5 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-left">
@@ -119,14 +122,6 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
           </div>
         </div>
       </Collapse>
-
-      <PullRequestWindow
-        botId={botId}
-        pull={pull}
-        open={windowOpen}
-        initialFile={openFile}
-        onOpenChange={setWindowOpen}
-      />
     </div>
   );
 }

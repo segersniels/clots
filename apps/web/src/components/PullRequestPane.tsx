@@ -10,6 +10,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ExternalLinkIcon,
+  FlaskConicalIcon,
+  FlaskConicalOffIcon,
   GitPullRequestIcon,
   MessageCircleIcon,
   XIcon,
@@ -17,8 +19,6 @@ import {
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-// oxlint-disable-next-line no-restricted-imports -- The review window has its own layout, like the browser window.
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,7 +26,13 @@ import { useHighlighter } from "@/hooks/use-highlighted-code";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { loadPullRequest, usePendingComments, writePullRequest } from "../pull-requests.ts";
+import {
+  loadPullRequest,
+  usePendingComments,
+  usePullRequest,
+  writePullRequest,
+  type OpenPullRequest,
+} from "../pull-requests.ts";
 import { Markdown } from "./Markdown.tsx";
 import {
   ChecksIcon,
@@ -42,10 +48,8 @@ import { CommentBox, PendingCard } from "./PullRequestLineComments.tsx";
 import { Reviewers } from "./PullRequestReviewers.tsx";
 import { Avatar, CommentHead, ThreadCard } from "./PullRequestThread.tsx";
 
-/** What the main area shows: the description, the conversation, or one file. */
-type Section =
-  | { readonly kind: "description" | "conversation" }
-  | { readonly kind: "file"; readonly path: string };
+/** The tabs of the pane. */
+type Tab = "description" | "conversation" | "files";
 
 /** A small count, such as the open threads of a file. */
 function CountPill({ count }: { count: number }) {
@@ -56,20 +60,12 @@ function CountPill({ count }: { count: number }) {
   );
 }
 
-const openThreadsOf = (pull: PullRequest, path: string) =>
-  pull.threads.filter((thread) => thread.path === path && !thread.resolved && !thread.outdated)
-    .length;
-
 /** Says how long ago the pull request opened, in the short form of the comment times. */
 const openedAgo = (createdAt: number) => {
   const age = formatAge(createdAt);
 
   return age === "now" ? "now" : `${age} ago`;
 };
-
-/** The class of a row in the left nav. The selected row gets the sidebar fill. */
-const navRow = (selected: boolean) =>
-  `h-[30px] w-full justify-start gap-2 rounded-lg px-2 text-[0.8125rem] font-normal ${selected ? "bg-sidebar-accent hover:bg-sidebar-accent" : ""}`;
 
 /** Shows the pull request's own number, which opens it on GitHub. */
 function GitHubLink({ pull }: { pull: PullRequest }) {
@@ -116,12 +112,10 @@ function FileDiff({
   botId,
   pull,
   file,
-  onClose,
 }: {
   botId: BotId;
   pull: PullRequest;
   file: PullRequestFile;
-  onClose: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [selection, setSelection] = useState<LineSelection | null>(null);
@@ -198,7 +192,7 @@ function FileDiff({
     ).catch(() => undefined);
 
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div id={`file-${file.path}`} className="overflow-hidden rounded-xl border">
       <div className="flex h-11 items-center gap-2 bg-muted/40 pr-2 pl-1">
         <Button
           variant="ghost"
@@ -262,7 +256,6 @@ function FileDiff({
                   path={file.path}
                   selected={rows.slice(first, last + 1)}
                   onDone={closeBox}
-                  onSentToAgent={onClose}
                 />
               )}
             </div>
@@ -370,7 +363,7 @@ function Conversation({
   };
 
   return (
-    <div className="mx-auto flex max-w-[720px] flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       {pull.conversation.map((item) => (
         <div key={item.id} className="rounded-xl bg-muted px-3 py-2.5 text-sm leading-normal">
           <CommentHead author={item.author} createdAt={item.createdAt}>
@@ -423,223 +416,217 @@ function Conversation({
   );
 }
 
-/** Asks GitHub for the pull request again each time the window opens, so it shows new comments. */
-function RefreshOnOpen({ botId, pull }: { botId: BotId; pull: PullRequest }) {
-  useMountEffect(() => loadPullRequest(botId, pull.ref));
+/** Asks GitHub for the pull request again each time the pane opens it, so it shows new comments. */
+function RefreshOnOpen({ botId, pull }: { botId: BotId; pull: OpenPullRequest["ref"] }) {
+  useMountEffect(() => loadPullRequest(botId, pull));
 
   return null;
 }
 
-/**
- * Shows a pull request in a large window: the description, the conversation and each file's diff
- * with its threads. The header approves or requests changes.
- */
-export function PullRequestWindow({
-  botId,
-  pull,
-  open,
-  initialFile,
-  onOpenChange,
+/** Scrolls an element into view once it shows, such as the file that the pane opened at. */
+function ScrollTo({
+  elementId,
+  block,
+  onDone,
 }: {
-  botId: BotId;
-  pull: PullRequest;
-  open: boolean;
-  initialFile: string | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="inset-x-10 inset-y-7 flex w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-2xl bg-popover p-0 sm:max-w-none"
-        style={{ top: 28, left: 40, right: 40, bottom: 28 }}
-      >
-        <RefreshOnOpen botId={botId} pull={pull} />
-        <WindowBody
-          botId={botId}
-          pull={pull}
-          initialFile={initialFile}
-          onClose={() => onOpenChange(false)}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function WindowBody({
-  botId,
-  pull,
-  initialFile,
-  onClose,
-}: {
-  botId: BotId;
-  pull: PullRequest;
-  initialFile: string | null;
-  onClose: () => void;
-}) {
-  const [hideTests, toggleHideTests] = useHideTests();
-  const { files, hiddenCount } = shownFiles(pull, hideTests);
-  const [section, setSection] = useState<Section>(() =>
-    initialFile === null ? { kind: "description" } : { kind: "file", path: initialFile },
-  );
-  const [jumpTo, setJumpTo] = useState<string | null>(null);
-  const selectedFile =
-    section.kind === "file" ? pull.files.find((file) => file.path === section.path) : undefined;
-
-  const jump = (path: string, threadId: string) => {
-    setSection({ kind: "file", path });
-    setJumpTo(threadId);
-  };
-
-  return (
-    <>
-      <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b pr-3 pl-4">
-        <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
-        <DialogTitle className="min-w-0 truncate text-sm font-medium">{pull.title}</DialogTitle>
-        <GitHubLink pull={pull} />
-        <ChecksIcon pull={pull} />
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Reviewers botId={botId} pull={pull} />
-          {pull.reviewers !== undefined && canReview(pull) && (
-            <div className="h-4 w-px bg-border" />
-          )}
-          <ReviewButtons botId={botId} pull={pull} />
-          <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
-            <XIcon />
-          </DialogClose>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1">
-        <ScrollArea className="w-64 shrink-0 border-r">
-          <nav className="flex flex-col gap-0.5 p-3">
-            <Button
-              variant="ghost"
-              className={navRow(section.kind === "description")}
-              onClick={() => setSection({ kind: "description" })}
-            >
-              Description
-            </Button>
-            <Button
-              variant="ghost"
-              className={navRow(section.kind === "conversation")}
-              onClick={() => setSection({ kind: "conversation" })}
-            >
-              <span className="flex-1 text-left">Conversation</span>
-              <CountPill count={pull.conversation.length} />
-            </Button>
-            <div className="mt-3 mb-1 flex items-center justify-between pl-2">
-              <span className="text-[0.8125rem] text-muted-foreground">Files</span>
-              <Button
-                variant="ghost"
-                aria-pressed={hideTests}
-                className={`h-6 px-2 text-xs font-medium ${hideTests ? "bg-secondary text-foreground hover:bg-secondary" : "text-muted-foreground"}`}
-                onClick={toggleHideTests}
-              >
-                {hideTests ? "Show tests" : "Hide tests"}
-              </Button>
-            </div>
-            {files.map((file) => {
-              const openThreads = openThreadsOf(pull, file.path);
-
-              return (
-                <Button
-                  key={file.path}
-                  variant="ghost"
-                  title={file.path}
-                  className={navRow(section.kind === "file" && section.path === file.path)}
-                  onClick={() => setSection({ kind: "file", path: file.path })}
-                >
-                  <span className="flex w-3 shrink-0 justify-center">
-                    {file.viewed && <CheckIcon className="size-3 text-success" />}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-left">
-                    {file.path.split("/").pop()}
-                  </span>
-                  {openThreads > 0 && <CountPill count={openThreads} />}
-                  <DiffStat additions={file.additions} deletions={file.deletions} />
-                </Button>
-              );
-            })}
-            {hiddenCount > 0 && (
-              <p className="mt-1 pl-2 text-xs text-muted-foreground">
-                {hiddenCount} test {hiddenCount === 1 ? "file" : "files"} hidden
-              </p>
-            )}
-          </nav>
-        </ScrollArea>
-
-        <ScrollArea className="min-w-0 flex-1">
-          <div className="p-6">
-            <MainSection
-              key={section.kind === "file" ? section.path : section.kind}
-              section={section}
-              jumpTo={jumpTo}
-              onJumped={() => setJumpTo(null)}
-            >
-              {section.kind === "description" && (
-                <div className={`mx-auto max-w-[720px] text-sm ${HANGING_LISTS}`}>
-                  {pull.author !== undefined && pull.createdAt !== undefined && (
-                    <div className="mb-3 flex items-center gap-1.5 text-[0.8125rem]">
-                      <Avatar person={pull.author} size={16} />
-                      <span className="font-medium">{pull.author.login}</span>
-                      <span className="text-muted-foreground">
-                        · opened {openedAgo(pull.createdAt)}
-                      </span>
-                    </div>
-                  )}
-                  {pull.body.trim() === "" ? (
-                    <p className="text-muted-foreground">No description.</p>
-                  ) : (
-                    <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
-                      {pull.body}
-                    </Markdown>
-                  )}
-                </div>
-              )}
-              {section.kind === "conversation" && (
-                <Conversation botId={botId} pull={pull} onJump={jump} />
-              )}
-              {selectedFile !== undefined && (
-                <FileDiff
-                  key={selectedFile.path}
-                  botId={botId}
-                  pull={pull}
-                  file={selectedFile}
-                  onClose={onClose}
-                />
-              )}
-            </MainSection>
-          </div>
-        </ScrollArea>
-      </div>
-    </>
-  );
-}
-
-/** Holds the shown section. A jump from the conversation scrolls to its thread once the file shows. */
-function MainSection({
-  jumpTo,
-  onJumped,
-  children,
-}: {
-  section: Section;
-  jumpTo: string | null;
-  onJumped: () => void;
-  children: ReactNode;
+  elementId: string;
+  block: ScrollLogicalPosition;
+  onDone: () => void;
 }) {
   useMountEffect(() => {
-    if (jumpTo === null) {
-      return;
-    }
-
     const frame = requestAnimationFrame(() => {
-      document.getElementById(`thread-${jumpTo}`)?.scrollIntoView({ block: "center" });
-      onJumped();
+      document.getElementById(elementId)?.scrollIntoView({ block });
+      onDone();
     });
 
     return () => cancelAnimationFrame(frame);
   });
 
-  return children;
+  return null;
+}
+
+/** The class of a tab. The open one gets the secondary fill. */
+const tabClass = (open: boolean) =>
+  `h-7 gap-1.5 rounded-full px-2.5 text-[0.8125rem] font-medium ${open ? "bg-secondary text-foreground hover:bg-secondary" : "text-muted-foreground"}`;
+
+/**
+ * Shows a pull request in the right pane of the bot page: the description, the conversation and the
+ * diff of every file with its threads. The footer approves or requests changes. Each open starts on
+ * the description, or on the files at the file that opened it.
+ */
+export function PullRequestPane({ open, onClose }: { open: OpenPullRequest; onClose: () => void }) {
+  const state = usePullRequest(open.botId, open.ref);
+
+  return (
+    <>
+      <RefreshOnOpen key={open.id} botId={open.botId} pull={open.ref} />
+      {state.status === "loaded" && (
+        <PaneBody key={open.id} open={open} pull={state.pull} onClose={onClose} />
+      )}
+    </>
+  );
+}
+
+function PaneBody({
+  open,
+  pull,
+  onClose,
+}: {
+  open: OpenPullRequest;
+  pull: PullRequest;
+  onClose: () => void;
+}) {
+  const { botId } = open;
+  const [hideTests, toggleHideTests] = useHideTests();
+  const { files } = shownFiles(pull, hideTests);
+  const [tab, setTab] = useState<Tab>(open.file === null ? "description" : "files");
+  // The place that the Files tab scrolls to once, when it shows next. Each one gets a new key.
+  const [scrollTarget, setScrollTarget] = useState<{
+    key: number;
+    elementId: string;
+    block: ScrollLogicalPosition;
+  } | null>(() =>
+    open.file === null ? null : { key: 0, elementId: `file-${open.file}`, block: "start" },
+  );
+
+  const jump = (path: string, threadId: string) => {
+    // A hidden test file shows again, so the thread has a place to scroll to.
+    if (hideTests && !files.some((file) => file.path === path)) {
+      toggleHideTests();
+    }
+
+    setTab("files");
+    setScrollTarget({
+      key: Date.now(),
+      elementId: `thread-${threadId}`,
+      block: "center",
+    });
+  };
+
+  const testToggleLabel = hideTests ? "Show test files" : "Hide test files";
+
+  return (
+    <>
+      <header className="window-drag flex h-13 shrink-0 items-center gap-2.5 px-3">
+        <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
+        <h2 className="min-w-0 truncate text-sm font-medium">{pull.title}</h2>
+        <GitHubLink pull={pull} />
+        <ChecksIcon pull={pull} />
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Close pull request"
+          className="ml-auto shrink-0 rounded-full"
+          onClick={onClose}
+        >
+          <XIcon />
+        </Button>
+      </header>
+
+      <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
+        <Button
+          variant="ghost"
+          aria-pressed={tab === "description"}
+          className={tabClass(tab === "description")}
+          onClick={() => setTab("description")}
+        >
+          Description
+        </Button>
+        <Button
+          variant="ghost"
+          aria-pressed={tab === "conversation"}
+          className={tabClass(tab === "conversation")}
+          onClick={() => setTab("conversation")}
+        >
+          Conversation
+          <CountPill count={pull.conversation.length} />
+        </Button>
+        <Button
+          variant="ghost"
+          aria-pressed={tab === "files"}
+          className={tabClass(tab === "files")}
+          onClick={() => setTab("files")}
+        >
+          Files
+          <CountPill count={files.length} />
+        </Button>
+        {tab === "files" && (
+          <>
+            <div className="mx-1.5 h-4 w-px bg-border" />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-pressed={hideTests}
+                    aria-label={testToggleLabel}
+                    className={
+                      hideTests
+                        ? "bg-secondary text-foreground hover:bg-secondary"
+                        : "text-muted-foreground"
+                    }
+                    onClick={toggleHideTests}
+                  />
+                }
+              >
+                {hideTests ? <FlaskConicalOffIcon /> : <FlaskConicalIcon />}
+              </TooltipTrigger>
+              <TooltipContent>{testToggleLabel}</TooltipContent>
+            </Tooltip>
+          </>
+        )}
+        <div className="ml-auto flex shrink-0 items-center">
+          <Reviewers botId={botId} pull={pull} />
+        </div>
+      </div>
+
+      {/* Each tab keeps its own scroll while the pane is open, so a hidden tab stays mounted. */}
+      <ScrollArea className={`min-h-0 flex-1 ${tab === "description" ? "" : "hidden"}`}>
+        <div className={`px-3 pt-1 pb-4 text-sm ${HANGING_LISTS}`}>
+          {pull.author !== undefined && pull.createdAt !== undefined && (
+            <div className="mb-3 flex items-center gap-1.5 text-[0.8125rem]">
+              <Avatar person={pull.author} size={16} />
+              <span className="font-medium">{pull.author.login}</span>
+              <span className="text-muted-foreground">· opened {openedAgo(pull.createdAt)}</span>
+            </div>
+          )}
+          {pull.body.trim() === "" ? (
+            <p className="text-muted-foreground">No description.</p>
+          ) : (
+            <Markdown botId={botId} references={NO_REFERENCES} fromGitHub>
+              {pull.body}
+            </Markdown>
+          )}
+        </div>
+      </ScrollArea>
+      <ScrollArea className={`min-h-0 flex-1 ${tab === "conversation" ? "" : "hidden"}`}>
+        <div className="px-3 pt-1 pb-4">
+          <Conversation botId={botId} pull={pull} onJump={jump} />
+        </div>
+      </ScrollArea>
+      <ScrollArea className={`min-h-0 flex-1 ${tab === "files" ? "" : "hidden"}`}>
+        <div className="flex flex-col gap-2.5 px-3 pt-1 pb-4">
+          {files.map((file) => (
+            <FileDiff key={file.path} botId={botId} pull={pull} file={file} />
+          ))}
+        </div>
+        {scrollTarget !== null && tab === "files" && (
+          <ScrollTo
+            key={scrollTarget.key}
+            elementId={scrollTarget.elementId}
+            block={scrollTarget.block}
+            onDone={() => setScrollTarget(null)}
+          />
+        )}
+      </ScrollArea>
+
+      {/* The operator can not review an own, merged or closed pull request, so it has no footer. */}
+      {canReview(pull) && (
+        <footer className="flex shrink-0 justify-end gap-2 px-3 pt-3 pb-4">
+          <ReviewButtons botId={botId} pull={pull} side="top" />
+        </footer>
+      )}
+    </>
+  );
 }

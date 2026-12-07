@@ -21,7 +21,7 @@ export const HANGING_LISTS = "[&_ol]:list-outside [&_ol]:ps-5 [&_ul]:list-outsid
 /** Keeps the Hide tests choice on this device. */
 const HIDE_TESTS_KEY = "clots.prHideTests";
 
-/** Holds the Hide tests choice, so the row and the window of a pull request change together. */
+/** Holds the Hide tests choice, so the row and the pane of a pull request change together. */
 const hideTestsStore = makeStore(readPaneOpen(HIDE_TESTS_KEY));
 
 /** Follows the Hide tests choice, which this device keeps for every pull request. */
@@ -151,11 +151,13 @@ function ReviewButton({
   pull,
   event,
   pending,
+  side,
 }: {
   botId: BotId;
   pull: PullRequest;
   event: "approve" | "request_changes" | "comment";
   pending: number;
+  side: "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -180,7 +182,7 @@ function ReviewButton({
       (failure: Error) => {
         setSending(false);
         setError(failure.message);
-        // The disabled send button lost the focus, so Escape would close the window and not only the popover.
+        // The disabled send button lost the focus, so Escape would close more than the popover.
         box.current?.focus();
       },
     );
@@ -196,7 +198,7 @@ function ReviewButton({
         {approves && <CheckIcon />}
         {event === "comment" ? `Send ${commentCount(pending)}` : review.send}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-85">
+      <PopoverContent side={side} align="end" className="w-85">
         <PopoverTitle>{title}</PopoverTitle>
         <Textarea
           ref={box}
@@ -230,7 +232,16 @@ function ReviewButton({
  * Shows Request changes and Approve, or the operator's own review in place of the button that sent it.
  * Pending line comments add a button that sends only them, which GitHub allows after a review too.
  */
-export function ReviewButtons({ botId, pull }: { botId: BotId; pull: PullRequest }) {
+export function ReviewButtons({
+  botId,
+  pull,
+  side = "bottom",
+}: {
+  botId: BotId;
+  pull: PullRequest;
+  /** Where the popovers open. Buttons at the foot of a pane open them upward. */
+  side?: "top" | "bottom";
+}) {
   const pending = usePendingComments(pull.ref).length;
 
   if (!canReview(pull)) {
@@ -239,16 +250,24 @@ export function ReviewButtons({ botId, pull }: { botId: BotId; pull: PullRequest
 
   return (
     <>
-      {pending > 0 && <ReviewButton botId={botId} pull={pull} event="comment" pending={pending} />}
+      {pending > 0 && (
+        <ReviewButton botId={botId} pull={pull} event="comment" pending={pending} side={side} />
+      )}
       {pull.viewerReview === "changes_requested" ? (
         <ReviewDone review="changes_requested" />
       ) : (
-        <ReviewButton botId={botId} pull={pull} event="request_changes" pending={pending} />
+        <ReviewButton
+          botId={botId}
+          pull={pull}
+          event="request_changes"
+          pending={pending}
+          side={side}
+        />
       )}
       {pull.viewerReview === "approved" ? (
         <ReviewDone review="approved" />
       ) : (
-        <ReviewButton botId={botId} pull={pull} event="approve" pending={pending} />
+        <ReviewButton botId={botId} pull={pull} event="approve" pending={pending} side={side} />
       )}
     </>
   );

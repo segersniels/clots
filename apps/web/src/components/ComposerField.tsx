@@ -24,16 +24,19 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import {
+  CHIP_LINK,
   CHIP_MARK,
   findReferenceQuery,
   knownNames,
   matchItems,
+  pullRequestChipOf,
   splitReferences,
   type KnownNames,
   type ReferenceKind,
 } from "@clots/client-runtime";
+import type { ChatInsert, ChipLink } from "../pull-requests.ts";
 import { ReferencePicker, type PickerItem } from "./ReferencePicker.tsx";
-import { ReferenceChip } from "./ReferenceText.tsx";
+import { PullRequestChipLabel, ReferenceChip } from "./ReferenceText.tsx";
 
 /** The most items that the picker lists at once. The operator narrows the list by typing. */
 const MAX_LISTED_ITEMS = 50;
@@ -48,6 +51,8 @@ export interface ComposerFieldHandle {
   setText(text: string): void;
   /** Puts the caret at the end of the text. */
   focus(): void;
+  /** Adds a comment on lines of a pull request: its chips, then the comment, on a new line. */
+  addPullRequestComment(insert: ChatInsert): void;
 }
 
 /** The attributes of a reference chip. */
@@ -100,6 +105,49 @@ const ReferenceNode = Node.create({
   },
 });
 
+/** Writes a pull request chip as the markdown link that Claude reads. */
+const chipLinkText = ({ text, href }: ChipLink) => `[${text}](${href})`;
+
+/** Draws a pull request chip in the field as the same chip that a sent message shows. */
+function PullRequestChipNodeView({ node }: NodeViewProps) {
+  const { text, href } = node.attrs as ChipLink;
+  const chip = pullRequestChipOf(text, href);
+
+  return (
+    <NodeViewWrapper as="span" contentEditable={false}>
+      {chip === null ? text : <PullRequestChipLabel chip={chip} />}
+    </NodeViewWrapper>
+  );
+}
+
+/**
+ * A pull request, or lines of one of its files, in the field. It is one unit, as a reference is. As
+ * text it becomes a markdown link with the URL and the path, which is what Claude reads.
+ */
+const PullRequestChipNode = Node.create({
+  name: "pullRequestChip",
+  group: "inline",
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return { text: { default: "" }, href: { default: "" } };
+  },
+  parseHTML() {
+    return [{ tag: "span[data-pull-request-chip]" }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", mergeAttributes({ "data-pull-request-chip": "" }, HTMLAttributes)];
+  },
+  renderText({ node }) {
+    return chipLinkText(node.attrs as ChipLink);
+  },
+  renderMarkdown: (node) => chipLinkText(node.attrs as ChipLink),
+  addNodeView() {
+    return ReactNodeViewRenderer(PullRequestChipNodeView);
+  },
+});
+
 /**
  * The formats that the field writes as markdown. Typing their markdown, such as `**`, a backtick or
  * `1. ` or `> `, formats the text at once. Headings stay on, because the editor drops the whole
@@ -118,7 +166,9 @@ const FORMATS = StarterKit.configure({
 const CODE_FENCE = /^(?:```|~~~)([a-z]*)$/;
 
 /** Reads markdown into field content, before the editor exists, such as for a saved draft. */
-const markdown = new MarkdownManager({ extensions: resolveExtensions([FORMATS, ReferenceNode]) });
+const markdown = new MarkdownManager({
+  extensions: resolveExtensions([FORMATS, ReferenceNode, PullRequestChipNode]),
+});
 
 /** The private method of the markdown package that escapes plain text. */
 type TextEncoder = (text: string, node: JSONContent, parent: JSONContent | null) => string;
@@ -156,6 +206,27 @@ const keepPlainText = (manager: MarkdownManager) => {
   };
 };
 
+/** Splits text into the pull request chip links that the composer wrote and the text between them. */
+const splitChipLinks = (text: string) => {
+  const parts: Array<{ text: string; link: ChipLink | null }> = [];
+  let last = 0;
+
+  for (const match of text.matchAll(CHIP_LINK)) {
+    const [whole, linkText, href] = match as unknown as [string, string, string];
+    if (pullRequestChipOf(linkText, href) === null) {
+      continue;
+    }
+
+    parts.push({ text: text.slice(last, match.index), link: null });
+    parts.push({ text: whole, link: { text: linkText, href } });
+    last = match.index + whole.length;
+  }
+
+  parts.push({ text: text.slice(last), link: null });
+
+  return parts;
+};
+
 /**
  * Builds the field's content from markdown, such as a saved draft, with a chip for each known
  * reference. The chips leave the text before the parse, because a name or a path can hold
@@ -167,12 +238,22 @@ const toContent = (text: string, known: KnownNames): JSONContent => {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
 
-  const parts = splitReferences(text, known);
-  const chips = parts.flatMap(({ text, reference }) =>
-    reference === null ? [] : [{ text, reference }],
+  const parts = splitChipLinks(text).flatMap((part) =>
+    part.link === null
+      ? splitReferences(part.text, known).map(({ text: piece, reference }) => ({
+          text: piece,
+          chip:
+            reference === null
+              ? null
+              : { type: "reference", attrs: reference as Record<string, string> },
+        }))
+      : [{ text: part.text, chip: { type: "pullRequestChip", attrs: { ...part.link } } }],
+  );
+  const chips = parts.flatMap(({ text: piece, chip }) =>
+    chip === null ? [] : [{ text: piece, chip }],
   );
   const parsed = markdown.parse(
-    parts.map((part) => (part.reference === null ? part.text : CHIP_MARK)).join(""),
+    parts.map((part) => (part.chip === null ? part.text : CHIP_MARK)).join(""),
   );
   let next = 0;
 
@@ -201,9 +282,7 @@ const toContent = (text: string, known: KnownNames): JSONContent => {
       }
 
       const chip = chips[next++]!;
-      const restored: JSONContent = keepText
-        ? { ...node, text: chip.text }
-        : { type: "reference", attrs: chip.reference };
+      const restored: JSONContent = keepText ? { ...node, text: chip.text } : chip.chip;
 
       return [...textNode, restored];
     });
@@ -250,6 +329,18 @@ const chipKnownReferences = (editor: Editor, known: KnownNames) => {
   });
 
   editor.view.dispatch(tr.setMeta("preventUpdate", true).setMeta("addToHistory", false));
+};
+
+/** Checks whether the field holds a chip with this link, such as the chip of a pull request. */
+const hasPullRequestChip = (editor: Editor, href: string) => {
+  let found = false;
+  editor.state.doc.descendants((node) => {
+    if (node.type.name === "pullRequestChip" && node.attrs.href === href) {
+      found = true;
+    }
+  });
+
+  return found;
 };
 
 /** Finds the reference that the operator types at the caret, with its range in the document. */
@@ -365,6 +456,7 @@ export function ComposerField({
         },
       }),
       ReferenceNode,
+      PullRequestChipNode,
     ],
     content: toContent(initialText, known),
     autofocus: opensFocused && openingCaret,
@@ -431,6 +523,33 @@ export function ComposerField({
     clear: () => editor?.commands.clearContent(true),
     setText: (text) => editor?.commands.setContent(toContent(text, known), { emitUpdate: true }),
     focus: () => editor?.commands.focus("end"),
+    addPullRequestComment: ({ pull, lines, comment }) => {
+      if (editor === null) {
+        return;
+      }
+
+      // The first comment follows the pull request chip. Each later one starts on its own line.
+      const startsEmpty = editor.isEmpty;
+      const hasPull = hasPullRequestChip(editor, pull.href);
+
+      // The pull request chip goes in once, at the start of the message.
+      if (!hasPull) {
+        editor.commands.insertContentAt(1, [
+          { type: "pullRequestChip", attrs: { ...pull } },
+          { type: "text", text: " " },
+        ]);
+      }
+
+      editor
+        .chain()
+        .insertContentAt(editor.state.doc.content.size - 1, [
+          ...(startsEmpty ? [] : [{ type: "hardBreak" }]),
+          { type: "pullRequestChip", attrs: { ...lines } },
+          { type: "text", text: ` ${comment}` },
+        ])
+        .focus("end")
+        .run();
+    },
   }));
 
   /** Puts the picked reference as a chip in place of what the operator typed, with a space after it. */

@@ -125,3 +125,83 @@ export const sendReview = (
     pendingStoreOf(ref).set((current) => current.filter((comment) => !pending.includes(comment))),
   );
 };
+
+/**
+ * The pull request in the right pane of a bot. `file` scrolls the Files tab to that file. Each open
+ * gets a new `id`, so the pane starts again on its first tab.
+ */
+export interface OpenPullRequest {
+  readonly id: string;
+  readonly botId: BotId;
+  readonly ref: PullRequestRef;
+  readonly file: string | null;
+}
+
+/** Holds the pull request of the right pane. Only one pane shows at a time. */
+const openPullStore = makeStore<OpenPullRequest | null>(null);
+
+/** Follows the pull request of the right pane. */
+export const useOpenPullRequest = () => useStore(openPullStore);
+
+/** Reads the pull request of the right pane now, such as when a bot opens. */
+export const openPullRequestNow = () => openPullStore.get();
+
+/** Shows a pull request in the right pane, on its description or at one file. */
+export const openPullRequest = (botId: BotId, ref: PullRequestRef, file: string | null = null) =>
+  openPullStore.set(() => ({ id: crypto.randomUUID(), botId, ref, file }));
+
+/** Closes the pull request pane. */
+export const closePullRequest = () => openPullStore.set(() => null);
+
+/** Tells whether two refs name the same pull request. */
+export const isSamePullRequest = (a: PullRequestRef, b: PullRequestRef) => keyOf(a) === keyOf(b);
+
+/** A link that the composer shows as a chip: its text and its URL. */
+export interface ChipLink {
+  readonly text: string;
+  readonly href: string;
+}
+
+/** What "Add to chat" puts in a bot's composer: the pull request, the lines and the comment on them. */
+export interface ChatInsert {
+  readonly pull: ChipLink;
+  readonly lines: ChipLink;
+  readonly comment: string;
+}
+
+/** Holds the inserts that wait for a bot's composer. The composer takes them when it shows. */
+const chatInsertStores = new Map<BotId, ReturnType<typeof makeStore<ReadonlyArray<ChatInsert>>>>();
+
+const chatInsertStoreOf = (botId: BotId) => {
+  const existing = chatInsertStores.get(botId);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const store = makeStore<ReadonlyArray<ChatInsert>>([]);
+  chatInsertStores.set(botId, store);
+
+  return store;
+};
+
+/** Puts a comment on lines in a bot's composer, or keeps it until the composer shows. */
+export const queueChatInsert = (botId: BotId, insert: ChatInsert) =>
+  chatInsertStoreOf(botId).set((inserts) => [...inserts, insert]);
+
+/** Hands each waiting insert of a bot to its composer, now and when a new one comes. */
+export const followChatInserts = (botId: BotId, take: (insert: ChatInsert) => void) => {
+  const store = chatInsertStoreOf(botId);
+  const drain = () => {
+    const waiting = store.get();
+    if (waiting.length === 0) {
+      return;
+    }
+
+    store.set(() => []);
+    waiting.forEach(take);
+  };
+
+  drain();
+
+  return store.subscribe(drain);
+};

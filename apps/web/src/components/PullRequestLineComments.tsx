@@ -1,4 +1,4 @@
-import { languageOfPath, type PatchRow } from "@clots/client-runtime";
+import type { PatchRow } from "@clots/client-runtime";
 import type { BotId, PullRequest, PullRequestReviewComment } from "@clots/contracts";
 import { MessageSquareIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -6,9 +6,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
-import { client } from "../client.ts";
-import { addPendingComment, discardPendingComment, type PendingComment } from "../pull-requests.ts";
-import { addSentMessage, confirmSentMessage, dropSentMessage } from "../sent-messages.ts";
+import {
+  addPendingComment,
+  discardPendingComment,
+  queueChatInsert,
+  type PendingComment,
+} from "../pull-requests.ts";
 import { Markdown } from "./Markdown.tsx";
 import { canReview, NO_REFERENCES } from "./PullRequestParts.tsx";
 
@@ -29,34 +32,44 @@ const commentOn = (path: string, selected: ReadonlyArray<PatchRow>, body: string
     : { ...comment, startLine: start.line, startSide: start.side };
 };
 
-/**
- * Builds the message to the bot: the operator's text, then a link to the pull request with the
- * place of the lines, then the lines themselves.
- */
-const agentMessage = (
-  pull: PullRequest,
-  path: string,
-  selected: ReadonlyArray<PatchRow>,
-  text: string,
-) => {
-  const first = positionOf(selected[0]!).line;
-  const last = positionOf(selected.at(-1)!).line;
-  const place = first === last ? `${path}:${first}` : `${path}:${first}-${last}`;
-  const code = selected.map((row) => row.text).join("\n");
+/** Hashes a file path as GitHub does in the anchor of a file in a pull request, `#diff-<sha256>`. */
+const diffAnchorOf = async (path: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path));
 
-  return [
-    text,
-    "",
-    `[${pull.ref.owner}/${pull.ref.repo} #${pull.ref.number}](${pull.url}) \`${place}\``,
-    `\`\`\`${languageOfPath(path)}`,
-    code,
-    "```",
-  ].join("\n");
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 /**
- * Writes a comment on the selected lines. It adds the comment to the next review, or sends it to the
- * bot with the lines. A pull request that the operator can not review only goes to the bot.
+ * Builds the chips that Add to chat puts in the composer: the pull request, and the selected lines
+ * as a link to them on GitHub. Claude reads the path and the lines, and can open the code itself.
+ */
+const chatInsertOf = async (
+  pull: PullRequest,
+  path: string,
+  selected: ReadonlyArray<PatchRow>,
+  comment: string,
+) => {
+  const start = positionOf(selected[0]!);
+  const end = positionOf(selected.at(-1)!);
+  const lines = start.line === end.line ? `${start.line}` : `${start.line}-${end.line}`;
+  const mark = (position: typeof start) =>
+    `${position.side === "LEFT" ? "L" : "R"}${position.line}`;
+  const range = start.line === end.line ? mark(start) : `${mark(start)}-${mark(end)}`;
+
+  return {
+    pull: { text: `#${pull.ref.number}`, href: pull.url },
+    lines: {
+      text: `#${pull.ref.number} ${path}:${lines}`,
+      href: `${pull.url}/files#diff-${await diffAnchorOf(path)}${range}`,
+    },
+    comment,
+  };
+};
+
+/**
+ * Writes a comment on the selected lines. It adds the comment to the next review, or puts it in the
+ * chat composer after a chip of the lines, to go with the next message. A pull request that the
+ * operator can not review only goes to the chat.
  */
 export function CommentBox({
   botId,
@@ -64,45 +77,25 @@ export function CommentBox({
   path,
   selected,
   onDone,
-  onSentToAgent,
 }: {
   botId: BotId;
   pull: PullRequest;
   path: string;
   selected: ReadonlyArray<PatchRow>;
   onDone: () => void;
-  onSentToAgent: () => void;
 }) {
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const reviews = canReview(pull);
-  const ready = !sending && text.trim() !== "";
+  const ready = text.trim() !== "";
 
   const addToReview = () => {
     addPendingComment(pull.ref, commentOn(path, selected, text.trim()));
     onDone();
   };
 
-  const addToAgent = async () => {
-    const id = crypto.randomUUID();
-    const message = agentMessage(pull, path, selected, text.trim());
-    setSending(true);
-    setError(null);
-    addSentMessage({ id, botId, text: message, createdAt: Date.now(), files: [], stored: false });
-
-    try {
-      await client.sendMessage(botId, id, message);
-    } catch (failure) {
-      dropSentMessage(id);
-      setSending(false);
-      setError((failure as Error).message ?? "The message did not send.");
-
-      return;
-    }
-
-    confirmSentMessage(botId, id);
-    onSentToAgent();
+  const addToChat = async () => {
+    queueChatInsert(botId, await chatInsertOf(pull, path, selected, text.trim()));
+    onDone();
   };
 
   return (
@@ -116,7 +109,7 @@ export function CommentBox({
           className="min-h-16 resize-none bg-background"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            // Escape closes only the box, not the window around it.
+            // Escape closes only the box, not the pane around it.
             if (event.key === "Escape") {
               event.stopPropagation();
               onDone();
@@ -128,12 +121,11 @@ export function CommentBox({
               if (reviews) {
                 addToReview();
               } else {
-                void addToAgent();
+                void addToChat();
               }
             }
           }}
         />
-        {error !== null && <p className="text-xs text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onDone}>
             Cancel
@@ -142,9 +134,9 @@ export function CommentBox({
             variant={reviews ? "outline" : "default"}
             size="sm"
             disabled={!ready}
-            onClick={() => void addToAgent()}
+            onClick={() => void addToChat()}
           >
-            Add to agent
+            Add to chat
           </Button>
           {reviews && (
             <Button size="sm" disabled={!ready} onClick={addToReview}>

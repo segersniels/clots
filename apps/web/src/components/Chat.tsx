@@ -78,6 +78,13 @@ import { knownNames, type KnownNames } from "@clots/client-runtime";
 export const BUBBLE = "rounded-[1.1rem] px-3.5 py-2 text-sm leading-normal";
 
 /**
+ * The success and attention tones of the other theme, for chips on the operator's bubble, which
+ * inverts the page colors. Only the chips take them, so the bubble's own attention ring keeps its blue.
+ */
+const OPERATOR_BUBBLE_TONES =
+  "[&_[data-chip]]:[--success:#4ac26b] [&_[data-chip]]:[--attention:#5b9bff] dark:[&_[data-chip]]:[--success:#1a7f37] dark:[&_[data-chip]]:[--attention:#2f7cf6]";
+
+/**
  * Eases a new thread item in, so that the thread does not jump when it arrives. The transition
  * runs once, when the item first renders.
  */
@@ -484,8 +491,9 @@ function OperatorMessage({
              * Streamdown colors links with the primary color, which is the color of this bubble. A code
              * block keeps the page's text color, so it gets the page's background to stay readable.
              */}
+            {/* The operator's bubble has the inverted color, so the green and blue chips take the other theme's tones. */}
             <BubbleContent
-              className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current`}
+              className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current ${SENDER_LABELS[message.role] === undefined ? OPERATOR_BUBBLE_TONES : ""}`}
             >
               <Markdown
                 botId={message.botId}
