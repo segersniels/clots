@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import {
   isPullRequestPage,
   isTestFile,
+  pullRequestChipOf,
   languageOfPath,
   parsePatch,
   pullRequestsIn,
@@ -116,4 +117,24 @@ test("names the language of a file from its extension", () => {
     "json",
     "go",
   ]);
+});
+
+test("reads the links that the composer writes as pull request and lines chips", () => {
+  const ref = { owner: "a", repo: "b", number: 12 };
+  const sha = "0".repeat(64);
+  expect(pullRequestChipOf("#12", "https://github.com/a/b/pull/12")).toEqual({
+    kind: "pull",
+    ref,
+    label: "#12",
+  });
+  expect(
+    pullRequestChipOf(
+      "#12 src/app/Composer.tsx:30-31",
+      `https://github.com/a/b/pull/12/files#diff-${sha}R30-R31`,
+    ),
+  ).toEqual({ kind: "lines", ref, path: "src/app/Composer.tsx", label: "#12 Composer.tsx:30-31" });
+  // A link that a bot wrote with other text, or to another pull request, stays a link.
+  expect(pullRequestChipOf("the PR", "https://github.com/a/b/pull/12")).toBeNull();
+  expect(pullRequestChipOf("#13", "https://github.com/a/b/pull/12")).toBeNull();
+  expect(pullRequestChipOf("#12 a.ts:3", "https://github.com/a/b/pull/12/files")).toBeNull();
 });

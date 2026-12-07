@@ -26,6 +26,50 @@ const PULL_REQUEST_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/
 /** Checks whether a link opens the pull request itself, so that a link to one of its comments still opens on GitHub. */
 export const isPullRequestPage = (link: string) => PULL_REQUEST_PAGE.test(link);
 
+/** A chip that the composer puts in a message: a pull request, or lines of one of its files. */
+export type PullRequestChip =
+  | { readonly kind: "pull"; readonly ref: PullRequestRef; readonly label: string }
+  | {
+      readonly kind: "lines";
+      readonly ref: PullRequestRef;
+      readonly path: string;
+      readonly label: string;
+    };
+
+/** Matches a link to lines of a file in a pull request, such as `.../pull/12/files#diff-<sha>R30-R31`. */
+const LINES_LINK =
+  /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/files#diff-[0-9a-f]{64}[LR]\d+(?:-[LR]\d+)?$/;
+
+/** Matches the text of a lines chip: the number, the path and the lines, such as `#12 src/a.ts:30-31`. */
+const LINES_TEXT = /^#(\d+) (\S+):(\d+(?:-\d+)?)$/;
+
+/**
+ * Reads a markdown link as a chip when the composer wrote it: `[#12](pull URL)` for a pull request,
+ * or `[#12 path:30-31](lines URL)` for lines. Claude reads the link, the chip shows the file name.
+ */
+export const pullRequestChipOf = (text: string, href: string): PullRequestChip | null => {
+  const [ref] = pullRequestsIn(href);
+  if (ref === undefined) {
+    return null;
+  }
+
+  if (isPullRequestPage(href) && text === `#${ref.number}`) {
+    return { kind: "pull", ref, label: text };
+  }
+
+  const lines = LINES_TEXT.exec(text);
+  if (!LINES_LINK.test(href) || lines === null || Number(lines[1]) !== ref.number) {
+    return null;
+  }
+
+  const path = lines[2]!;
+
+  return { kind: "lines", ref, path, label: `#${ref.number} ${path.split("/").pop()}:${lines[3]}` };
+};
+
+/** Matches a markdown link that can be a chip. `pullRequestChipOf` decides. */
+export const CHIP_LINK = /\[(#\d+(?: \S+:\d+(?:-\d+)?)?)\]\((https:\/\/github\.com\/[^)\s]+)\)/g;
+
 /**
  * Matches the path of a test or eval file, which Hide tests leaves out of the files and the totals:
  * `a.test.ts`, `a.eval.ts`, `a_test.go`, `test_a.py`, or a file in `test/`, `evals/`, `__tests__/` or

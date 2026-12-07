@@ -1,5 +1,6 @@
 import type { BotId } from "@clots/contracts";
 
+import { pullRequestChipOf } from "./pull-requests.ts";
 import type { Store } from "./store.ts";
 
 /** The storage key prefix of the unsent text of each bot, so that a draft survives a restart. */
@@ -53,15 +54,25 @@ export function readSavedDrafts(storage: () => DraftStorage): ReadonlyMap<BotId,
 export const hasContent = (draft: Draft | undefined): draft is Draft =>
   draft !== undefined && (draft.text.trim() !== "" || draft.fileCount > 0);
 
+/** Matches a markdown link, which the draft line shows by its text, such as a pull request chip. */
+const MARKDOWN_LINK = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+
 /** Describes a draft in one line, for example "can you also check · 2 files". */
 export function describeDraft({ text, fileCount }: Draft) {
   const files = fileCount === 1 ? "1 file" : `${fileCount} files`;
+  // A chip shows as it does in the field, so a lines chip names only its file.
+  const shownText = text
+    .trim()
+    .replace(
+      MARKDOWN_LINK,
+      (_link, label: string, href: string) => pullRequestChipOf(label, href)?.label ?? label,
+    );
 
-  if (text.trim() === "") {
+  if (shownText === "") {
     return files;
   }
 
-  return fileCount > 0 ? `${text.trim()} · ${files}` : text.trim();
+  return fileCount > 0 ? `${shownText} · ${files}` : shownText;
 }
 
 /** Keeps the draft of a bot, or forgets it when it is empty. A blocked storage only loses the text at a restart. */
