@@ -546,6 +546,9 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
     transition: reduceMotion ? null : SLIDE,
   });
   const server = useBotServer(bot.id);
+  // The same rule as a row: the dot wins over the spinner, and an offline bot shows its icon only.
+  const dotShown = needsOperator(bot) && !server.offline;
+  const spinnerShown = bot.status === "working" && !dotShown && !server.offline;
 
   return (
     <div
@@ -573,9 +576,20 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
           <span
             aria-hidden
             className={`absolute top-2 right-2 size-2 rounded-full bg-attention transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
-              needsOperator(bot) && !server.offline ? "scale-100 opacity-100" : "scale-50 opacity-0"
+              dotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
             } ${server.offline ? "invisible" : ""}`}
           />
+          {/* The turn runs on a box around the icon, so the browser does not draw the page again on every frame. A hidden spinner does not turn. */}
+          <span
+            aria-hidden
+            className={`absolute top-1.5 right-1.5 inline-flex size-3 text-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+              spinnerShown
+                ? "scale-100 animate-spin opacity-100 motion-reduce:animate-none"
+                : "scale-50 opacity-0"
+            }`}
+          >
+            <LoaderCircleIcon className="size-full" />
+          </span>
           <MonitorOffIcon
             aria-hidden
             className={`absolute top-1 right-1 size-3.5 text-muted-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
