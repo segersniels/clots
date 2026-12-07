@@ -224,6 +224,20 @@ export const ThreadLiveState = Schema.Struct({
   loginRequest: Schema.NullOr(LoginRequest),
   /** The work that runs in the background. It can outlive the turn that started it. */
   tasks: Schema.Array(BackgroundTask),
+  /**
+   * A Stop that has not finished: `stopping` until the turn ends, or `unresponsive` when processes
+   * of the session still run after Stop closed it. The operator can then force stop them. A server
+   * from before this field leaves it out.
+   */
+  stop: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        state: Schema.Literals(["stopping", "unresponsive"]),
+        /** When the operator pressed Stop, in Unix milliseconds. */
+        requestedAt: Schema.Number,
+      }),
+    ),
+  ),
 });
 export type ThreadLiveState = typeof ThreadLiveState.Type;
 

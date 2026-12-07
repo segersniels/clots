@@ -393,6 +393,8 @@ export class ClotsRpcs extends RpcGroup.make(
     error: BotNotFound,
   }),
   Rpc.make("InterruptBot", { payload: { botId: BotId }, error: BotNotFound }),
+  /** Kills the Claude process and its child processes when Stop could not end them. */
+  Rpc.make("ForceStopBot", { payload: { botId: BotId }, error: BotNotFound }),
   /** Stops one background task of a bot. The live state drops it when the session reports the change. */
   Rpc.make("StopTask", { payload: { botId: BotId, taskId: Schema.String }, error: BotNotFound }),
   Rpc.make("ResolveApproval", {
