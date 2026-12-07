@@ -2,6 +2,7 @@ import {
   botFileUrl,
   CHIP_MARK,
   prepareReferences,
+  isPullRequestPage,
   pullRequestsIn,
   readMediaSource,
   type KnownNames,
@@ -303,12 +304,12 @@ export function Markdown({
     );
   };
 
-  /** Opens a link to a pull request in the review window. All other links open as before. */
+  /** Opens a link to a pull request in the review window. All other links, such as one to a comment, open as before. */
   const a = (props: ComponentProps<"a"> & ExtraProps) => {
     const link = <defaultComponents.a {...props} />;
     const href = props.href ?? "";
     const [pullRef] = pullRequestsIn(href);
-    if (pullRef === undefined) {
+    if (pullRef === undefined || !isPullRequestPage(href)) {
       return link;
     }
 
