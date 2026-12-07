@@ -355,6 +355,9 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       InterruptBot: ({ botId }) =>
         requireBot(botId).pipe(Effect.andThen(sessions.interrupt(botId))),
 
+      ForceStopBot: ({ botId }) =>
+        requireBot(botId).pipe(Effect.andThen(sessions.forceStop(botId))),
+
       StopTask: ({ botId, taskId }) =>
         requireBot(botId).pipe(Effect.andThen(sessions.stopTask(botId, taskId))),
 

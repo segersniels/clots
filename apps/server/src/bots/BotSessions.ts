@@ -39,7 +39,18 @@ import {
   MAX_UPLOAD_BYTES,
   TooManyClones,
 } from "@clots/contracts";
-import { Cause, Context, Deferred, Effect, Layer, PubSub, Queue, Scope, Stream } from "effect";
+import {
+  Cause,
+  Context,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  PubSub,
+  Queue,
+  Scope,
+  Stream,
+} from "effect";
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
@@ -65,6 +76,7 @@ import {
 } from "../browser/BrowserEnvironment.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
 import { botsInProjectOf, lookUpBot } from "./BotLookup.ts";
+import { isAlive, killProcesses, treeOf } from "./ProcessTree.ts";
 import { Peers, type RemoteBot } from "./Peers.ts";
 import {
   botPlugins,
@@ -125,6 +137,12 @@ const SELF_DELETE_DELAY_MS = 1000;
 
 /** How often the server reads the transcript of a session that a server restart cut off, while it still runs. */
 const FOLLOW_INTERVAL = "3 seconds";
+
+/** How long Stop waits for the turn to end, and then for the closed session's processes to exit. */
+const STOP_CONFIRM_TIMEOUT = "10 seconds";
+
+/** How often Stop checks whether the turn ended or the processes exited. */
+const STOP_CHECK_INTERVAL = "200 millis";
 
 /**
  * Checks whether a `claude` process still runs. A finished one can stay behind as a zombie, and
@@ -287,6 +305,8 @@ interface BotRuntime {
     readonly skills: string;
     /** Completes when the session has stopped and wrote its last message. */
     readonly ended: Deferred.Deferred<void>;
+    /** The id of the session's Claude process. The SDK starts it, so the id comes once the process runs. */
+    readonly claude: { pid: number | undefined };
   } | null;
   readonly approvals: Map<string, (decision: ApprovalDecision) => void>;
   finishHandoff: (() => void) | null;
@@ -313,6 +333,8 @@ interface BotRuntime {
   focusedViewers: number;
   /** Whether the operator pressed Stop during the running turn. The SDK ends that turn as a failure. */
   stopping: boolean;
+  /** The Claude process and its child processes that still ran after Stop closed the session. Force stop kills them. */
+  unresponsive: ReadonlyArray<number> | null;
   /** When the last turn ended, in Unix milliseconds. */
   turnEndedAt: number | undefined;
   /** The open take-over windows and browser previews of the bot, on any device. */
@@ -426,6 +448,8 @@ export class BotSessions extends Context.Service<
       messageId?: string,
     ): Effect.Effect<void>;
     interrupt(botId: BotId): Effect.Effect<void>;
+    /** Kills the Claude process and its child processes that still ran after Stop. */
+    forceStop(botId: BotId): Effect.Effect<void>;
     /** Stops one background task. The session then reports the shorter task list. */
     stopTask(botId: BotId, taskId: string): Effect.Effect<void>;
     /** Stops the session of a bot. The next message starts a new one with the bot's current settings. */
@@ -547,6 +571,7 @@ export class BotSessions extends Context.Service<
           viewers: 0,
           focusedViewers: 0,
           stopping: false,
+          unresponsive: null,
           turnEndedAt: undefined,
           browserWatchers: 0,
           browserUsedAt: Date.now(),
@@ -2132,6 +2157,7 @@ export class BotSessions extends Context.Service<
         Effect.gen(function* () {
           const prompts = yield* Queue.unbounded<SDKUserMessage, Cause.Done>();
           const ended = yield* Deferred.make<void>();
+          const claude = { pid: undefined as number | undefined };
           const systemPrompt = systemPromptFor(bot);
           const skills = botSkillsSignature(bot);
           const session = query({
@@ -2193,6 +2219,7 @@ export class BotSessions extends Context.Service<
                 });
 
                 if (child.pid !== undefined) {
+                  claude.pid = child.pid;
                   Effect.runFork(repository.setClaudePid(bot.id, child.pid));
                 }
 
@@ -2208,6 +2235,7 @@ export class BotSessions extends Context.Service<
             startedAs: bot,
             skills,
             ended,
+            claude,
           };
 
           // Iterate the Query itself: `return()` on the raw generator waits behind a pending read.
@@ -2258,6 +2286,70 @@ export class BotSessions extends Context.Service<
           session.query.close();
           // A new session or a delete must not overlap with the last writes of this one.
           yield* Deferred.await(session.ended).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+        });
+
+      /**
+       * Asks the session to end its turn. A stuck session can ignore the request, so after a time
+       * limit Stop closes it. The SDK kills the Claude process, but its tools can outlive it, so
+       * when any of those processes still runs after a second time limit, the thread offers Force
+       * stop until they exit.
+       */
+      const stopTurn = (
+        botId: BotId,
+        runtime: BotRuntime,
+        session: NonNullable<BotRuntime["session"]>,
+      ) =>
+        Effect.gen(function* () {
+          const requestedAt = Date.now();
+          setLive(runtime, { stop: { state: "stopping", requestedAt } });
+
+          const turnEnded = yield* Effect.tryPromise(() => session.query.interrupt()).pipe(
+            Effect.ignore,
+            Effect.andThen(
+              Effect.gen(function* () {
+                while (runtime.live.status !== "idle") {
+                  yield* Effect.sleep(STOP_CHECK_INTERVAL);
+                }
+              }),
+            ),
+            Effect.timeoutOption(STOP_CONFIRM_TIMEOUT),
+          );
+
+          if (Option.isSome(turnEnded) || session.claude.pid === undefined) {
+            setLive(runtime, { stop: null });
+
+            return;
+          }
+
+          // A child moves to init once its parent exits, so the tree comes before the close.
+          const tree = yield* treeOf(session.claude.pid);
+          yield* stop(botId);
+
+          // The turn ended without a result, so nothing else says that it stopped.
+          if (runtime.stopping) {
+            runtime.stopping = false;
+            yield* record(runtime, botId, "assistant", "Stopped.");
+          }
+
+          const allExited = Effect.gen(function* () {
+            while (tree.some(isAlive)) {
+              yield* Effect.sleep(STOP_CHECK_INTERVAL);
+            }
+          });
+          const exited = yield* allExited.pipe(Effect.timeoutOption(STOP_CONFIRM_TIMEOUT));
+          if (Option.isSome(exited)) {
+            setLive(runtime, { stop: null });
+
+            return;
+          }
+
+          runtime.unresponsive = tree;
+          setLive(runtime, { stop: { state: "unresponsive", requestedAt } });
+
+          // The processes can still exit on their own, or after Force stop.
+          yield* allExited;
+          runtime.unresponsive = null;
+          setLive(runtime, { stop: null });
         });
 
       /**
@@ -2548,7 +2640,7 @@ export class BotSessions extends Context.Service<
         deleteRoutine,
 
         interrupt: (botId) =>
-          Effect.promise(async () => {
+          Effect.gen(function* () {
             const runtime = runtimeFor(botId);
             if (runtime.live.status !== "idle") {
               runtime.stopping = true;
@@ -2559,7 +2651,24 @@ export class BotSessions extends Context.Service<
               process.kill(runtime.leftover.pid, "SIGTERM");
             }
 
-            await runtime.session?.query.interrupt();
+            // Between turns there is nothing to stop, and a second Stop does not start the time limits again.
+            const session = runtime.session;
+            if (session === null || runtime.live.status === "idle" || runtime.live.stop) {
+              return;
+            }
+
+            // Stop answers at once. A stuck session can take up to 30 seconds to give up on.
+            yield* stopTurn(botId, runtime, session).pipe(Effect.forkIn(scope));
+          }),
+
+        forceStop: (botId) =>
+          Effect.gen(function* () {
+            const unresponsive = runtimeFor(botId).unresponsive;
+            if (unresponsive === null) {
+              return;
+            }
+
+            yield* killProcesses(unresponsive.filter(isAlive));
           }),
 
         stopTask: (botId, taskId) =>
