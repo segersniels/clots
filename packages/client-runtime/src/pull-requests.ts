@@ -26,8 +26,13 @@ const PULL_REQUEST_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/
 /** Checks whether a link opens the pull request itself, so that a link to one of its comments still opens on GitHub. */
 export const isPullRequestPage = (link: string) => PULL_REQUEST_PAGE.test(link);
 
-/** Matches the path of a test file, which Hide tests leaves out of the files and the totals. */
-const TEST_FILE = /\.(?:test|spec)\.|(?:^|\/)(?:__tests__|test)\//;
+/**
+ * Matches the path of a test or eval file, which Hide tests leaves out of the files and the totals:
+ * `a.test.ts`, `a.eval.ts`, `a_test.go`, `test_a.py`, or a file in `test/`, `evals/`, `__tests__/` or
+ * `__snapshots__/`.
+ */
+const TEST_FILE =
+  /\.(?:test|spec|eval)\.|_(?:test|spec)\.\w+$|(?:^|\/)test_[^/]*\.py$|(?:^|\/)(?:__tests__|__snapshots__|test|evals?)\//;
 
 export const isTestFile = (path: string) => TEST_FILE.test(path);
 

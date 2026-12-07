@@ -34,6 +34,22 @@ test("opens only links to the pull request itself in the review window", () => {
   ).toEqual([false, false, false, false]);
 });
 
+test("names eval files and other languages' test files by the Hide tests rule", () => {
+  expect(
+    [
+      "src/agent.eval.ts",
+      "evals/summary.ts",
+      "apps/server/eval/setup.ts",
+      "internal/diff/diff_test.go",
+      "tools/test_parse.py",
+      "src/__snapshots__/a.snap",
+    ].map(isTestFile),
+  ).toEqual([true, true, true, true, true, true]);
+  expect(
+    ["src/evaluate.ts", "src/retrieval.ts", "latest_news.py", "src/test_utils.ts"].map(isTestFile),
+  ).toEqual([false, false, false, false]);
+});
+
 test("names test files by the Hide tests rule", () => {
   expect(
     ["a/Thing.test.tsx", "b.spec.ts", "src/__tests__/x.ts", "test/setup.ts", "apps/test/a.go"].map(
