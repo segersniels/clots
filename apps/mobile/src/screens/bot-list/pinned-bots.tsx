@@ -5,6 +5,7 @@ import { MonitorOff } from "lucide-react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
+import { Spinner } from "@/components/ui/spinner";
 import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
 
@@ -15,10 +16,13 @@ import { Text } from "@/components/ui/text";
 /** The space at each side of the tiles: the inset of the bot list and the inset of the strip. A name then starts where the group headings start. */
 const STRIP_INSET = 8 + 6;
 
-/** A pinned bot's tile: its character over its name, with the dot of a bot that needs the operator. */
+/** A pinned bot's tile: its character over its name, with the dot of a bot that needs the operator or the spinner of a working bot. */
 function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
   const botServer = useBotServer(bot.id);
   const mutedForeground = useCssVariable("--muted-foreground");
+  // The same rule as a row: the dot wins over the spinner, and an offline bot shows its icon only.
+  const dotShown = needsOperator(bot) && !botServer.offline;
+  const spinnerShown = bot.status === "working" && !dotShown && !botServer.offline;
 
   return (
     <BotMenu bot={bot} style={{ width }}>
@@ -38,8 +42,13 @@ function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
               <MonitorOff size={14} color={mutedForeground} />
             </View>
           )}
-          {needsOperator(bot) && !botServer.offline && (
+          {dotShown && (
             <View className="absolute top-2.5 right-2.5 size-2 rounded-full bg-attention" />
+          )}
+          {spinnerShown && (
+            <View className="absolute top-2 right-2">
+              <Spinner size={12} />
+            </View>
           )}
         </Pressable>
       </Link>
