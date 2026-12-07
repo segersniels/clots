@@ -42,6 +42,7 @@ import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { Live } from "./live";
 import { OfflineThread } from "./offline-thread";
+import { StopLine } from "./stop-line";
 import { TASK_LINE_MS, TaskLine } from "./task-line";
 import { ThreadItem } from "./thread-item";
 
@@ -320,12 +321,13 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           className="px-3"
           style={{ paddingBottom: insets.bottom + DOCK_GAP }}
         >
-          {/* The background tasks run in one line over the message field, and the cards stand above it. The line starts on the icon column of the traces, as on desktop. */}
+          {/* Force stop and the background tasks run in one line each over the message field, and the cards stand above them. The lines start on the icon column of the traces, as on desktop. */}
           <View
             onLayout={(event) => setTaskLineHeight(event.nativeEvent.layout.height)}
-            className="absolute right-3 left-4"
+            className="absolute right-3 left-4 gap-2"
             style={{ bottom: dockHeight + DOCK_GAP }}
           >
+            {!pickerOpen && <StopLine client={client} botId={bot.id} stop={thread.live.stop} />}
             {!pickerOpen && <TaskLine botId={bot.id} tasks={thread.live.tasks} />}
           </View>
           {/**
