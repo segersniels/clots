@@ -16,7 +16,7 @@ import { ProjectRepository } from "../projects/ProjectRepository.ts";
 import { PushDevices } from "../push/PushDevices.ts";
 import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { Sidecar } from "../sidecar/Sidecar.ts";
-import { HandlersLayer } from "./Handlers.ts";
+import { HandlersLayer, plainStatusLine } from "./Handlers.ts";
 
 /** Builds the services of a server with an empty database. */
 const makeServices = () => {
@@ -181,4 +181,13 @@ test("a project name is stored without spaces around it, so same-name projects m
   );
 
   expect(result).toEqual({ created: "Site", names: ["Site", "Notes"] });
+});
+
+test("a status line shows plain text, with a link shown by its text", () => {
+  expect(plainStatusLine("## Done\n\nI **fixed** `it`.")).toBe("Done I fixed it.");
+  expect(
+    plainStatusLine(
+      "[#12](https://github.com/a/b/pull/12) [#12 src/a.ts:3](https://github.com/a/b/pull/12/files#diff-x) why?",
+    ),
+  ).toBe("#12 #12 a.ts:3 why?");
 });

@@ -50,6 +50,24 @@ const STATUS_LINE_LENGTH = 300;
 const shorten = (line: string) =>
   line.length <= STATUS_LINE_LENGTH ? line : `${line.slice(0, STATUS_LINE_LENGTH - 1).trimEnd()}…`;
 
+/** Matches the path in the text of a lines chip, such as `#12 src/app/a.ts:30`, up to its file name. */
+const CHIP_PATH = /^(#\d+ )\S*\/(\S+:\d)/;
+
+/**
+ * Turns a message into the plain text of a status line. A link shows its text, and a lines chip only
+ * its file name, as the chip in the thread does. The marks of headings, emphasis, code and quotes go away.
+ */
+export const plainStatusLine = (text: string) =>
+  shorten(
+    text
+      .replaceAll(/\[([^\]]*)\]\([^)\s]*\)/g, (_link, label: string) =>
+        label.replace(CHIP_PATH, "$1$2"),
+      )
+      .replaceAll(/^#+\s+|[*_`>]+/gm, "")
+      .replaceAll(/\s+/g, " ")
+      .trim(),
+  );
+
 export const HandlersLayer = ClotsRpcs.toLayer(
   Effect.gen(function* () {
     const bots = yield* BotRepository;
@@ -78,12 +96,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       const live = sessions.live(bot.id);
       const statusLine = {
         // The list shows plain text, so the markdown marks of a reply go away.
-        idle: shorten(
-          (bot.lastMessageText ?? "No messages yet")
-            .replaceAll(/[#*_`>]+/g, "")
-            .replaceAll(/\s+/g, " ")
-            .trim(),
-        ),
+        idle: plainStatusLine(bot.lastMessageText ?? "No messages yet"),
         working: live.steps.at(-1)?.title ?? "Working…",
         waiting: "Needs you",
       }[live.status];
