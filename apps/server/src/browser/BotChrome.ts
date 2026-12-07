@@ -192,6 +192,14 @@ export const readPages = async (port: number): Promise<ReadonlyArray<PageInfo>> 
     .map(({ id, title, url }) => ({ targetId: id, title, url }));
 };
 
+/**
+ * Brings one page of the bot's Chrome to the front. Headless Chrome paints only the front page, so
+ * the stream of a page behind another one, such as a restored blank tab, sends no frames.
+ */
+export const bringToFront = async (port: number, targetId: string) => {
+  await fetch(`http://127.0.0.1:${port}/json/activate/${targetId}`).catch(() => undefined);
+};
+
 /** Stops the loading of one page of the bot's Chrome, as the stop button of a browser does. */
 export const stopLoading = async (port: number, targetId: string) => {
   const targets = await fetch(`http://127.0.0.1:${port}/json/list`)

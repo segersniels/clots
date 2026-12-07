@@ -4,7 +4,7 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 
 import { BotRepository } from "../bots/BotRepository.ts";
 import { BotSessions } from "../bots/BotSessions.ts";
-import { readPages, takeSharpPicture } from "./BotChrome.ts";
+import { bringToFront, readPages, takeSharpPicture } from "./BotChrome.ts";
 import { devToolsPort } from "./BrowserEnvironment.ts";
 
 /** The time between two looks at the titles and addresses of the bot's pages while a client watches. */
@@ -98,6 +98,8 @@ export const BrowserProxyLayer = HttpRouter.add(
       (timer) => Effect.sync(() => clearInterval(timer)),
     );
 
+    /** The page that this stream last brought to the front. */
+    let frontTargetId: string | undefined;
     let lastPicture = "";
     let lastDetails = "";
     let changes = 0;
@@ -161,6 +163,15 @@ export const BrowserProxyLayer = HttpRouter.add(
 
       listed = JSON.parse(text);
       void sendTabs();
+
+      // Chrome can restore its tabs with another one in front of the page that agent-browser drives.
+      const active = listed?.tabs.find((tab) => tab.active);
+      if (active === undefined || active.targetId === frontTargetId) {
+        return;
+      }
+
+      frontTargetId = active.targetId;
+      void bringToFront(devToolsPort(bot), active.targetId);
     });
 
     // The bot has no browser yet, or closed it. The client connects again later.
