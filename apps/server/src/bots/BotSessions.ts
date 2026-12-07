@@ -295,6 +295,8 @@ interface BotRuntime {
   readonly loginHints: Set<string>;
   /** The images that the running steps opened, by step id. The trace of those steps shows them. */
   readonly stepImages: Map<string, Attachment>;
+  /** The ids of the subagent tool calls of the running turn. A message sent mid-turn moves them to the background. */
+  readonly subagentCalls: Set<string>;
   /** Who sent the latest prompt: the operator, a routine or another bot. A clone may delete itself only after the operator's. */
   lastPromptFrom: MessageRole | null;
   /** The size of the thread at the bot's last request to Claude, and when that was. A server restart forgets it. */
@@ -324,6 +326,23 @@ interface BotRuntime {
   /** The smallest size in KB of the session folder since the last warning, or `null` below the limit. */
   warnedKb: number | null;
 }
+
+/** How long a message sent mid-turn waits at most for its subagents to move to the background. */
+const BACKGROUND_MOVE_TIMEOUT = "5 seconds";
+
+/**
+ * Moves the given foreground subagent calls to the background, so Claude reads a message sent
+ * mid-turn without waiting for them to finish. Claude may never answer, so the wait has a limit.
+ */
+export const moveSubagentsToBackground = (
+  query: Pick<Query, "backgroundTasks">,
+  toolUseIds: ReadonlyArray<string>,
+) =>
+  Effect.forEach(
+    toolUseIds,
+    (toolUseId) => Effect.tryPromise(() => query.backgroundTasks(toolUseId)).pipe(Effect.ignore),
+    { concurrency: "unbounded", discard: true },
+  ).pipe(Effect.timeoutOption(BACKGROUND_MOVE_TIMEOUT), Effect.asVoid);
 
 /** The sentences that tell the operator why a turn ended early, by the subtype of the SDK result. */
 const TURN_FAILURES: Record<SDKResultError["subtype"], string> = {
@@ -519,6 +538,7 @@ export class BotSessions extends Context.Service<
           finishLoginRequest: null,
           loginHints: new Set(),
           stepImages: new Map(),
+          subagentCalls: new Set(),
           lastPromptFrom: null,
           lastRequest: null,
           compactsBeforePrompt: false,
@@ -1899,6 +1919,7 @@ export class BotSessions extends Context.Service<
 
             // A later turn can need the login that the bot did not use in this one, so the hints come again.
             runtime.loginHints.clear();
+            runtime.subagentCalls.clear();
             setLive(runtime, { status: "idle", steps: [] });
 
             // A session lives for days, so the files of its finished jobs pile up in its folder.
@@ -1992,6 +2013,10 @@ export class BotSessions extends Context.Service<
           for (const block of message.message.content) {
             if (block.type !== "tool_use") {
               continue;
+            }
+
+            if (block.name === "Agent" || block.name === "Task") {
+              runtime.subagentCalls.add(block.id);
             }
 
             if (block.name === "Read") {
@@ -2297,6 +2322,7 @@ export class BotSessions extends Context.Service<
            * A long thread that left the prompt cache costs its full size on each later request.
            * The bot summarizes it first, so the operator can talk on in one conversation for longer.
            */
+          const midTurn = runtime.live.status !== "idle";
           const last = runtime.lastRequest;
           const returnsToLongThread =
             runtime.live.status === "idle" &&
@@ -2347,8 +2373,19 @@ export class BotSessions extends Context.Service<
           const cleanup = runtime.cleanupNote === null ? "" : `\n\n${runtime.cleanupNote}`;
           runtime.cleanupNote = null;
 
+          // Claude holds a message behind a foreground subagent without saying so, so the subagents move to the background first.
+          const session = runtime.session;
+          if (midTurn && session !== null) {
+            const running = runtime.live.steps.flatMap((step) =>
+              step.status === "running" && runtime.subagentCalls.has(step.id) ? [step.id] : [],
+            );
+            yield* moveSubagentsToBackground(session.query, running);
+          }
+
           yield* deliver(bot, runtime, {
             type: "user",
+            // Claude reads the message at its next step. "now" would cancel the running tool calls.
+            ...(midTurn ? { priority: "next" as const } : {}),
             message: {
               role: "user",
               content: [
