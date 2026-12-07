@@ -20,6 +20,12 @@ export const pullRequestsIn = (text: string): ReadonlyArray<PullRequestRef> => {
   return refs;
 };
 
+/** Matches a link to the pull request itself, not to a comment, a file or a commit in it. */
+const PULL_REQUEST_PAGE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/;
+
+/** Checks whether a link opens the pull request itself, so that a link to one of its comments still opens on GitHub. */
+export const isPullRequestPage = (link: string) => PULL_REQUEST_PAGE.test(link);
+
 /** Matches the path of a test file, which Hide tests leaves out of the files and the totals. */
 const TEST_FILE = /\.(?:test|spec)\.|(?:^|\/)(?:__tests__|test)\//;
 

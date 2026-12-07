@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  isPullRequestPage,
   isTestFile,
   languageOfPath,
   parsePatch,
@@ -17,6 +18,20 @@ test("finds each linked pull request once, in order", () => {
     { owner: "a", repo: "b.c", number: 12 },
     { owner: "x", repo: "y", number: 3 },
   ]);
+});
+
+test("opens only links to the pull request itself in the review window", () => {
+  expect(
+    ["https://github.com/a/b.c/pull/12", "https://github.com/a/b/pull/12/"].map(isPullRequestPage),
+  ).toEqual([true, true]);
+  expect(
+    [
+      "https://github.com/a/b/pull/12#issuecomment-1",
+      "https://github.com/a/b/pull/12#discussion_r2",
+      "https://github.com/a/b/pull/12/files#r3",
+      "https://github.com/a/b/pull/12/commits/abc",
+    ].map(isPullRequestPage),
+  ).toEqual([false, false, false, false]);
 });
 
 test("names test files by the Hide tests rule", () => {
