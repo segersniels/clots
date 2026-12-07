@@ -1131,6 +1131,7 @@ export const makeServers = (options: {
     sendMessage: (botId, messageId, text, attachments) =>
       forBot(botId).sendMessage(botId, messageId, text, attachments),
     interruptBot: (botId) => forBot(botId).interruptBot(botId),
+    forceStopBot: (botId) => forBot(botId).forceStopBot(botId),
     stopTask: (botId, taskId) => forBot(botId).stopTask(botId, taskId),
     resolveApproval: (botId, approvalId, decision) =>
       forBot(botId).resolveApproval(botId, approvalId, decision),

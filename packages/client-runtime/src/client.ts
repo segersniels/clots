@@ -116,6 +116,8 @@ export interface ClotsClient {
     attachments?: ReadonlyArray<Upload>,
   ): Promise<void>;
   interruptBot(botId: BotId): Promise<void>;
+  /** Kills the bot's Claude process and its child processes after Stop could not end them. */
+  forceStopBot(botId: BotId): Promise<void>;
   stopTask(botId: BotId, taskId: string): Promise<void>;
   resolveApproval(botId: BotId, approvalId: string, decision: ApprovalDecision): Promise<void>;
   resolveHandoff(botId: BotId, handoffId: string): Promise<void>;
@@ -535,6 +537,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     sendMessage: (botId, messageId, text, attachments = []) =>
       call((rpc) => rpc.SendMessage({ botId, messageId, text, attachments })),
     interruptBot: (botId) => call((rpc) => rpc.InterruptBot({ botId })),
+    forceStopBot: (botId) => call((rpc) => rpc.ForceStopBot({ botId })),
     stopTask: (botId, taskId) => call((rpc) => rpc.StopTask({ botId, taskId })),
     resolveApproval: (botId, approvalId, decision) =>
       call((rpc) => rpc.ResolveApproval({ botId, approvalId, decision })),
