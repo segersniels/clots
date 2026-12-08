@@ -786,7 +786,7 @@ function GroupToggle({
             <li key={index}>
               {location.server}{" "}
               <span className="break-all text-muted-foreground">
-                {location.directory ?? "No directory"}
+                {location.directory ?? "No folder"}
               </span>
             </li>
           ))}

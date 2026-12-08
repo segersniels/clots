@@ -1,11 +1,12 @@
 import { PERSONAL, type AppServer } from "@clots/client-runtime";
-import { FolderIcon, ServerIcon } from "lucide-react";
+import { FolderIcon, FolderPlusIcon, ServerIcon } from "lucide-react";
 
 import {
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -65,31 +66,52 @@ export function ProjectSelect({
   );
 }
 
+/** The value of the menu item that adds the project to another server. It is no server. */
+const ADD_FOLDER = "add-folder";
+
 /**
- * Chooses the server of a new bot or project, for a dialog footer. Offline servers show but cannot be
- * picked, and so does a server with a `missingNote`, which says why after its name.
+ * Chooses the server of a bot or a project with a small button, for a dialog footer. A server that
+ * is not connected cannot be picked. With `folderOf`, each server shows the project's folder on it,
+ * and a server without the project cannot be picked. `onAddFolder` adds an item below the servers
+ * that opens the folders of the project.
  */
 export function ServerSelect({
   serverKey,
   onChange,
   choices,
-  missingNote,
+  folderOf,
+  onAddFolder,
   className = "",
 }: {
   serverKey: string;
   onChange: (serverKey: string) => void;
   choices: ReadonlyArray<AppServer>;
-  missingNote?: (server: AppServer) => string | undefined;
+  /** Gives the project's folder on a server: a path, null without a folder, or undefined when the server does not have the project. */
+  folderOf?: (server: AppServer) => string | null | undefined;
+  onAddFolder?: () => void;
   className?: string;
 }) {
-  const options = choices.map((server) => ({ label: server.name, value: server.key }));
+  const options = [
+    ...choices.map((server) => ({ label: server.name, value: server.key })),
+    { label: "Add folder…", value: ADD_FOLDER },
+  ];
   const serverName = choices.find((server) => server.key === serverKey)?.name;
 
   return (
     <Select
       items={options}
       value={serverKey}
-      onValueChange={(value) => value !== null && onChange(value as string)}
+      onValueChange={(value) => {
+        if (value === ADD_FOLDER) {
+          onAddFolder?.();
+
+          return;
+        }
+
+        if (value !== null) {
+          onChange(value as string);
+        }
+      }}
     >
       <SelectTrigger
         aria-label="Server"
@@ -102,24 +124,37 @@ export function ServerSelect({
           <span className="min-w-0 truncate">{serverName}</span>
         </SelectValue>
       </SelectTrigger>
-      {/* The menu grows to its longest server name, so a long name and its note are never cut. */}
+      {/* The menu grows to its longest server name and folder, so neither is cut. */}
       <SelectContent align="start" className="w-auto min-w-(--anchor-width)">
         <SelectGroup>
           {choices.map((server) => {
-            const note = missingNote?.(server);
+            const folder = folderOf === undefined ? null : folderOf(server);
 
             return (
               <SelectItem
                 key={server.key}
                 value={server.key}
-                disabled={server.state !== "connected" || note !== undefined}
+                disabled={server.state !== "connected" || folder === undefined}
               >
                 {server.name}
-                {note !== undefined && <span className="text-muted-foreground">{note}</span>}
+                {typeof folder === "string" && (
+                  <span className="max-w-64 truncate font-mono text-muted-foreground">
+                    {folder}
+                  </span>
+                )}
               </SelectItem>
             );
           })}
         </SelectGroup>
+        {onAddFolder !== undefined && (
+          <>
+            <SelectSeparator />
+            <SelectItem value={ADD_FOLDER}>
+              <FolderPlusIcon className="text-muted-foreground" />
+              Add folder…
+            </SelectItem>
+          </>
+        )}
       </SelectContent>
     </Select>
   );

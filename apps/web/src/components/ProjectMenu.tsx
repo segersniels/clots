@@ -13,6 +13,7 @@ import {
 import {
   CheckCheckIcon,
   CheckIcon,
+  FolderIcon,
   FolderXIcon,
   PencilIcon,
   UserRoundPlusIcon,
@@ -38,6 +39,7 @@ import {
 } from "@/components/ui/context-menu";
 
 import { Button } from "@/components/ui/button";
+import { openPreferences } from "@/lib/preferences-page.ts";
 
 import { client, servers, useStore } from "../client.ts";
 import { NewBotDialog } from "./CreateDialog.tsx";
@@ -140,6 +142,11 @@ export function ProjectMenu({
     setCreatingBot(true);
   };
 
+  const showFolders = () => {
+    openingDialog.current = true;
+    openPreferences("projects", project.id);
+  };
+
   /** Chooses where the focus goes when the menu closes: the rename field, the dialog, or back to the header. */
   const focusAfterMenu = () => {
     if (openingDialog.current) {
@@ -167,6 +174,11 @@ export function ProjectMenu({
           <ContextMenuItem onClick={createBot}>
             <UserRoundPlusIcon className={ICON} />
             New bot
+          </ContextMenuItem>
+
+          <ContextMenuItem onClick={showFolders}>
+            <FolderIcon className={ICON} />
+            Folders…
           </ContextMenuItem>
 
           <ContextMenuItem onClick={onRename}>

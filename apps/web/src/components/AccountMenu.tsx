@@ -13,11 +13,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { client, isDesktopLocal, servers } from "@/client.ts";
+import { client, isDesktopLocal, servers, useStore } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
+import { closePreferences, openPreferences, preferencesPlace } from "@/lib/preferences-page.ts";
 import {
   formatReset,
   highestOf,
@@ -284,7 +285,7 @@ export function AccountMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const [account, setAccount] = useState<Account>();
-  const [preferencesOpen, setPreferencesOpen] = useState(SERVERS_TO_ADD.length > 0);
+  const preferences = useStore(preferencesPlace);
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [addressToRetry, setAddressToRetry] = useState<string>();
   const [serverMode, setServerMode] = useState<"local" | "remote">();
@@ -306,7 +307,7 @@ export function AccountMenu({
   useMountEffect(() =>
     window.clotsApp?.onAddServer?.(() => {
       setAddServerOpen(true);
-      setPreferencesOpen(true);
+      openPreferences("servers");
     }),
   );
 
@@ -348,6 +349,7 @@ export function AccountMenu({
       return;
     }
 
+    openPreferences("servers");
     history.replaceState(history.state, "", location.pathname);
     void addServers(addresses);
   });
@@ -410,7 +412,7 @@ export function AccountMenu({
             type="button"
             onClick={() => {
               onOpenChange(false);
-              setPreferencesOpen(true);
+              openPreferences("general");
             }}
             className={cn(MENU_ROW, "hover:bg-muted")}
           >
@@ -421,9 +423,12 @@ export function AccountMenu({
         </PopoverContent>
       </Popover>
       <PreferencesDialog
-        open={preferencesOpen}
+        open={preferences.open}
         onOpenChange={(open) => {
-          setPreferencesOpen(open);
+          if (!open) {
+            closePreferences();
+          }
+
           setAddServerOpen(false);
           setAddressToRetry(undefined);
         }}

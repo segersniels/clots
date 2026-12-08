@@ -10,7 +10,7 @@ import {
 } from "@clots/client-runtime";
 import { normalizeServerUrl, type ServerLink } from "@clots/contracts";
 import { cn } from "cn";
-import { ArrowLeftRightIcon, PlusIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import { ArrowLeftRightIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { servers, useStore } from "@/client.ts";
@@ -30,7 +30,7 @@ import { Dialog, DialogFooter } from "./Dialog.tsx";
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
 
 /** The label row of a section, as the Skills pane has it. */
-const SECTION_LABEL = "px-1 text-[0.8125rem] text-muted-foreground";
+export const SECTION_LABEL = "px-1 text-[0.8125rem] text-muted-foreground";
 
 /** Names a server of this app. It reads the list as it is now, so a server that was just added has its name. */
 const nameOf = (key: string) => servers.list.get().find((each) => each.key === key)?.name ?? key;
@@ -388,19 +388,21 @@ function AddServerForm({
 /** The servers of this app, and the pairs of servers whose bots work together. */
 export function ServersSetting({
   open,
-  addOpen,
+  adding,
+  onAddingChange,
   remoteOnly,
   addressToRetry,
 }: {
   open: boolean;
-  addOpen: boolean;
+  /** Shows the dialog that adds a server. The + of the Servers page opens it. */
+  adding: boolean;
+  onAddingChange: (adding: boolean) => void;
   /** The Clots app shows a server of another machine only, so the page's own server can be removed. */
   remoteOnly: boolean;
   addressToRetry?: string;
 }) {
   const list = useStore(servers.list, open);
   useStore(servers.bots, open);
-  const [adding, setAdding] = useState(addOpen);
   const [addLine, setAddLine] = useState<Line>(null);
   const [pairLine, setPairLine] = useState<Line>(null);
   const [suggestions, setSuggestions] = useState<ReadonlyArray<ServerLink>>([]);
@@ -427,24 +429,13 @@ export function ServersSetting({
 
   return (
     <>
-      <div className="flex flex-col gap-1 not-first:mt-6">
-        <div className="flex h-7 items-center justify-between">
-          <span className={SECTION_LABEL}>Servers</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Add server"
-            onClick={() => setAdding(true)}
-          >
-            <PlusIcon className="text-muted-foreground" />
-          </Button>
-        </div>
+      <div className="flex flex-col gap-1">
         {list.map((server) => (
           <ServerRow key={server.key} server={server} remoteOnly={remoteOnly} />
         ))}
         <AddServerDialog
           open={adding}
-          onOpenChange={setAdding}
+          onOpenChange={onAddingChange}
           {...(addressToRetry === undefined ? {} : { initialAddress: addressToRetry })}
           onLink={(key) => void linkWithOthers(key)}
           onSuggestions={setSuggestions}

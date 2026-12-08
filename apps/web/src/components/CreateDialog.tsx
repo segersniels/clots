@@ -1,7 +1,7 @@
 import { Character, type Gaze } from "@clots/character";
 import type { BotColor, BotId, BotShape } from "@clots/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, LaptopIcon, ServerIcon } from "lucide-react";
 import {
   useRef,
   useState,
@@ -15,10 +15,18 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { openPreferences } from "@/lib/preferences-page.ts";
 
-import { client, servers, useStore } from "../client.ts";
+import { client, isDesktopLocal, servers, useStore } from "../client.ts";
 import { untilListed } from "../lib/until-listed.ts";
-import { TEMPLATES, hasErrorTag, type AppServer, type BotTemplate } from "@clots/client-runtime";
+import {
+  TEMPLATES,
+  hasErrorTag,
+  type AppServer,
+  type BotTemplate,
+  type ProjectCreateFailure,
+  projectFolders,
+} from "@clots/client-runtime";
 import { CharacterPicker } from "./CharacterPicker.tsx";
 import { Dialog, DialogFooter, DialogHeader, DialogTitle, FILLED_FIELD } from "./Dialog.tsx";
 import { ProjectSelect, ServerSelect } from "./ProjectPicker.tsx";
@@ -191,7 +199,7 @@ export function NewBotDialog({
         proposedName={name}
         startOnTemplates={startOnTemplates}
         goBackRef={goBack}
-        onCreated={() => onOpenChange(false)}
+        onClose={() => onOpenChange(false)}
       />
     </Dialog>
   );
@@ -207,14 +215,15 @@ function NewBotForm({
   proposedName,
   startOnTemplates,
   goBackRef,
-  onCreated,
+  onClose,
 }: {
   projectId: string | null;
   proposedName: string;
   startOnTemplates: boolean;
   /** Receives what Escape does in the current view. The form view leaves it empty, so Escape closes the dialog. */
   goBackRef: { current: (() => void) | null };
-  onCreated: () => void;
+  /** Closes the dialog, after a create or to open the folders of the project. */
+  onClose: () => void;
 }) {
   const navigate = useNavigate();
   const [view, setView] = useState<"form" | "list" | "page">(startOnTemplates ? "list" : "form");
@@ -231,14 +240,21 @@ function NewBotForm({
   const chosenProject = projects.find((project) => project.id === projectId);
   const shownServers = serverList.filter((server) => server.state !== "cannot_connect");
 
-  /** Tells why a server cannot hold the bot: it does not have the chosen project. */
-  const missingNote = (server: AppServer) =>
-    chosenProject === undefined ||
-    chosenProject.members.some((member) => member.server === server.key)
-      ? undefined
-      : `No ${chosenProject.name} here`;
+  const folders = chosenProject === undefined ? [] : projectFolders(chosenProject, serverList);
 
-  const serverChoices = shownServers.filter((server) => missingNote(server) === undefined);
+  /** Gives the chosen project's folder on a server. A server without the project cannot hold the bot. */
+  const folderOf = (server: AppServer) => {
+    if (chosenProject === undefined) {
+      return null;
+    }
+
+    const folder = folders.find((each) => each.server.key === server.key);
+
+    return folder?.state === "member" ? folder.directory : undefined;
+  };
+
+  const canAddFolder = folders.some((folder) => folder.state === "candidate");
+  const serverChoices = shownServers.filter((server) => folderOf(server) !== undefined);
   const [chosenServer, setChosenServer] = useState<string>();
   const serverKey = serverChoices.some((server) => server.key === chosenServer)
     ? chosenServer!
@@ -327,7 +343,7 @@ function NewBotForm({
       const bot = await client.createBot(request, serverKey);
       await untilListed(bot.id);
       createdBot = bot.id;
-      onCreated();
+      onClose();
       await navigate({ to: "/bots/$botId", params: { botId: bot.id } });
     } catch (error) {
       setCreating(false);
@@ -442,7 +458,15 @@ function NewBotForm({
                   serverKey={serverKey}
                   onChange={setChosenServer}
                   choices={shownServers}
-                  missingNote={missingNote}
+                  folderOf={folderOf}
+                  {...(canAddFolder && chosenProject !== undefined
+                    ? {
+                        onAddFolder: () => {
+                          onClose();
+                          openPreferences("projects", chosenProject.id);
+                        },
+                      }
+                    : {})}
                   className="flex-1 sm:flex-none"
                 />
               )}
@@ -500,8 +524,117 @@ const placeName = (serverName: string | undefined) => {
   return serverName === "This device" ? "this device" : serverName;
 };
 
-/** Holds the fields of a new project. It mounts with the dialog, so each open starts fresh. */
+/** Holds the fields of a new project. With two or more connected servers, it asks for a folder on each. */
 function NewProjectForm({ onCreated }: { onCreated: () => void }) {
+  const serverList = useStore(servers.list);
+  const connected = serverList.filter((server) => server.state === "connected");
+
+  // Offline servers cannot create the project, so they get no row.
+  if (connected.length > 1) {
+    return <NewProjectFoldersForm serverList={connected} onCreated={onCreated} />;
+  }
+
+  return <NewProjectDirectoryForm onCreated={onCreated} />;
+}
+
+/** Holds the name of a new project and its folder on each connected server. It mounts with the dialog, so each open starts fresh. */
+function NewProjectFoldersForm({
+  serverList,
+  onCreated,
+}: {
+  serverList: ReadonlyArray<AppServer>;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [folders, setFolders] = useState<ReadonlyMap<string, string>>(new Map());
+  const [missingOn, setMissingOn] = useState<ReadonlyArray<string>>([]);
+  const [createFailed, setCreateFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    setCreating(true);
+    setMissingOn([]);
+    setCreateFailed(false);
+
+    try {
+      await client.createProjectOnServers(name.trim(), folders);
+      onCreated();
+    } catch (error) {
+      // A create without folders goes to this device alone, and its failure names no server.
+      const missing = (error as Partial<ProjectCreateFailure>).missingOn ?? [];
+      setMissingOn(missing);
+      setCreateFailed(missing.length === 0);
+    }
+
+    setCreating(false);
+  };
+
+  return (
+    <CreateDialogForm onSubmit={create}>
+      <CreateDialogHero>
+        <ClotGroup />
+      </CreateDialogHero>
+
+      <CreateDialogName
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        placeholder="Name your project"
+      />
+
+      <div className="mt-[22px] flex flex-col gap-[7px]">
+        <span className="px-1 text-[0.8125rem] text-muted-foreground">Folders</span>
+        <div className="flex flex-col gap-2">
+          {serverList.map((server) => {
+            const ServerKindIcon = server.primary && isDesktopLocal() ? LaptopIcon : ServerIcon;
+
+            return (
+              <div key={server.key} className="flex items-center gap-2">
+                <span className="flex w-[150px] shrink-0 items-center gap-1.5 pl-1 text-[0.8125rem]">
+                  <ServerKindIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{server.name}</span>
+                </span>
+                <Input
+                  aria-label={`Folder on ${server.name}`}
+                  value={folders.get(server.key) ?? ""}
+                  onChange={(event) => {
+                    setFolders(new Map(folders).set(server.key, event.target.value));
+                    setMissingOn(missingOn.filter((key) => key !== server.key));
+                  }}
+                  aria-invalid={missingOn.includes(server.key)}
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  placeholder="Not on this server"
+                  className={`h-10 min-w-0 flex-1 px-3 font-mono placeholder:font-sans text-[13.5px] md:text-[13.5px] ${FILLED_FIELD}`}
+                />
+              </div>
+            );
+          })}
+        </div>
+        <p className="px-1 text-[12.5px] text-muted-foreground">
+          Each server works in its own folder. Leave one empty to keep the project off it.
+        </p>
+        {missingOn.map((key) => (
+          <p key={key} role="alert" className="px-1 text-[12.5px] text-destructive">
+            This directory does not exist on{" "}
+            {placeName(serverList.find((server) => server.key === key)?.name)}.
+          </p>
+        ))}
+        {createFailed && (
+          <p role="alert" className="px-1 text-[12.5px] text-destructive">
+            The server did not create this project. Try again.
+          </p>
+        )}
+      </div>
+
+      <DialogFooter submitLabel="Create project" disabled={creating || name.trim() === ""} />
+    </CreateDialogForm>
+  );
+}
+
+/** Holds the fields of a new project on one server. It mounts with the dialog, so each open starts fresh. */
+function NewProjectDirectoryForm({ onCreated }: { onCreated: () => void }) {
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState("");
   const [directoryMissing, setDirectoryMissing] = useState(false);

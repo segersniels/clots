@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -53,7 +54,10 @@ export function Dialog({
       {/* On a phone the dialog keeps 16 px on each side and scrolls when it does not fit. A hidden view waits 16 px to the side, so the sides clip. */}
       <DialogContent
         showCloseButton={false}
-        className={`flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-x-hidden overflow-y-auto rounded-2xl px-6 py-5 ${className}`}
+        className={cn(
+          "flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-x-hidden overflow-y-auto rounded-2xl px-6 py-5",
+          className,
+        )}
       >
         {title !== undefined && (
           <DialogHeader>

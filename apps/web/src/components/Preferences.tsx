@@ -1,6 +1,16 @@
 import { normalizeServerUrl, type RemoteAccess } from "@clots/contracts";
 import { cn } from "cn";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, QrCodeIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  FolderIcon,
+  PlusIcon,
+  QrCodeIcon,
+  ServerIcon,
+  SlidersHorizontalIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useId, useState } from "react";
 import { encode } from "uqr";
 
@@ -11,8 +21,14 @@ import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { notificationsWanted, setNotificationsWanted } from "@/lib/notification-setting.ts";
+import {
+  preferencesPlace,
+  showPreferencesPage,
+  type PreferencesPageName,
+} from "@/lib/preferences-page.ts";
 import { Collapse } from "./Collapse.tsx";
-import { Dialog } from "./Dialog.tsx";
+import { Dialog, DialogHeader, DialogTitle, THIN_SCROLLBAR } from "./Dialog.tsx";
+import { ProjectsPage } from "./ProjectFolders.tsx";
 import { ServersSetting } from "./ServersSetting.tsx";
 
 /** The Tailscale page where the operator enables MagicDNS and HTTPS certificates for the tailnet. */
@@ -328,9 +344,16 @@ function RunOnThisMachineSetting({ onRun }: { onRun: () => void }) {
   );
 }
 
+/** The pages of the Preferences sidebar, in its order. */
+const PAGES: ReadonlyArray<{ name: PreferencesPageName; label: string; icon: LucideIcon }> = [
+  { name: "general", label: "General", icon: SlidersHorizontalIcon },
+  { name: "servers", label: "Servers", icon: ServerIcon },
+  { name: "projects", label: "Projects", icon: FolderIcon },
+];
+
 /**
- * Shows the settings of this app: how the server on this machine is reached, when the app runs one,
- * and the servers that this app shows.
+ * Shows the settings of this app in pages: General, with how the server on this machine is
+ * reached when the app runs one, the servers that this app shows, and the folders of the projects.
  */
 export function PreferencesDialog({
   open,
@@ -350,20 +373,94 @@ export function PreferencesDialog({
   /** The address of onboarding's server when adding it failed, which the paste row shows. */
   addressToRetry?: string;
 }) {
+  const place = useStore(preferencesPlace);
+  const { groupId } = place;
+
+  // A browser tab has none of the General rows, so it has no General page and opens on Servers.
+  const hasGeneral = window.clotsApp !== undefined || serverMode !== undefined;
+  const pages = hasGeneral ? PAGES : PAGES.filter((each) => each.name !== "general");
+  const page = place.page === "general" && !hasGeneral ? "servers" : place.page;
+  const [adding, setAdding] = useState(addServerOpen === true);
+  const [addRequest, setAddRequest] = useState(addServerOpen === true);
+
+  // Server → Add Server… opens the paste row also while Preferences is open.
+  if ((addServerOpen === true) !== addRequest) {
+    setAddRequest(addServerOpen === true);
+    if (addServerOpen === true) {
+      setAdding(true);
+    }
+  }
+
   return (
-    <Dialog title="Preferences" open={open} onOpenChange={onOpenChange}>
-      <div className="mt-4">
-        {/* Only the Clots app shows notifications. A browser tab has no switch. */}
-        {window.clotsApp !== undefined && <NotificationSetting />}
-        {serverMode === "local" && <RemoteAccessSetting open={open} />}
-        {serverMode === "remote" && <RunOnThisMachineSetting onRun={onRunOnThisMachine} />}
-        <ServersSetting
-          key={addServerOpen === true ? "add" : "list"}
-          open={open}
-          remoteOnly={serverMode === "remote"}
-          addOpen={addServerOpen === true}
-          {...(addressToRetry === undefined ? {} : { addressToRetry })}
-        />
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      className="h-[500px] overflow-hidden p-0 sm:max-w-[720px]"
+    >
+      <div className="flex min-h-0 flex-1">
+        <nav
+          aria-label="Preferences"
+          className="flex w-[180px] shrink-0 flex-col gap-0.5 bg-sidebar p-3 pt-13"
+        >
+          {pages.map(({ name, label, icon: Icon }) => (
+            <Button
+              key={name}
+              variant="ghost"
+              aria-current={page === name ? "page" : undefined}
+              onClick={() => showPreferencesPage(name)}
+              className={cn(
+                "flex h-8 items-center justify-start gap-2 rounded-[10px] px-2.5 text-sm font-normal hover:bg-sidebar-accent/60",
+                page === name && "bg-sidebar-accent hover:bg-sidebar-accent",
+              )}
+            >
+              <Icon
+                className={cn("size-4 text-muted-foreground", page === name && "text-foreground")}
+              />
+              {label}
+            </Button>
+          ))}
+        </nav>
+        <div className={`min-w-0 flex-1 overflow-y-auto px-6 py-5 ${THIN_SCROLLBAR}`}>
+          {page === "general" && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="mr-auto text-[15px] font-semibold">Preferences</DialogTitle>
+              </DialogHeader>
+              <div className="mt-4">
+                {/* Only the Clots app shows notifications. A browser tab has no switch. */}
+                {window.clotsApp !== undefined && <NotificationSetting />}
+                {serverMode === "local" && <RemoteAccessSetting open={open} />}
+                {serverMode === "remote" && <RunOnThisMachineSetting onRun={onRunOnThisMachine} />}
+              </div>
+            </>
+          )}
+          {page === "servers" && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="mr-auto text-[15px] font-semibold">Servers</DialogTitle>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Add server"
+                  onClick={() => setAdding(true)}
+                >
+                  <PlusIcon className="text-muted-foreground" />
+                </Button>
+              </DialogHeader>
+              <div className="mt-4">
+                <ServersSetting
+                  key={addServerOpen === true ? "add" : "list"}
+                  open={open}
+                  adding={adding}
+                  onAddingChange={setAdding}
+                  remoteOnly={serverMode === "remote"}
+                  {...(addressToRetry === undefined ? {} : { addressToRetry })}
+                />
+              </div>
+            </>
+          )}
+          {page === "projects" && <ProjectsPage open={open} groupId={groupId} />}
+        </div>
       </div>
     </Dialog>
   );
