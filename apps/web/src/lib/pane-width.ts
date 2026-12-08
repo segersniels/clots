@@ -16,12 +16,14 @@ export function savePaneWidth(key: string, width: number) {
   }
 }
 
-/** Reads whether the operator left a pane open. A missing value or a blocked storage gives `false`. */
-export function readPaneOpen(key: string) {
+/** Reads whether the operator left a pane open. A missing value or a blocked storage gives `fallback`. */
+export function readPaneOpen(key: string, fallback = false) {
   try {
-    return localStorage.getItem(key) === "true";
+    const stored = localStorage.getItem(key);
+
+    return stored === null ? fallback : stored === "true";
   } catch {
-    return false;
+    return fallback;
   }
 }
 

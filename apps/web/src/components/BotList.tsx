@@ -11,10 +11,13 @@ import {
   hasContent,
   moodOf,
   groupClosedKey,
+  inboxSections,
+  INBOX_SECTION_NAMES,
   needsOperator,
   PERSONAL,
   PINNED,
   type BotRow as Row,
+  type InboxSection,
   type ProjectLocation,
   type ProjectGroup,
 } from "@clots/client-runtime";
@@ -41,6 +44,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Link, useParams } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
+  InboxIcon,
   LoaderCircleIcon,
   MonitorOffIcon,
   PencilLineIcon,
@@ -56,6 +60,7 @@ import { HOVER_CARD, Tooltip, TooltipContent, TooltipTrigger } from "@/component
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { inboxEnabled, setSidebarView, sidebarView } from "@/lib/inbox-setting.ts";
 import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 
 import { client, servers, useStore } from "../client.ts";
@@ -95,6 +100,10 @@ const GROUP_LABEL =
 
 /** The window width from which the sidebar shows beside the main area. It matches the Tailwind `md` breakpoint. */
 const WIDE_WINDOW = "(min-width: 48rem)";
+
+/** Fades the list in when the operator switches between the project view and the inbox view. */
+const VIEW_FADE =
+  "transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none";
 
 /** Keeps the bot rows apart from each other and from the heading above them. */
 const BOT_ROWS = "flex flex-col gap-1 pt-1";
@@ -228,7 +237,14 @@ function DraftGlance({ onGlance }: { onGlance: (glancing: boolean) => void }) {
   return null;
 }
 
-function BotRow({ bot }: { bot: BotSummary }) {
+function BotRow({
+  bot,
+  projectName,
+}: {
+  bot: BotSummary;
+  /** The project in front of the status line, which the inbox view shows, as its rows mix the projects. */
+  projectName?: string;
+}) {
   const [entersLate] = useState(listHasShown);
   const [renaming, setRenaming] = useState(false);
   const renameField = useRef<HTMLInputElement>(null);
@@ -246,9 +262,10 @@ function BotRow({ bot }: { bot: BotSummary }) {
   const mood = moodOf(bot);
 
   // An unread reply reads like the name above it, so it catches the eye. A working bot pulses instead.
+  const pulses = bot.status === "working" && !showDraft;
   let statusTone = "text-muted-foreground";
-  if (bot.status === "working" && !showDraft) {
-    statusTone = "animate-pulse motion-reduce:animate-none";
+  if (pulses) {
+    statusTone = "";
   } else if (bot.unread) {
     statusTone = "text-foreground";
   }
@@ -321,7 +338,13 @@ function BotRow({ bot }: { bot: BotSummary }) {
                   aria-hidden={showDraft}
                   className={`truncate transition-[opacity,translate,color] duration-200 ease-out ${statusTone} ${showDraft ? LINE_HIDDEN : ""}`}
                 >
-                  {bot.statusLine}
+                  {projectName !== undefined && (
+                    <span className="text-muted-foreground">{projectName} · </span>
+                  )}
+                  {/* Only the status pulses, so the project in front of it keeps its tone. */}
+                  <span className={pulses ? "animate-pulse motion-reduce:animate-none" : ""}>
+                    {bot.statusLine}
+                  </span>
                 </span>
                 <span
                   aria-hidden={!showDraft}
@@ -483,12 +506,37 @@ function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
   );
 }
 
-/** Makes a top-level row draggable. While the operator drags it, its place stays empty and shows where it lands. */
-function SortableRow({ bot, clones }: Row) {
+/** Shows a top-level bot row with the line of its clones under it. */
+function FamilyRow({ bot, clones, projectName }: Row & { projectName?: string }) {
   const openBotId = useParams({ strict: false }).botId;
+
+  return (
+    <>
+      {/**
+       * The connector runs from the center of the bot's character, which hides its start, to the
+       * middle of the clone line, 14 px under the row. Each character ends at another height, so
+       * this joins them all the same way. When the bot is open, the connector starts 4 px under its
+       * selected fill instead, so it does not cross the fill.
+       */}
+      <div className="relative">
+        <BotRow bot={bot} {...(projectName === undefined ? {} : { projectName })} />
+        {clones.length > 0 && (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute ${bot.id === openBotId ? "top-[calc(100%+4px)] h-2.5" : "top-1/2 h-[calc(50%+14px)]"} left-[27.5px] w-[24.5px] rounded-bl-lg border-b border-l border-muted-foreground`}
+          />
+        )}
+      </div>
+      {clones.length > 0 && <CloneGroup clones={clones} />}
+    </>
+  );
+}
+
+/** Makes a top-level row draggable. While the operator drags it, its place stays empty and shows where it lands. */
+function SortableRow(row: Row) {
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
-    id: bot.id,
+    id: row.bot.id,
     transition: reduceMotion ? null : SLIDE,
   });
 
@@ -501,22 +549,7 @@ function SortableRow({ bot, clones }: Row) {
       data-bot-drag
       className={`group/row ${isDragging ? "rounded-xl bg-sidebar-accent/50 *:opacity-0" : ""}`}
     >
-      {/**
-       * The connector runs from the center of the bot's character, which hides its start, to the
-       * middle of the clone line, 14 px under the row. Each character ends at another height, so
-       * this joins them all the same way. When the bot is open, the connector starts 4 px under its
-       * selected fill instead, so it does not cross the fill.
-       */}
-      <div className="relative">
-        <BotRow bot={bot} />
-        {clones.length > 0 && (
-          <span
-            aria-hidden
-            className={`pointer-events-none absolute ${bot.id === openBotId ? "top-[calc(100%+4px)] h-2.5" : "top-1/2 h-[calc(50%+14px)]"} left-[27.5px] w-[24.5px] rounded-bl-lg border-b border-l border-muted-foreground`}
-          />
-        )}
-      </div>
-      {clones.length > 0 && <CloneGroup clones={clones} />}
+      <FamilyRow {...row} />
     </div>
   );
 }
@@ -678,11 +711,11 @@ function SortableGroup({
 
 /**
  * Keeps whether a bot group is open across restarts. The storage holds the closed groups, so a
- * new group starts open.
+ * new group starts open, unless `startsOpen` is false.
  */
-function useGroupOpen(group: string) {
+function useGroupOpen(group: string, startsOpen = true) {
   const key = groupClosedKey(group);
-  const [open, setOpen] = useState(() => !readPaneOpen(key));
+  const [open, setOpen] = useState(() => !readPaneOpen(key, !startsOpen));
 
   const toggle = () => {
     setOpen(!open);
@@ -829,6 +862,43 @@ function ProjectSection({
   );
 }
 
+/** Shows one section of the inbox view. Its rows do not drag, because the sections sort themselves. */
+function InboxGroup({
+  section,
+  rows,
+  projectNames,
+}: {
+  section: InboxSection;
+  rows: ReadonlyArray<Row>;
+  projectNames: ReadonlyMap<string, string>;
+}) {
+  // Done holds most bots and needs the operator least, so it starts closed.
+  const [open, toggleOpen] = useGroupOpen(`inbox:${section}`, section !== "done");
+
+  return (
+    <section>
+      <GroupToggle
+        name={INBOX_SECTION_NAMES[section]}
+        open={open}
+        onToggle={toggleOpen}
+        rows={rows}
+      />
+      <Collapse open={open}>
+        <div className={BOT_ROWS}>
+          {rows.map((row) => (
+            <div key={row.bot.id} className="group/row">
+              <FamilyRow
+                {...row}
+                projectName={projectNames.get(row.bot.projectId ?? PERSONAL) ?? "Personal"}
+              />
+            </div>
+          ))}
+        </div>
+      </Collapse>
+    </section>
+  );
+}
+
 /** Removes the cached threads of bots that no longer exist. A new bot list mounts it again by its `key`. */
 function ThreadCacheCleanup({ botIds }: { botIds: string }) {
   useMountEffect(() => forgetDeletedThreads(botIds.split(",") as Array<BotId>));
@@ -866,6 +936,29 @@ export function BotList() {
   const storeOrder = groupOrder(projects, personalIndex);
   const groupDrag = useGroupDrag(storeOrder);
   const projectsById = new Map(projects.map((project) => [project.id, project]));
+  const serverList = useStore(servers.list);
+  const inboxOn = useStore(inboxEnabled);
+  const inboxShown = useStore(sidebarView) === "inbox" && inboxOn;
+  const [shownView, setShownView] = useState(inboxShown);
+  const [viewSwitched, setViewSwitched] = useState(false);
+
+  // The list fades only on a switch, not when the sidebar first shows.
+  if (shownView !== inboxShown) {
+    setShownView(inboxShown);
+    setViewSwitched(true);
+  }
+
+  // An offline bot shows no dot on its row, so it does not call from the button either.
+  const someoneNeedsYou = bots.some((bot) => {
+    const server = serverList.find((each) => each.key === servers.serverOfBot(bot.id)?.key);
+
+    return needsOperator(bot) && (server === undefined || server.live);
+  });
+  const inboxDotShown = someoneNeedsYou && !inboxShown;
+  const inboxRows = Object.entries(storeGroups)
+    .filter(([group]) => group !== PINNED)
+    .flatMap(([, botIdsOfGroup]) => botRows(bots, botIdsOfGroup));
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
   // One drag context holds both drags, so a group header and a bot row each start their own.
   const dragContext = {
@@ -929,6 +1022,24 @@ export function BotList() {
       {/* Bots also go away by their own hand or on another device. An empty list may not have arrived yet, so it forgets nothing. */}
       {botIds !== "" && <ThreadCacheCleanup key={botIds} botIds={botIds} />}
       <header className="window-drag window-buttons-inset flex h-13 shrink-0 items-center justify-end gap-1.5 px-3">
+        {inboxOn && (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Inbox"
+            aria-pressed={inboxShown}
+            className={`relative rounded-full ${inboxShown ? "bg-foreground text-background hover:bg-foreground/90" : ""}`}
+            onClick={() => setSidebarView(inboxShown ? "projects" : "inbox")}
+          >
+            <InboxIcon />
+            <span
+              aria-hidden
+              className={`absolute top-0 right-0 size-2 rounded-full bg-attention ring-2 ring-sidebar transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+                inboxDotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
+              }`}
+            />
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="icon"
@@ -978,57 +1089,77 @@ export function BotList() {
               </Collapse>
             </div>
 
-            <SortableContext
-              items={groupDrag.order.map(groupSortId)}
-              strategy={verticalListSortingStrategy}
-            >
-              {groupDrag.order.map((group) => {
-                const project = projectsById.get(group);
+            {inboxShown && (
+              <div key="inbox" className={`flex flex-col gap-3 ${viewSwitched ? VIEW_FADE : ""}`}>
+                {inboxSections(inboxRows).map((section) => (
+                  <InboxGroup
+                    key={section.id}
+                    section={section.id}
+                    rows={section.rows}
+                    projectNames={projectNames}
+                  />
+                ))}
+              </div>
+            )}
 
-                if (project !== undefined) {
-                  return (
-                    <ProjectSection
-                      key={project.id}
-                      project={project}
-                      rows={rowsOf(project.id)}
-                      botCount={bots.filter((bot) => bot.projectId === project.id).length}
-                      highlighted={drag.highlightedGroup === project.id}
-                    />
-                  );
-                }
+            {!inboxShown && (
+              <div
+                key="projects"
+                className={`flex flex-col gap-3 ${viewSwitched ? VIEW_FADE : ""}`}
+              >
+                <SortableContext
+                  items={groupDrag.order.map(groupSortId)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  {groupDrag.order.map((group) => {
+                    const project = projectsById.get(group);
 
-                return (
-                  <SortableGroup key={PERSONAL} group={PERSONAL}>
-                    {(handle) => (
-                      <BotDropZone
-                        group={PERSONAL}
-                        highlighted={drag.highlightedGroup === PERSONAL}
-                      >
-                        {/* Without a project there is one plain list, so the heading would only add noise. */}
-                        {projects.length > 0 && (
-                          <div ref={handle.ref} {...handle.listeners}>
-                            <GroupToggle
-                              name="Personal"
-                              open={personalOpen}
-                              onToggle={togglePersonal}
-                              rows={personal}
-                            />
-                          </div>
-                        )}
-                        <Collapse open={personalOpen || projects.length === 0}>
-                          <div className={BOT_ROWS}>
-                            <BotRows rows={personal} />
-                            {projects.length > 0 && personal.length === 0 && (
-                              <p className={EMPTY_HINT}>Drag bots here</p>
+                    if (project !== undefined) {
+                      return (
+                        <ProjectSection
+                          key={project.id}
+                          project={project}
+                          rows={rowsOf(project.id)}
+                          botCount={bots.filter((bot) => bot.projectId === project.id).length}
+                          highlighted={drag.highlightedGroup === project.id}
+                        />
+                      );
+                    }
+
+                    return (
+                      <SortableGroup key={PERSONAL} group={PERSONAL}>
+                        {(handle) => (
+                          <BotDropZone
+                            group={PERSONAL}
+                            highlighted={drag.highlightedGroup === PERSONAL}
+                          >
+                            {/* Without a project there is one plain list, so the heading would only add noise. */}
+                            {projects.length > 0 && (
+                              <div ref={handle.ref} {...handle.listeners}>
+                                <GroupToggle
+                                  name="Personal"
+                                  open={personalOpen}
+                                  onToggle={togglePersonal}
+                                  rows={personal}
+                                />
+                              </div>
                             )}
-                          </div>
-                        </Collapse>
-                      </BotDropZone>
-                    )}
-                  </SortableGroup>
-                );
-              })}
-            </SortableContext>
+                            <Collapse open={personalOpen || projects.length === 0}>
+                              <div className={BOT_ROWS}>
+                                <BotRows rows={personal} />
+                                {projects.length > 0 && personal.length === 0 && (
+                                  <p className={EMPTY_HINT}>Drag bots here</p>
+                                )}
+                              </div>
+                            </Collapse>
+                          </BotDropZone>
+                        )}
+                      </SortableGroup>
+                    );
+                  })}
+                </SortableContext>
+              </div>
+            )}
 
             {/* A wide window shows the empty state in the main area. On a phone the list is the home page, so it shows it here. */}
             {bots.length === 0 && !wide && (
