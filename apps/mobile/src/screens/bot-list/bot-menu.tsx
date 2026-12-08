@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { cloneElement, type ReactElement } from "react";
 import type { ViewStyle } from "react-native";
 
+import { MOVE_TO_SYMBOL } from "@/components/ui/menu-symbols";
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useDeleteBot } from "@/hooks/use-delete-bot";
 import { useStore } from "@/hooks/use-store";
@@ -138,7 +139,7 @@ function ServerBotMenu({
                   {
                     id: "move",
                     title: "Move to",
-                    image: "folder" as const,
+                    image: MOVE_TO_SYMBOL,
                     attributes: { disabled: projects.length === 0 },
                     subactions: places.map(({ id, title }) => ({
                       id: `${MOVE}${id}`,
