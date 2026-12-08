@@ -5,7 +5,6 @@ import {
   BellOff,
   ChevronRight,
   Folder,
-  Inbox as InboxIcon,
   Server as ServerIcon,
   type LucideIcon,
 } from "lucide-react-native";
@@ -19,7 +18,6 @@ import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
-import { inboxEnabled, setInboxEnabled } from "@/utils/inbox";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -34,13 +32,12 @@ const PAGES: ReadonlyArray<{
 ];
 
 /**
- * Shows the preferences of this phone: the notifications and the inbox view, then the pages for
+ * Shows the preferences of this phone: the notifications, then the pages for
  * the servers and the projects. Each page opens inside this sheet.
  */
 export function Preferences({ server: { client } }: { server: Server }) {
   const router = useRouter();
   const wanted = useStore(notificationsWanted);
-  const inbox = useStore(inboxEnabled);
   // The permission of the phone is unknown until the first read, so the row does not show a block for a moment.
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -107,18 +104,6 @@ export function Preferences({ server: { client } }: { server: Server }) {
             value={wanted}
             onValueChange={(on) => void turnNotifications(on)}
           />
-        </View>
-      </SheetRow>
-      <SheetRow>
-        <InboxIcon size={18} color={mutedForeground} />
-        <View className="flex-1">
-          <SheetRowLabel>Inbox</SheetRowLabel>
-          <Text className="text-[13px] text-muted-foreground">
-            Sort the list by what needs you.
-          </Text>
-        </View>
-        <View className="ml-auto">
-          <Switch accessibilityLabel="Inbox" value={inbox} onValueChange={setInboxEnabled} />
         </View>
       </SheetRow>
       <View

@@ -2,7 +2,7 @@ import { botRows, groupBots, groupOrder, PERSONAL, PINNED } from "@clots/client-
 import { Pressable, ScrollView } from "react-native";
 
 import { useStore } from "@/hooks/use-store";
-import { inboxEnabled, inboxOpen } from "@/utils/inbox";
+import { inboxOpen } from "@/utils/inbox";
 import type { Server } from "@/utils/server";
 
 import { closeSwipedRow } from "./swipe-row";
@@ -22,9 +22,7 @@ export function BotList({ server: { client } }: { server: Server }) {
   const groups = groupBots(bots, projects);
   const rowsOf = (group: string) => botRows(bots, groups[group] ?? []);
   const pinned = rowsOf(PINNED).map((row) => row.bot);
-  const inboxShown = useStore(inboxEnabled);
-  const inboxChosen = useStore(inboxOpen);
-  const inbox = inboxShown && inboxChosen;
+  const inbox = useStore(inboxOpen);
 
   return (
     <ScrollView
