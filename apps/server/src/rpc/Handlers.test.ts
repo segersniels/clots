@@ -183,6 +183,54 @@ test("a project name is stored without spaces around it, so same-name projects m
   expect(result).toEqual({ created: "Site", names: ["Site", "Notes"] });
 });
 
+test("a project directory changes, clears, and refuses a folder that does not exist", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "clots-project-"));
+  const program = Effect.gen(function* () {
+    const bots = yield* BotRepository;
+    const projects = yield* ProjectRepository;
+    const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+    const site = yield* rpc.CreateProject({ name: "Site", directory: null });
+    const scout = yield* bots.create({
+      name: "Scout",
+      instructions: "",
+      color: "blue",
+      shape: "drop",
+      projectId: site.id,
+    });
+    yield* bots.setSdkSessionId(scout.id, "session-1");
+    const directoryOf = projects.list.pipe(
+      Effect.map((list) => list.projects.find((project) => project.id === site.id)?.directory),
+    );
+
+    yield* rpc.SetProjectDirectory({ projectId: site.id, directory: folder });
+    const changed = yield* directoryOf;
+    const session = (yield* bots.find(scout.id))?.sdkSessionId;
+    const missing = yield* Effect.flip(
+      rpc.SetProjectDirectory({ projectId: site.id, directory: join(folder, "missing") }),
+    );
+    const afterMissing = yield* directoryOf;
+    yield* rpc.SetProjectDirectory({ projectId: site.id, directory: null });
+    const cleared = yield* directoryOf;
+
+    return { changed, session, missing: missing._tag, afterMissing, cleared };
+  });
+
+  const result = await Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+    ),
+  );
+
+  expect(result).toEqual({
+    changed: folder,
+    session: null,
+    missing: "ProjectDirectoryNotFound",
+    afterMissing: folder,
+    cleared: null,
+  });
+});
+
 test("a status line shows plain text, with a link shown by its text", () => {
   expect(plainStatusLine("## Done\n\nI **fixed** `it`.")).toBe("Done I fixed it.");
   expect(

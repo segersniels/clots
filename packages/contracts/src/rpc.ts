@@ -141,6 +141,8 @@ export const ServerInfo = Schema.Struct({
   /** The normalized tailnet address, when remote access is ready. Another server reaches this one only there. */
   url: Schema.optional(Schema.String),
   links: Schema.Array(ServerLink),
+  /** The server can change the directory of a project with `SetProjectDirectory`. An older server leaves it out. */
+  setsProjectDirectory: Schema.optional(Schema.Boolean),
 });
 export type ServerInfo = typeof ServerInfo.Type;
 
@@ -315,6 +317,15 @@ export class ClotsRpcs extends RpcGroup.make(
   }),
 
   Rpc.make("RenameProject", { payload: { projectId: Schema.String, name: Schema.String } }),
+
+  /**
+   * Changes the directory of a project, or clears it with null. The project's bots and their clones
+   * then start new sessions in the new directory. An unknown project changes nothing.
+   */
+  Rpc.make("SetProjectDirectory", {
+    payload: { projectId: Schema.String, directory: Schema.NullOr(Schema.String) },
+    error: ProjectDirectoryNotFound,
+  }),
 
   /** Puts the projects in the given order, with Personal after the first `personalIndex` of them. */
   Rpc.make("ReorderProjects", {

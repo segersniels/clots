@@ -13,6 +13,11 @@ export class ProjectRepository extends Context.Service<
     /** Adds a project below the last project. */
     create(name: string, directory: string | null): Effect.Effect<Project>;
     rename(projectId: string, name: string): Effect.Effect<void>;
+    /**
+     * Changes the directory of the project. Its bots forget their sessions when the directory changes,
+     * because Claude Code stores a session under its directory.
+     */
+    setDirectory(projectId: string, directory: string | null): Effect.Effect<void>;
     /** Puts the projects in this order, with Personal after the first `personalIndex` of them. */
     reorder(projectIds: ReadonlyArray<string>, personalIndex: number): Effect.Effect<void>;
     /**
@@ -65,6 +70,21 @@ export class ProjectRepository extends Context.Service<
 
         rename: (projectId, name) =>
           sql`UPDATE projects SET name = ${name} WHERE id = ${projectId}`.pipe(
+            Effect.orDie,
+            Effect.andThen(PubSub.publish(changes, undefined)),
+            Effect.asVoid,
+          ),
+
+        setDirectory: (projectId, directory) =>
+          Effect.gen(function* () {
+            yield* sql`
+              UPDATE threads SET sdk_session_id = NULL
+              WHERE bot_id IN (SELECT id FROM bots WHERE project_id = ${projectId})
+                AND COALESCE((SELECT directory FROM projects WHERE id = ${projectId}), '') != COALESCE(${directory}, '')
+            `;
+            yield* sql`UPDATE projects SET directory = ${directory} WHERE id = ${projectId}`;
+          }).pipe(
+            sql.withTransaction,
             Effect.orDie,
             Effect.andThen(PubSub.publish(changes, undefined)),
             Effect.asVoid,

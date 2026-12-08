@@ -43,6 +43,27 @@ const github = <A>(call: () => Promise<A>) =>
         : new GitHubError({ message: error instanceof Error ? error.message : String(error) }),
   });
 
+/**
+ * Resolves the directory that the operator typed for a project to an absolute path. An empty field
+ * gives null, a project without a directory. A path that is not a directory on the host fails.
+ */
+const projectDirectory = (
+  directory: string | null,
+): Effect.Effect<string | null, ProjectDirectoryNotFound> => {
+  if (directory === null || directory.trim() === "") {
+    return Effect.succeed(null);
+  }
+
+  // The operator types the path, often with `~` for the home directory.
+  const absolute = resolve(directory.trim().replace(/^~(?=$|\/)/, homedir()));
+
+  if (!existsSync(absolute) || !statSync(absolute).isDirectory()) {
+    return Effect.fail(new ProjectDirectoryNotFound({ directory: absolute }));
+  }
+
+  return Effect.succeed(absolute);
+};
+
 /** The longest status line. The sidebar and the bot picker truncate it to their width, so this only caps what goes over the wire. */
 const STATUS_LINE_LENGTH = 300;
 
@@ -169,24 +190,23 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       WatchProjects: () => watch(projects.list, Stream.fromPubSub(projects.changes)),
 
       CreateProject: ({ name, directory }) =>
-        Effect.gen(function* () {
-          // Same-name projects merge across linked servers, so a space around a name must not split them.
-          const trimmed = name.trim();
-          if (directory === null || directory.trim() === "") {
-            return yield* projects.create(trimmed, null);
-          }
-
-          // The operator types the path, often with `~` for the home directory.
-          const absolute = resolve(directory.trim().replace(/^~(?=$|\/)/, homedir()));
-
-          if (!existsSync(absolute) || !statSync(absolute).isDirectory()) {
-            return yield* new ProjectDirectoryNotFound({ directory: absolute });
-          }
-
-          return yield* projects.create(trimmed, absolute);
-        }),
+        // Same-name projects merge across linked servers, so a space around a name must not split them.
+        projectDirectory(directory).pipe(
+          Effect.flatMap((absolute) => projects.create(name.trim(), absolute)),
+        ),
 
       RenameProject: ({ projectId, name }) => projects.rename(projectId, name.trim()),
+
+      SetProjectDirectory: ({ projectId, directory }) =>
+        Effect.gen(function* () {
+          const absolute = yield* projectDirectory(directory);
+          const moved = (yield* bots.list).filter((bot) => bot.projectId === projectId);
+          yield* projects.setDirectory(projectId, absolute);
+
+          // A running session belongs to the old directory.
+          yield* Effect.forEach(moved, (bot) => sessions.stop(bot.id));
+          yield* PubSub.publish(sessions.statusChanges, undefined);
+        }),
 
       ReorderProjects: ({ projectIds, personalIndex }) =>
         projects.reorder(projectIds, personalIndex),
@@ -529,6 +549,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
                 name: peers.ownName,
                 ...(remote.url === undefined ? {} : { url: normalizeServerUrl(remote.url) }),
                 links: peers.links(),
+                setsProjectDirectory: true,
               })),
             ),
           ),
