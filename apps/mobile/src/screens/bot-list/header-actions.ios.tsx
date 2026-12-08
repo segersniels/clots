@@ -1,6 +1,5 @@
 import { Stack, useRouter } from "expo-router";
 
-import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { inboxOpen, setInboxOpen } from "@/utils/inbox";
 
@@ -13,21 +12,25 @@ import { useInboxDot } from "./inbox";
 export function HeaderActions() {
   const router = useRouter();
   const inbox = useStore(inboxOpen);
-  const attention = useCssVariable("--attention");
+  const dotShown = useInboxDot();
+
   // The inbox view already shows what needs the operator, so only the project view carries the dot.
-  const dotShown = useInboxDot() && !inbox;
+  let inboxIcon: "tray.fill" | "tray.badge" | "tray" = "tray";
+  if (inbox) {
+    inboxIcon = "tray.fill";
+  } else if (dotShown) {
+    // A native badge on a glass bar button is a large circle, so the small dot comes with the symbol.
+    inboxIcon = "tray.badge";
+  }
 
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button
-        icon={inbox ? "tray.fill" : "tray"}
+        icon={inboxIcon}
         separateBackground
         accessibilityLabel="Inbox"
         onPress={() => setInboxOpen(!inbox)}
-      >
-        {/* An empty badge is as tall as its font, and the default font is 17 points, so a small font keeps it a dot. */}
-        {dotShown && <Stack.Toolbar.Badge style={{ backgroundColor: attention, fontSize: 4 }} />}
-      </Stack.Toolbar.Button>
+      />
       <Stack.Toolbar.Spacer width={8} />
       <Stack.Toolbar.Button
         icon="magnifyingglass"
