@@ -8,6 +8,7 @@ import {
   type ProjectGroup,
   type Servers,
 } from "@clots/client-runtime";
+import type { BotSummary } from "@clots/contracts";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -24,12 +25,16 @@ import { SwipeDismissLayer } from "./swipe-row";
 import { Text, TextInput } from "@/components/ui/text";
 
 /**
- * Keeps whether a bot group is open across restarts. The storage holds the closed groups, so a
- * new group starts open.
+ * Keeps whether a bot group is open across restarts. The storage holds whether each group is
+ * closed, so a new group starts open, or closed when `closedByDefault` says so.
  */
-function useGroupOpen(group: string) {
+function useGroupOpen(group: string, closedByDefault: boolean) {
   const key = groupClosedKey(group);
-  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "true");
+  const [open, setOpen] = useState(() => {
+    const stored = localStorage.getItem(key);
+
+    return stored === null ? !closedByDefault : stored !== "true";
+  });
 
   const toggle = () => {
     setOpen(!open);
@@ -150,6 +155,8 @@ export function BotGroup({
   botCount,
   rows,
   empty,
+  closedByDefault = false,
+  projectOf,
 }: {
   client: Servers;
   group: string;
@@ -160,8 +167,11 @@ export function BotGroup({
   botCount: number;
   rows: ReadonlyArray<Row>;
   empty: ReactNode;
+  closedByDefault?: boolean;
+  /** Names the project of a bot in front of its status line, for a group that mixes projects. */
+  projectOf?: (bot: BotSummary) => string;
 }) {
-  const [open, toggleOpen] = useGroupOpen(group);
+  const [open, toggleOpen] = useGroupOpen(group, closedByDefault);
   const [renaming, setRenaming] = useState(false);
   const list = useStore(client.list);
   const serverLabel = project === undefined ? null : projectServerLabel(project, list);
@@ -207,9 +217,9 @@ export function BotGroup({
                     className="absolute top-1/2 -bottom-3.5 left-7 w-6 rounded-bl-lg border-b border-l border-muted-foreground"
                   />
                 )}
-                <BotRow bot={bot} />
+                <BotRow bot={bot} projectName={projectOf?.(bot)} />
               </View>
-              {clones.length > 0 && <CloneGroup clones={clones} />}
+              {clones.length > 0 && <CloneGroup clones={clones} projectOf={projectOf} />}
             </View>
           ))}
           {rows.length === 0 && (

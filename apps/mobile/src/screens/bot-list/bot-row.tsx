@@ -59,7 +59,14 @@ function Mark({ shown, children }: { shown: boolean; children: ReactNode }) {
 }
 
 /** Shows one bot: its character, its name, when it last spoke and what it does now. */
-export function BotRow({ bot }: { bot: BotSummary }) {
+export function BotRow({
+  bot,
+  projectName,
+}: {
+  bot: BotSummary;
+  /** The project in front of the status line, in the inbox view, where projects mix. */
+  projectName?: string | undefined;
+}) {
   const client = useStore(server)?.client;
   const botServer = useBotServer(bot.id);
   const swipeCount = useSwipeCount();
@@ -143,6 +150,9 @@ export function BotRow({ bot }: { bot: BotSummary }) {
                       numberOfLines={1}
                       className={`text-sm ${working || unreadReply ? "text-foreground" : "text-muted-foreground"}`}
                     >
+                      {projectName !== undefined && (
+                        <Text className="text-sm text-muted-foreground">{projectName} · </Text>
+                      )}
                       {bot.statusLine}
                     </Text>
                   </Animated.View>
@@ -171,7 +181,13 @@ export function BotRow({ bot }: { bot: BotSummary }) {
 }
 
 /** Shows the clones of an orchestrating bot as one closed line, which opens into their rows. */
-export function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
+export function CloneGroup({
+  clones,
+  projectOf,
+}: {
+  clones: ReadonlyArray<BotSummary>;
+  projectOf?: ((bot: BotSummary) => string) | undefined;
+}) {
   const [expanded, setExpanded] = useState(false);
   // A closed group hides the dots and spinners of its clones, so the line shows one for them. The dot wins, as on a bot row.
   const dotShown = !expanded && clones.some(needsOperator);
@@ -201,7 +217,7 @@ export function CloneGroup({ clones }: { clones: ReadonlyArray<BotSummary> }) {
       {expanded && (
         <View className={`${BOT_ROWS} pl-4`}>
           {clones.map((clone) => (
-            <BotRow key={clone.id} bot={clone} />
+            <BotRow key={clone.id} bot={clone} projectName={projectOf?.(clone)} />
           ))}
         </View>
       )}

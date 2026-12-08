@@ -1,5 +1,5 @@
 import * as Notifications from "expo-notifications";
-import { Bell, BellOff } from "lucide-react-native";
+import { Bell, BellOff, Inbox as InboxIcon } from "lucide-react-native";
 import { useState } from "react";
 import { AppState, Linking, Pressable, View } from "react-native";
 
@@ -10,16 +10,18 @@ import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
+import { inboxEnabled, setInboxEnabled } from "@/utils/inbox";
 import type { Server } from "@/utils/server";
 
 import { Servers } from "./servers";
 
 /**
  * Shows the preferences of this phone in a sheet over the account, as the desktop app shows them in
- * a dialog: the notifications, then the servers and the pairs of servers whose bots work together.
+ * a dialog: the notifications, the inbox view, then the servers and the pairs of servers whose bots work together.
  */
 export function Preferences({ server: { client } }: { server: Server }) {
   const wanted = useStore(notificationsWanted);
+  const inbox = useStore(inboxEnabled);
   // The permission of the phone is unknown until the first read, so the row does not show a block for a moment.
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -85,6 +87,18 @@ export function Preferences({ server: { client } }: { server: Server }) {
             value={wanted}
             onValueChange={(on) => void turnNotifications(on)}
           />
+        </View>
+      </SheetRow>
+      <SheetRow>
+        <InboxIcon size={18} color={mutedForeground} />
+        <View className="flex-1">
+          <SheetRowLabel>Inbox</SheetRowLabel>
+          <Text className="text-[13px] text-muted-foreground">
+            Sort the list by what needs you.
+          </Text>
+        </View>
+        <View className="ml-auto">
+          <Switch accessibilityLabel="Inbox" value={inbox} onValueChange={setInboxEnabled} />
         </View>
       </SheetRow>
       <Servers client={client} />
