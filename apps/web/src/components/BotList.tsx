@@ -874,6 +874,26 @@ function InboxGroup({
 }) {
   // Done holds most bots and needs the operator least, so it starts closed.
   const [open, toggleOpen] = useGroupOpen(`inbox:${section}`, section !== "done");
+  const openBotId = useParams({ strict: false }).botId;
+
+  // Opening a new bot reads it, which moves it to Done. A closed section still lists the open bot, so it does not vanish.
+  const parked = rows.find(
+    (row) => row.bot.id === openBotId || row.clones.some((clone) => clone.id === openBotId),
+  );
+  const [shownParked, setShownParked] = useState(parked);
+  if (parked !== undefined && parked !== shownParked) {
+    setShownParked(parked);
+  }
+
+  /** Shows one row with its project in front of the status line. */
+  const rowView = (row: Row) => (
+    <div key={row.bot.id} className="group/row">
+      <FamilyRow
+        {...row}
+        projectName={projectNames.get(row.bot.projectId ?? PERSONAL) ?? "Personal"}
+      />
+    </div>
+  );
 
   return (
     <section>
@@ -884,16 +904,11 @@ function InboxGroup({
         rows={rows}
       />
       <Collapse open={open}>
-        <div className={BOT_ROWS}>
-          {rows.map((row) => (
-            <div key={row.bot.id} className="group/row">
-              <FamilyRow
-                {...row}
-                projectName={projectNames.get(row.bot.projectId ?? PERSONAL) ?? "Personal"}
-              />
-            </div>
-          ))}
-        </div>
+        <div className={BOT_ROWS}>{rows.map(rowView)}</div>
+      </Collapse>
+      {/* The last parked row stays while it collapses, so it does not vanish at once. */}
+      <Collapse open={!open && parked !== undefined}>
+        <div className={BOT_ROWS}>{shownParked !== undefined && rowView(shownParked)}</div>
       </Collapse>
     </section>
   );
