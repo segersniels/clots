@@ -10,7 +10,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useCopy } from "@/hooks/use-copy";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { inboxEnabled, setInboxEnabled } from "@/lib/inbox-setting.ts";
 import { notificationsWanted, setNotificationsWanted } from "@/lib/notification-setting.ts";
 import { Collapse } from "./Collapse.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -260,21 +259,6 @@ function NotificationSetting() {
   );
 }
 
-/** Turns the Inbox view of the sidebar on or off for this device. */
-function InboxSetting() {
-  const enabled = useStore(inboxEnabled);
-
-  return (
-    <div className="flex min-h-9 items-center justify-between gap-3 not-first:mt-4">
-      <span className="flex flex-col">
-        <span>Inbox</span>
-        <span className="text-xs text-muted-foreground">Sort the sidebar by what needs you.</span>
-      </span>
-      <Switch aria-label="Inbox" checked={enabled} onCheckedChange={setInboxEnabled} />
-    </div>
-  );
-}
-
 /** Puts the server on the operator's tailnet, so other devices can connect. It shows the Tailscale login when the server needs one, then the address of the server. */
 function RemoteAccessSetting({ open }: { open: boolean }) {
   const access = useStore(client.remoteAccess, open);
@@ -371,7 +355,6 @@ export function PreferencesDialog({
       <div className="mt-4">
         {/* Only the Clots app shows notifications. A browser tab has no switch. */}
         {window.clotsApp !== undefined && <NotificationSetting />}
-        <InboxSetting />
         {serverMode === "local" && <RemoteAccessSetting open={open} />}
         {serverMode === "remote" && <RunOnThisMachineSetting onRun={onRunOnThisMachine} />}
         <ServersSetting

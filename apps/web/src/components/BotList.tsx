@@ -60,7 +60,7 @@ import { HOVER_CARD, Tooltip, TooltipContent, TooltipTrigger } from "@/component
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { inboxEnabled, setSidebarView, sidebarView } from "@/lib/inbox-setting.ts";
+import { setSidebarView, sidebarView } from "@/lib/sidebar-view.ts";
 import { readPaneOpen, savePaneOpen } from "@/lib/pane-width";
 
 import { client, servers, useStore } from "../client.ts";
@@ -937,8 +937,7 @@ export function BotList() {
   const groupDrag = useGroupDrag(storeOrder);
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const serverList = useStore(servers.list);
-  const inboxOn = useStore(inboxEnabled);
-  const inboxShown = useStore(sidebarView) === "inbox" && inboxOn;
+  const inboxShown = useStore(sidebarView) === "inbox";
   const [shownView, setShownView] = useState(inboxShown);
   const [viewSwitched, setViewSwitched] = useState(false);
 
@@ -1022,24 +1021,22 @@ export function BotList() {
       {/* Bots also go away by their own hand or on another device. An empty list may not have arrived yet, so it forgets nothing. */}
       {botIds !== "" && <ThreadCacheCleanup key={botIds} botIds={botIds} />}
       <header className="window-drag window-buttons-inset flex h-13 shrink-0 items-center justify-end gap-1.5 px-3">
-        {inboxOn && (
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Inbox"
-            aria-pressed={inboxShown}
-            className={`relative rounded-full ${inboxShown ? "bg-foreground text-background hover:bg-foreground/90" : ""}`}
-            onClick={() => setSidebarView(inboxShown ? "projects" : "inbox")}
-          >
-            <InboxIcon />
-            <span
-              aria-hidden
-              className={`absolute top-0 right-0 size-2 rounded-full bg-attention ring-2 ring-sidebar transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
-                inboxDotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
-              }`}
-            />
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Inbox"
+          aria-pressed={inboxShown}
+          className={`relative rounded-full ${inboxShown ? "bg-foreground text-background hover:bg-foreground/90" : ""}`}
+          onClick={() => setSidebarView(inboxShown ? "projects" : "inbox")}
+        >
+          <InboxIcon />
+          <span
+            aria-hidden
+            className={`absolute top-0 right-0 size-2 rounded-full bg-attention ring-2 ring-sidebar transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+              inboxDotShown ? "scale-100 opacity-100" : "scale-50 opacity-0"
+            }`}
+          />
+        </Button>
         <Button
           variant="secondary"
           size="icon"
