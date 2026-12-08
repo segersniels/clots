@@ -162,10 +162,10 @@ export function Connect() {
         return;
       }
 
-      // The preferences open again, so the operator sees the new server and its link.
+      // The servers of the preferences open again, so the operator sees the new server and its link.
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-      router.push("/preferences");
+      router.push("/preferences/servers");
 
       return;
     }

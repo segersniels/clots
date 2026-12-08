@@ -18,6 +18,7 @@ import Animated, { Easing, FadeIn, FadeOut, ReduceMotion } from "react-native-re
 
 import { registerPhone, unregisterPhone } from "@/components/bot-notifications";
 import { Button } from "@/components/ui/button";
+import { SheetControl, SheetRows } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -25,6 +26,8 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
 import { switchServer, type Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
+
+import { PreferencesPage } from "./page-header";
 
 /** A line under a list: an error of the last action, or a note. */
 type Line = { readonly kind: "error" | "note"; readonly text: string } | null;
@@ -347,12 +350,39 @@ export function WorkTogetherCheckbox({
   );
 }
 
-/** The servers of this phone, and the pairs of servers whose bots work together. */
-export function Servers({ client }: { client: Server["client"] }) {
+/** The page of the servers of this phone, with the add action in its header. */
+export function ServersPage({ server: { client } }: { server: Server }) {
   const router = useRouter();
+  const foreground = useCssVariable("--foreground");
+
+  return (
+    <PreferencesPage
+      title="Servers"
+      right={
+        <SheetControl
+          accessibilityLabel="Add server"
+          onPress={() => {
+            // The sheets close, and the connect screen opens over the bot list.
+            router.dismissTo("/");
+            router.push({ pathname: "/connect", params: { add: "true" } });
+          }}
+          className="size-11 items-center justify-center"
+        >
+          <Plus size={22} color={foreground} />
+        </SheetControl>
+      }
+    >
+      <SheetRows>
+        <Servers client={client} />
+      </SheetRows>
+    </PreferencesPage>
+  );
+}
+
+/** The servers of this phone, and the pairs of servers whose bots work together. */
+function Servers({ client }: { client: Server["client"] }) {
   const list = useStore(client.list);
   const { linkingKey, pairLine, suggestions } = useStore(lastAdd);
-  const muted = useCssVariable("--muted-foreground");
   const [addLine, setAddLine] = useState<Line>(null);
   const setPairLine = (line: Line) => lastAdd.set((current) => ({ ...current, pairLine: line }));
 
@@ -362,22 +392,7 @@ export function Servers({ client }: { client: Server["client"] }) {
   );
 
   return (
-    <View className="gap-1 px-1 pt-3">
-      <View className="h-8 flex-row items-center justify-between px-1.5">
-        <Text className="text-[13px] text-muted-foreground">Servers</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add server"
-          onPress={() => {
-            // The sheets close, and the connect screen opens over the bot list.
-            router.dismissTo("/");
-            router.push({ pathname: "/connect", params: { add: "true" } });
-          }}
-          hitSlop={8}
-        >
-          <Plus size={18} color={muted} />
-        </Pressable>
-      </View>
+    <View className="gap-1 px-1">
       {list.map((server) => (
         <ServerRow key={server.key} client={client} server={server} />
       ))}

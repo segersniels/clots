@@ -101,6 +101,11 @@ export function ProjectMenu({
 
   const actions: Record<string, () => void> = {
     "new-bot": () => router.push({ pathname: "/new-bot", params: { projectId: project.id } }),
+    folders: () =>
+      router.push({
+        pathname: "/preferences/projects/[projectId]",
+        params: { projectId: project.id },
+      }),
     rename: onRename,
     "mark-all-read": () => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -149,7 +154,7 @@ export function ProjectMenu({
     displayInline: true,
     subactions: projectLocations(project, list).map((location, index) => ({
       id: `location:${index}`,
-      title: `${location.server} · ${location.directory ?? "No directory"}`,
+      title: `${location.server} · ${location.directory ?? "No folder"}`,
       attributes: { disabled: true },
     })),
   };
@@ -165,6 +170,7 @@ export function ProjectMenu({
           displayInline: true,
           subactions: [
             { id: "new-bot", title: "New bot", image: "person.badge.plus" },
+            { id: "folders", title: "Folders…", image: "folder" },
             { id: "rename", title: "Rename", image: "pencil" },
             ...(unreadBots.length > 0
               ? [

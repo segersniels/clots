@@ -102,7 +102,8 @@ export default function RootLayout() {
             />
             <Stack.Screen
               name="preferences"
-              options={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
+              // The pages of the sheet push inside it, so it cannot fit each page. A long page drags up.
+              options={{ ...sheet, sheetAllowedDetents: [0.6, 1] }}
             />
             <Stack.Screen name="bots/[botId]/details" options={sheet} />
             <Stack.Screen

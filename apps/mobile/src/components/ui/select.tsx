@@ -16,6 +16,7 @@ import { Text } from "@/components/ui/text";
 interface SelectOption {
   value: string;
   label: string;
+  menuLabel: string;
   disabled: boolean;
 }
 
@@ -36,9 +37,14 @@ function collectOptions(children: ReactNode): SelectOption[] {
     }
 
     if (child.type === SelectItem) {
-      const { value, children: label, disabled } = (child as ReactElement<SelectItemProps>).props;
+      const {
+        value,
+        children: label,
+        menuLabel,
+        disabled,
+      } = (child as ReactElement<SelectItemProps>).props;
 
-      return [{ value, label, disabled: disabled === true }];
+      return [{ value, label, menuLabel: menuLabel ?? label, disabled: disabled === true }];
     }
 
     return collectOptions((child.props as { children?: ReactNode }).children);
@@ -118,7 +124,7 @@ function SelectTrigger({
       fillsWidth={fillsWidth}
       actions={options.map((option) => ({
         id: option.value,
-        title: option.label,
+        title: option.menuLabel,
         state: option.value === value ? "on" : "off",
         attributes: { disabled: option.disabled },
       }))}
@@ -142,6 +148,8 @@ function SelectContent(_props: { children: ReactNode }) {
 interface SelectItemProps {
   value: string;
   children: string;
+  /** The text of the option in the menu, when it says more than the trigger shows. */
+  menuLabel?: string;
   /** Shows the option, but it cannot be chosen. */
   disabled?: boolean;
 }

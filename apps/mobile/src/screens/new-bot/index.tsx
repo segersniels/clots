@@ -18,7 +18,7 @@ import { useStore } from "@/hooks/use-store";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import type { Server } from "@/utils/server";
 
-import { TEMPLATES, type AppServer, type BotTemplate } from "@clots/client-runtime";
+import { projectFolders, TEMPLATES, type AppServer, type BotTemplate } from "@clots/client-runtime";
 import { ProjectSelect, ServerSelect } from "./project-select";
 import { TemplateList, TemplatePage } from "./templates";
 import { Text, TextInput } from "@/components/ui/text";
@@ -85,6 +85,12 @@ export function NewBot({
     chosenProject.members.some((member) => member.server === server.key)
       ? undefined
       : `No ${chosenProject.name} here`;
+
+  const folders = chosenProject === undefined ? [] : projectFolders(chosenProject, serverList);
+
+  /** Finds the folder of the chosen project on a server, which the server menu shows. */
+  const folderOf = (server: AppServer) =>
+    folders.find((folder) => folder.server.key === server.key)?.directory ?? null;
 
   const serverChoices = shownServers.filter((server) => missingNote(server) === undefined);
   const [chosenServer, setChosenServer] = useState<string>();
@@ -243,6 +249,7 @@ export function NewBot({
             serverKey={serverKey}
             choices={shownServers}
             missingNote={missingNote}
+            folderOf={folderOf}
             onChange={setChosenServer}
           />
         )}
