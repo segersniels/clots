@@ -13,6 +13,7 @@ import {
 } from "@clots/contracts";
 
 import { makeBackoff, type Backoff } from "./backoff.ts";
+import { hasErrorTag } from "./errors.ts";
 import { makeClotsClient, type ClotsClient, type ClotsClientOptions } from "./client.ts";
 import type { Store } from "./store.ts";
 
@@ -61,7 +62,10 @@ export interface ProjectOrder {
 }
 
 /** Checks whether two servers are linked. One side is enough, so a half-done unlink does not split a group on one device only. */
-const areLinked = (a: ServerView, b: ServerView) =>
+const areLinked = (
+  a: Pick<ServerView, "tailnetUrl" | "linkedUrls">,
+  b: Pick<ServerView, "tailnetUrl" | "linkedUrls">,
+) =>
   (b.tailnetUrl !== undefined && a.linkedUrls.includes(b.tailnetUrl)) ||
   (a.tailnetUrl !== undefined && b.linkedUrls.includes(a.tailnetUrl));
 
@@ -348,6 +352,80 @@ export const projectServerLabel = (
   return list.find((server) => server.key === only)?.name ?? only;
 };
 
+/** One server of a project's Folders: a server that has the project, or a linked one that can get it. */
+export interface ProjectFolder {
+  readonly server: AppServer;
+  /** `member` has the project. `candidate` is a connected server linked to a member that does not have it yet. */
+  readonly state: "member" | "candidate";
+  /** The project's directory on the server, with a home directory shown as `~`, or null. */
+  readonly directory: string | null;
+  readonly offline: boolean;
+  /** The folder cannot change: the server is offline, or it is older than `SetProjectDirectory`. */
+  readonly disabled: boolean;
+}
+
+/**
+ * Finds the group that holds the project with this id. A group's id is the id of one of its
+ * projects, and it changes when a project joins on an earlier server, so a page that keeps the id it
+ * opened with still finds its group, also after a rename.
+ */
+export const groupWithProject = (groups: ReadonlyArray<ProjectGroup>, projectId: string) =>
+  groups.find((group) => group.members.some((member) => member.projectId === projectId));
+
+/** Gives the parts of an app server that tell which servers it is linked with. */
+const linkEnds = (server: AppServer) => ({
+  tailnetUrl: server.url,
+  linkedUrls: server.linkedUrls,
+});
+
+/**
+ * Lists the Folders of a group in the order of the app's servers: its member servers, and the
+ * connected servers that are linked to a member, also through a third server, as candidates.
+ */
+export const projectFolders = (
+  group: ProjectGroup,
+  list: ReadonlyArray<AppServer>,
+): ReadonlyArray<ProjectFolder> => {
+  const reached = list.filter((server) =>
+    group.members.some((member) => member.server === server.key),
+  );
+
+  // The list grows while the loop runs, so a server reached through a third one is checked too.
+  for (const from of reached) {
+    reached.push(
+      ...list.filter(
+        (server) => !reached.includes(server) && areLinked(linkEnds(from), linkEnds(server)),
+      ),
+    );
+  }
+
+  return list.flatMap((server): ReadonlyArray<ProjectFolder> => {
+    const member = group.members.find((each) => each.server === server.key);
+    const offline = server.state !== "connected";
+    if (member !== undefined) {
+      const directory = member.directory?.replace(HOME_DIRECTORY, "~") ?? null;
+      const disabled = offline || server.info?.setsProjectDirectory !== true;
+
+      return [{ server, state: "member", directory, offline, disabled }];
+    }
+
+    // An offline server cannot create the project, so it is no candidate.
+    if (offline || !reached.includes(server)) {
+      return [];
+    }
+
+    return [{ server, state: "candidate", directory: null, offline, disabled: false }];
+  });
+};
+
+/**
+ * Why a create on several servers failed. `missingOn` holds the servers that do not have their
+ * folder. When it is empty, a server failed for another reason. No server keeps the project.
+ */
+export interface ProjectCreateFailure {
+  readonly missingOn: ReadonlyArray<string>;
+}
+
 /** The part of `localStorage` that the server list uses. Mobile passes its own. */
 export interface ServerStorage {
   getItem(key: string): string | null;
@@ -394,6 +472,24 @@ export interface Servers extends ClotsClient {
   ): ReturnType<ClotsClient["createBot"]>;
   /** Creates a project on a server, by default the page's server. */
   createProject(name: string, directory: string | null, serverKey?: string): Promise<Project>;
+  /** Changes the directory of a project on a server, by default the page's server. */
+  setProjectDirectory(
+    projectId: string,
+    directory: string | null,
+    serverKey?: string,
+  ): Promise<void>;
+  /**
+   * Creates a project with one name on each server that has a folder in `folders`, keyed by server.
+   * Without any folder, it creates the project on the page's server without one. When a server
+   * refuses, the others delete the project that this call made, and it rejects with a `ProjectCreateFailure`.
+   */
+  createProjectOnServers(name: string, folders: ReadonlyMap<string, string>): Promise<void>;
+  /**
+   * Saves the folder of a group on one server. A member changes its directory, and an empty folder
+   * clears it. A candidate with a folder gets the project; without one, nothing changes.
+   * Rejects with `ProjectDirectoryNotFound`.
+   */
+  setProjectFolder(groupId: string, serverKey: string, folder: string): Promise<void>;
   /** Renames a group on each of its online servers. */
   renameProject(groupId: string, name: string): Promise<void>;
   /** Deletes a group from the given servers, by default from all of its servers. */
@@ -1090,6 +1186,65 @@ export const makeServers = (options: {
 
     createProject: (name, directory, serverKey) =>
       clientOf(serverKey ?? primaryKey).createProject(name, directory),
+
+    setProjectDirectory: (projectId, directory, serverKey) =>
+      clientOf(serverKey ?? primaryKey).setProjectDirectory(projectId, directory),
+
+    createProjectOnServers: async (name, folders) => {
+      const filled = [...folders].filter(([, folder]) => folder.trim() !== "");
+      if (filled.length === 0) {
+        await clientOf(primaryKey).createProject(name, null);
+
+        return;
+      }
+
+      const results = await Promise.allSettled(
+        filled.map(([key, folder]) => clientOf(key).createProject(name, folder.trim())),
+      );
+
+      if (results.every((result) => result.status === "fulfilled")) {
+        return;
+      }
+
+      // Only the projects that this call made go, never one that existed before.
+      await Promise.allSettled(
+        results.map((result, index) =>
+          result.status === "fulfilled"
+            ? clientOf(filled[index]![0]).deleteProject(result.value.id)
+            : undefined,
+        ),
+      );
+
+      const failure: ProjectCreateFailure = {
+        missingOn: filled.flatMap(([key], index) => {
+          const result = results[index]!;
+
+          return result.status === "rejected" &&
+            hasErrorTag(result.reason, "ProjectDirectoryNotFound")
+            ? [key]
+            : [];
+        }),
+      };
+
+      throw failure;
+    },
+
+    setProjectFolder: async (groupId, serverKey, folder) => {
+      const group = groupById(groupId);
+      const member = group?.members.find((each) => each.server === serverKey);
+      const directory = folder.trim() === "" ? null : folder.trim();
+      if (member !== undefined) {
+        await clientOf(serverKey).setProjectDirectory(member.projectId, directory);
+
+        return;
+      }
+
+      if (group === undefined || directory === null) {
+        return;
+      }
+
+      await clientOf(serverKey).createProject(group.name, directory);
+    },
 
     renameProject: async (groupId, name) => {
       const members = groupById(groupId)?.members ?? [{ server: primaryKey, projectId: groupId }];

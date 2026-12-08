@@ -103,6 +103,8 @@ export interface ClotsClient {
   /** Creates a project. `directory` is an optional path on the host. */
   createProject(name: string, directory: string | null): Promise<Project>;
   renameProject(projectId: string, name: string): Promise<void>;
+  /** Changes the directory of a project, or clears it with null. Rejects with `ProjectDirectoryNotFound`. */
+  setProjectDirectory(projectId: string, directory: string | null): Promise<void>;
   /** Puts the projects in this order, with Personal after the first `personalIndex` of them. */
   reorderProjects(projectIds: ReadonlyArray<string>, personalIndex: number): Promise<void>;
   /** Deletes a project. Its bots move to no project. */
@@ -519,6 +521,8 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     updateBot: (botId, changes) => call((rpc) => rpc.UpdateBot({ botId, ...changes })),
     createProject: (name, directory) => call((rpc) => rpc.CreateProject({ name, directory })),
     renameProject: (projectId, name) => call((rpc) => rpc.RenameProject({ projectId, name })),
+    setProjectDirectory: (projectId, directory) =>
+      call((rpc) => rpc.SetProjectDirectory({ projectId, directory })),
     reorderProjects: (projectIds, personalIndex) =>
       call((rpc) => rpc.ReorderProjects({ projectIds, personalIndex })),
     deleteProject: (projectId) => call((rpc) => rpc.DeleteProject({ projectId })),

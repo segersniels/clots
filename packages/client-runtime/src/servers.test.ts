@@ -7,6 +7,8 @@ import { makeBackoff, retryDelayMs } from "./backoff.ts";
 import { groupBots, PINNED } from "./bot-groups.ts";
 import type { ClotsClient, ClotsClientOptions } from "./client.ts";
 import {
+  groupWithProject,
+  projectFolders,
   projectLocations,
   projectServerLabel,
   makeServers,
@@ -145,6 +147,8 @@ const fakeClient = (
     readonly server?: Store<ServerInfo | null>;
     /** The calls that fail, as a slow server's call does. */
     readonly failing?: ReadonlyArray<string>;
+    /** What a failing call rejects with. By default a timeout. */
+    readonly failure?: unknown;
   },
 ): ClotsClient => {
   const fixed = <T>(value: T): Store<T> => ({ get: () => value, subscribe: () => () => {} });
@@ -163,7 +167,7 @@ const fakeClient = (
         : (...args: ReadonlyArray<unknown>) => {
             calls.push(`${new URL(origin).hostname.split(".")[0]} ${name} ${JSON.stringify(args)}`);
             if (lists.failing?.includes(name)) {
-              return Promise.reject(new Error("timeout"));
+              return Promise.reject(lists.failure ?? new Error("timeout"));
             }
 
             return Promise.resolve({ id: "new" });
@@ -776,4 +780,117 @@ test("only the added servers get the backoff, and a wake tries the ones that are
   expect(asleep.tries()).toBe(2);
   expect(connected.tries()).toBe(1);
   await Promise.all([asleep.stop(), connected.stop()]);
+});
+
+test("a project's folders list its servers in the app's order, and linked servers without it as candidates", () => {
+  const titus = server(
+    "titus",
+    [{ id: "t-clots", name: "clots", directory: "/home/n/src/clots" }],
+    [],
+    ["mbp"],
+  );
+  const mbp = server("mbp", [project("m-clots", "clots")], [], ["titus", "spark"]);
+  const merged = mergeServerViews([titus, mbp]);
+  const newer = { ...info("x"), setsProjectDirectory: true };
+  const list: Array<AppServer> = [
+    { ...appServer("titus", ["mbp"]), info: newer },
+    { ...appServer("mbp", ["titus", "spark"]), info: newer },
+    // Linked only through mbp, so it is a candidate too.
+    appServer("spark", ["mbp"]),
+    { ...appServer("pi", ["titus"]), state: "offline" },
+    appServer("box"),
+  ];
+
+  const folders = projectFolders(merged.projects[0]!, list).map((folder) => ({
+    ...folder,
+    server: folder.server.name,
+  }));
+
+  expect(folders).toEqual([
+    { server: "titus", state: "member", directory: "~/src/clots", offline: false, disabled: false },
+    { server: "mbp", state: "member", directory: null, offline: false, disabled: false },
+    { server: "spark", state: "candidate", directory: null, offline: false, disabled: false },
+  ]);
+});
+
+test("a member's folder is disabled while its server is offline or older than SetProjectDirectory", () => {
+  const titus = server("titus", [project("t-clots", "clots")], [], ["mbp"]);
+  const mbp = server("mbp", [project("m-clots", "clots")], [], ["titus"]);
+  const merged = mergeServerViews([titus, mbp]);
+  const list: Array<AppServer> = [
+    appServer("titus", ["mbp"]),
+    {
+      ...appServer("mbp", ["titus"]),
+      state: "offline",
+      info: { ...info("mbp"), setsProjectDirectory: true },
+    },
+  ];
+
+  const folders = projectFolders(merged.projects[0]!, list).map(({ offline, disabled }) => ({
+    offline,
+    disabled,
+  }));
+
+  expect(folders).toEqual([
+    { offline: false, disabled: true },
+    { offline: true, disabled: true },
+  ]);
+});
+
+test("a folder saves as a directory change on a member, and as a new project on a candidate", async () => {
+  const servers = titusWithMbp({ info: info("mbp", ["titus"]) });
+
+  await servers.setProjectFolder("t-clots", "https://titus.ts.net", " ~/src/clots ");
+  await servers.setProjectFolder("t-clots", "https://titus.ts.net", "");
+  await servers.setProjectFolder("t-clots", "https://mbp.ts.net", "");
+  await servers.setProjectFolder("t-clots", "https://mbp.ts.net", "~/clots");
+
+  expect(calls).toEqual([
+    'titus setProjectDirectory ["t-clots","~/src/clots"]',
+    'titus setProjectDirectory ["t-clots",null]',
+    'mbp createProject ["clots","~/clots"]',
+  ]);
+});
+
+test("a create on several servers deletes only the projects it made when one server refuses its folder", async () => {
+  const servers = titusWithMbp({
+    info: info("mbp", ["titus"]),
+    failing: ["createProject"],
+    failure: { _tag: "ProjectDirectoryNotFound", directory: "/nope" },
+  });
+  const folders = new Map([
+    ["https://titus.ts.net", "~/site"],
+    ["https://mbp.ts.net", "~/nope"],
+  ]);
+
+  const failure = await servers.createProjectOnServers("site", folders).catch((error) => error);
+
+  expect(failure).toEqual({ missingOn: ["https://mbp.ts.net"] });
+  expect(calls).toEqual([
+    'titus createProject ["site","~/site"]',
+    'mbp createProject ["site","~/nope"]',
+    'titus deleteProject ["new"]',
+  ]);
+});
+
+test("a create without any folder makes the project on this device without one", async () => {
+  const servers = titusWithMbp({ info: info("mbp", ["titus"]) });
+
+  await servers.createProjectOnServers("site", new Map([["https://mbp.ts.net", " "]]));
+
+  expect(calls).toEqual(['titus createProject ["site",null]']);
+});
+
+test("a group stays found by the id it had after a project joins on an earlier server and takes the group id", () => {
+  const titus = server("titus", [], [], ["mbp"]);
+  const mbp = server("mbp", [project("m-clots", "clots")], [], ["titus"]);
+  const before = mergeServerViews([titus, mbp]).projects;
+  const after = mergeServerViews([
+    { ...titus, projects: [project("t-clots", "clots")] },
+    mbp,
+  ]).projects;
+
+  expect(before[0]!.id).toBe("m-clots");
+  expect(after[0]!.id).toBe("t-clots");
+  expect(groupWithProject(after, "m-clots")?.id).toBe("t-clots");
 });
