@@ -6,7 +6,7 @@ import { useCssVariable } from "@/hooks/use-css-variable";
 export const unstable_settings = { initialRouteName: "index" };
 
 /**
- * The pages of the preferences sheet: the list, General, Servers, Projects and the folders of one
+ * The pages of the preferences sheet: the list, Servers, Projects and the folders of one
  * project. They push inside the sheet, and each page draws its own header.
  */
 export default function PreferencesLayout() {
