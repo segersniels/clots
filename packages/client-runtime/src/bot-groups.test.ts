@@ -5,6 +5,7 @@ import {
   botRows,
   groupBots,
   groupOrder,
+  inboxSections,
   PERSONAL,
   PINNED,
   unreadInFamily,
@@ -76,4 +77,39 @@ test("a project marks only its own unread bots", () => {
 test("a bot marks itself and its unread clones", () => {
   expect(idsOf(unreadInFamily(readableBots, "lead" as BotId))).toEqual(["lead", "clone"]);
   expect(unreadInFamily(readableBots, "read" as BotId)).toEqual([]);
+});
+
+test("the inbox sorts rows by what needs the operator, newest first, and leaves out empty sections", () => {
+  const rows = [
+    bot("idle", { lastMessageAt: 5 }),
+    bot("asks", { status: "waiting", unread: true, lastMessageAt: 1 }),
+    bot("replied", { unread: true, lastMessageAt: 2 }),
+    bot("busy", { status: "working", lastMessageAt: 3 }),
+    bot("older", { lastMessageAt: 4 }),
+    bot("never"),
+  ].map((each) => ({ bot: each, clones: [] }));
+
+  expect(
+    inboxSections(rows).map((section) => [
+      section.id,
+      section.rows.map((row) => String(row.bot.id)),
+    ]),
+  ).toEqual([
+    ["needs-you", ["asks"]],
+    ["new", ["replied"]],
+    ["working", ["busy"]],
+    ["done", ["idle", "older", "never"]],
+  ]);
+  expect(inboxSections([{ bot: bot("read"), clones: [] }]).map((section) => section.id)).toEqual([
+    "done",
+  ]);
+});
+
+test("a row in the inbox takes the most urgent section of its bot and its clones", () => {
+  const row = {
+    bot: bot("lead", { status: "working" }),
+    clones: [bot("clone", { status: "waiting", clonedFrom: "lead" as BotId })],
+  };
+
+  expect(inboxSections([row]).map((section) => section.id)).toEqual(["needs-you"]);
 });

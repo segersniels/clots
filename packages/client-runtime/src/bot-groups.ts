@@ -82,3 +82,48 @@ export const unreadInProject = (bots: ReadonlyArray<BotSummary>, projectId: stri
 /** Lists the unread bots among a bot and its clones, which the bot's "Mark all as read" marks. */
 export const unreadInFamily = (bots: ReadonlyArray<BotSummary>, botId: BotId) =>
   bots.filter((bot) => (bot.id === botId || bot.clonedFrom === botId) && bot.unread);
+
+/** A section of the inbox view, most urgent first. */
+export type InboxSection = "needs-you" | "new" | "working" | "done";
+
+/** The sections of the inbox view in the order that it shows them. */
+const INBOX_ORDER: ReadonlyArray<InboxSection> = ["needs-you", "new", "working", "done"];
+
+/** The heading of each section of the inbox view. */
+export const INBOX_SECTION_NAMES: Readonly<Record<InboxSection, string>> = {
+  "needs-you": "Needs you",
+  new: "New",
+  working: "Working",
+  done: "Done",
+};
+
+/** Names the inbox section of one bot. A read bot that does not work is done, so reading it settles it. */
+const inboxSectionOf = (bot: BotSummary): InboxSection => {
+  if (bot.status === "waiting") {
+    return "needs-you";
+  }
+
+  if (bot.unread) {
+    return "new";
+  }
+
+  return bot.status === "working" ? "working" : "done";
+};
+
+/**
+ * Sorts rows into the sections of the inbox view, and leaves out the empty sections. A row goes to
+ * the most urgent section of its bot and its clones, so a clone that waits brings its parent up.
+ * Inside a section, the newest message comes first. The caller leaves out the pinned rows.
+ */
+export const inboxSections = (rows: ReadonlyArray<BotRow>) => {
+  const sectionOf = (row: BotRow) =>
+    Math.min(...[row.bot, ...row.clones].map((bot) => INBOX_ORDER.indexOf(inboxSectionOf(bot))));
+  const newestFirst = [...rows].sort(
+    (a, b) => (b.bot.lastMessageAt ?? 0) - (a.bot.lastMessageAt ?? 0),
+  );
+
+  return INBOX_ORDER.map((id, index) => ({
+    id,
+    rows: newestFirst.filter((row) => sectionOf(row) === index),
+  })).filter((section) => section.rows.length > 0);
+};
