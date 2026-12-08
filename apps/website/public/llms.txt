@@ -12,7 +12,7 @@ Clots is an independent project by Niels Segers, at https://www.clots.app and ht
 - Each bot has its own browser profile with its own logins. You can watch its screen live and take over for a login, a captcha or a payment.
 - Routines send a prompt to a bot on a schedule, such as a morning briefing every day at 9:00. A routine runs in the conversation or in a clone.
 - Bots run in the auto permission mode of Claude Code. When its classifier cannot decide on a tool call, the bot asks you.
-- Bots can message each other and clone a bot to split a task. A bot can reuse a site login of another bot in the same project when you allow it. A clone starts with a copy of the logins of the bot that it mirrors.
+- Bots can message the other bots of their project and clone a bot of their project to split a task. A bot can reuse a site login of another bot in the same project when you allow it. A clone starts with a copy of the logins of the bot that it mirrors.
 - Bots are not isolated from each other. The bots of a project share the machine and the project directory.
 
 ### Requirements and platforms
