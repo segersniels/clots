@@ -89,6 +89,16 @@ const ABILITIES: { title: string; body: string; clot: Clot }[] = [
     clot: { shape: "twin", color: "teal", mood: "working" },
     body: "Bots message each other, clone themselves to split a task, and share site logins inside a project.",
   },
+  {
+    title: "Pull request reviews",
+    clot: { shape: "trio", color: "red", mood: "working" },
+    body: "Open a pull request from a thread in a review window. Comment on lines, ask the bot about them, and send your review. Needs the GitHub CLI on the server.",
+  },
+  {
+    title: "Bots on every machine",
+    clot: { shape: "tumble", color: "brown", mood: "idle" },
+    body: "Run bots on your Mac and on a server that stays on, and see all of them in one sidebar.",
+  },
 ];
 
 /** Answers the questions people ask search engines and AI answers about clots. */
@@ -270,13 +280,13 @@ export function Sections({ download }: { download: React.ReactNode }) {
       </Section>
 
       <Section title="What each bot can do">
-        <div className="grid grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
           {ABILITIES.map((ability, index) => (
-            // The first row holds three tiles and the second row two wider ones.
+            // On a wider screen, the first row holds three tiles, and each row after it two wider ones.
             <Tile
               key={ability.title}
               {...ability}
-              className={index < 3 ? "col-span-2" : "col-span-3"}
+              className={index < 3 ? "sm:col-span-2" : "sm:col-span-3"}
             />
           ))}
         </div>

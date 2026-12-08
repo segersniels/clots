@@ -13,6 +13,8 @@ Clots is an independent project by Niels Segers, at https://www.clots.app and ht
 - Routines send a prompt to a bot on a schedule, such as a morning briefing every day at 9:00. A routine runs in the conversation or in a clone.
 - Bots run in the auto permission mode of Claude Code. When its classifier cannot decide on a tool call, the bot asks you.
 - Bots can message the other bots of their project and clone a bot of their project to split a task. A bot can reuse a site login of another bot in the same project when you allow it. A clone starts with a copy of the logins of the bot that it mirrors.
+- A pull request that a thread links opens in a review window. You can comment on lines, ask the bot about them and send a review. This needs the GitHub CLI (gh) on the server.
+- One app can connect several servers, such as your Mac and a server that stays on, and shows the bots of all of them in one sidebar.
 - Bots are not isolated from each other. The bots of a project share the machine and the project directory.
 
 ### Requirements and platforms
