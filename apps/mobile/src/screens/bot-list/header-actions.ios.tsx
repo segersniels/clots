@@ -25,7 +25,8 @@ export function HeaderActions() {
         accessibilityLabel="Inbox"
         onPress={() => setInboxOpen(!inbox)}
       >
-        {dotShown && <Stack.Toolbar.Badge style={{ backgroundColor: attention }} />}
+        {/* An empty badge is as tall as its font, and the default font is 17 points, so a small font keeps it a dot. */}
+        {dotShown && <Stack.Toolbar.Badge style={{ backgroundColor: attention, fontSize: 4 }} />}
       </Stack.Toolbar.Button>
       <Stack.Toolbar.Spacer width={8} />
       <Stack.Toolbar.Button
