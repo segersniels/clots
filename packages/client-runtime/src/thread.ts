@@ -1,4 +1,4 @@
-import type { Message, ThreadEvent, ThreadLiveState } from "@clots/contracts";
+import type { BotId, Message, ThreadEvent, ThreadLiveState } from "@clots/contracts";
 
 export interface ThreadState {
   readonly messages: ReadonlyArray<Message>;
@@ -23,6 +23,71 @@ export const emptyThread: ThreadState = {
   lastSequence: 0,
   synced: false,
   replayedThrough: Number.POSITIVE_INFINITY,
+};
+
+/**
+ * Checks whether a cached entry has the shape of a stored message of `botId` with a valid positive
+ * sequence greater than `previousSequence`. Rejects corrupted or cross-bot cache entries.
+ */
+const isValidCachedMessage = (
+  entry: unknown,
+  botId: BotId,
+  previousSequence: number,
+): entry is Message => {
+  if (typeof entry !== "object" || entry === null) {
+    return false;
+  }
+
+  const candidate = entry as Partial<Message>;
+
+  return (
+    typeof candidate.id === "string" &&
+    candidate.id.length > 0 &&
+    candidate.botId === botId &&
+    typeof candidate.sequence === "number" &&
+    Number.isSafeInteger(candidate.sequence) &&
+    candidate.sequence > previousSequence &&
+    typeof candidate.role === "string" &&
+    typeof candidate.text === "string" &&
+    typeof candidate.createdAt === "number" &&
+    Number.isFinite(candidate.createdAt) &&
+    Array.isArray(candidate.attachments) &&
+    Array.isArray(candidate.steps)
+  );
+};
+
+/**
+ * Seeds an unsynced thread store from cached messages so the first `SubscribeThread` resumes from
+ * `lastSequence` instead of re-downloading the latest page. Leaves already-synced or non-empty
+ * threads untouched, and rejects caches without strictly ascending valid positive sequences.
+ */
+export const seedThreadState = (
+  state: ThreadState,
+  botId: BotId,
+  cached: ReadonlyArray<Message>,
+): ThreadState => {
+  if (state.synced || state.lastSequence > 0 || state.messages.length > 0) {
+    return state;
+  }
+
+  if (!Array.isArray(cached) || cached.length === 0) {
+    return state;
+  }
+
+  let previousSequence = 0;
+  for (const entry of cached) {
+    if (!isValidCachedMessage(entry, botId, previousSequence)) {
+      return state;
+    }
+
+    previousSequence = entry.sequence;
+  }
+
+  return {
+    ...state,
+    messages: [...cached],
+    lastSequence: previousSequence,
+  };
 };
 
 /** Applies one server event, or the start of a subscription, to the thread state. */

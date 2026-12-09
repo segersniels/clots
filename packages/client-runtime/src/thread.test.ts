@@ -1,7 +1,7 @@
 import type { BotId, Message } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { applyThreadEvent, emptyThread, unconfirmedMessages } from "./thread.ts";
+import { applyThreadEvent, emptyThread, seedThreadState, unconfirmedMessages } from "./thread.ts";
 
 const message = (sequence: number, role: Message["role"], text: string): Message => ({
   id: `m${sequence}`,
@@ -68,4 +68,43 @@ test("a stored message with the same text as a sent one does not confirm it", ()
   const sent = [{ id: "s1", text: "first" }];
 
   expect(unconfirmedMessages(sent, [message(2, "user", "first")])).toEqual(sent);
+});
+
+test("seedThreadState populates messages and lastSequence on an unsynced thread without marking it synced", () => {
+  const cached = [message(4, "user", "hi"), message(5, "assistant", "hello")];
+  const seeded = seedThreadState(emptyThread, "bot" as BotId, cached);
+
+  expect(seeded.messages).toEqual(cached);
+  expect(seeded.lastSequence).toBe(5);
+  expect(seeded.synced).toBe(false);
+});
+
+test("seedThreadState ignores already-synced or non-empty threads", () => {
+  const cached = [message(1, "user", "cached")];
+  const synced = applyThreadEvent(emptyThread, { _tag: "Live", state: emptyThread.live });
+  const withMessage = applyThreadEvent(emptyThread, {
+    _tag: "Message",
+    message: message(2, "user", "live"),
+  });
+
+  expect(seedThreadState(synced, "bot" as BotId, cached)).toBe(synced);
+  expect(seedThreadState(withMessage, "bot" as BotId, cached)).toBe(withMessage);
+});
+
+test("seedThreadState rejects invalid, non-ascending, or cross-bot cached messages", () => {
+  const botId = "bot" as BotId;
+
+  expect(seedThreadState(emptyThread, botId, [])).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(0, "user", "zero")])).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(-1, "user", "neg")])).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(1.5, "user", "float")])).toBe(emptyThread);
+  expect(
+    seedThreadState(emptyThread, botId, [message(2, "user", "a"), message(2, "assistant", "dup")]),
+  ).toBe(emptyThread);
+  expect(
+    seedThreadState(emptyThread, botId, [message(3, "user", "a"), message(2, "assistant", "desc")]),
+  ).toBe(emptyThread);
+  expect(
+    seedThreadState(emptyThread, "other-bot" as BotId, [message(1, "user", "wrong bot")]),
+  ).toBe(emptyThread);
 });

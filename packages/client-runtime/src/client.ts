@@ -31,6 +31,7 @@ import {
 import {
   Cause,
   Context,
+  Duration,
   Effect,
   Fiber,
   Layer,
@@ -42,10 +43,17 @@ import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 
 import { makeStore, type Store } from "./store.ts";
-import { applyThreadEvent, emptyThread, type ThreadState } from "./thread.ts";
+import { applyThreadEvent, emptyThread, seedThreadState, type ThreadState } from "./thread.ts";
+import { RESUBSCRIBE_AFTER_HIDDEN_MS } from "./visibility.ts";
 
 /** How many messages one page back through a thread holds, as many as the server sends when a thread opens. */
 const OLDER_PAGE_SIZE = 50;
+
+/**
+ * How often the RPC socket pings an idle server. Raising this above Effect's 5-second default
+ * cuts idle WebSocket chatter while staying well under proxy idle timeouts.
+ */
+const PING_INTERVAL: Duration.Input = "20 seconds";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
@@ -56,6 +64,11 @@ export interface ClotsClient {
   /** Holds the number of projects above Personal in the sidebar. */
   readonly personalIndex: Store<number>;
   thread(botId: BotId): Store<ThreadState>;
+  /**
+   * Seeds an unsynced, unsubscribed thread store with cached messages so its first `SubscribeThread`
+   * resumes from `lastSequence` instead of re-downloading the latest page. Returns `true` when applied.
+   */
+  seedThread(botId: BotId, cached: ReadonlyArray<Message>): boolean;
   /** Loads the page of messages before the oldest one that the thread holds. It resolves when the thread has them. */
   loadOlderMessages(botId: BotId): Promise<void>;
   /**
@@ -205,6 +218,12 @@ export interface ClotsClient {
   unregisterPushDevice(token: string): Promise<void>;
   /** Starts every open server stream again from where it is. A stream can stop without an error, for example after the computer sleeps. */
   resubscribe(): void;
+  /**
+   * Restarts open server streams only when the socket is not connected or the app was hidden for at
+   * least `RESUBSCRIBE_AFTER_HIDDEN_MS`. Brief visibility switches on a live socket avoid tearing down
+   * and re-subscribing every stream. Returns whether streams were restarted.
+   */
+  ensureConnected(hiddenMs?: number): boolean;
   /** Installs the latest release on the server, which then restarts. */
   updateServer(): Promise<void>;
   /**
@@ -230,6 +249,10 @@ type RpcService = Rpc["Service"];
 export interface ClotsClientOptions {
   /** When the socket opens again after a failure. The default tries at most every 5 seconds, without end. */
   readonly retryPolicy?: RetrySchedule.Schedule<unknown, Socket.SocketError>;
+  /** How often the RPC socket pings an idle server. Defaults to 20 seconds. */
+  readonly pingInterval?: Duration.Input;
+  /** Custom WebSocket constructor layer, used in tests instead of the global `WebSocket`. */
+  readonly webSocket?: Layer.Layer<Socket.WebSocketConstructor>;
 }
 
 /**
@@ -248,11 +271,14 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
 
   // The protocol owns the socket and opens it again after a failure.
   const protocol = RpcClient.layerProtocolSocket({
+    pingInterval: options.pingInterval ?? PING_INTERVAL,
     retryTransientErrors: true,
     ...(options.retryPolicy === undefined ? {} : { retryPolicy: options.retryPolicy }),
   }).pipe(
     Layer.provide([
-      Socket.layerWebSocket(socketUrl).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal)),
+      Socket.layerWebSocket(socketUrl).pipe(
+        Layer.provide(options.webSocket ?? Socket.layerWebSocketConstructorGlobal),
+      ),
       RpcSerialization.layerJson,
       hooks,
     ]),
@@ -281,7 +307,9 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     subscribe: (rpc: RpcService, current: T) => Stream.Stream<A, unknown>,
     apply: (current: T, value: A) => T,
   ) => {
+    let active = false;
     const store: ReturnType<typeof makeStore<T>> = makeStore<T>(initial, (set) => {
+      active = true;
       const follow = Effect.service(Rpc).pipe(
         Effect.flatMap((rpc) =>
           Stream.suspend(() => subscribe(rpc, store.get())).pipe(
@@ -313,13 +341,14 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
       openStreamCounts[kind] = (openStreamCounts[kind] ?? 0) + 1;
 
       return () => {
+        active = false;
         openStreams.delete(restart);
         openStreamCounts[kind] = (openStreamCounts[kind] ?? 1) - 1;
         void runtime.runFork(Fiber.interrupt(fiber));
       };
     });
 
-    return store;
+    return { ...store, isActive: () => active };
   };
 
   const bots = makeStreamStore<ReadonlyArray<BotSummary>, ReadonlyArray<BotSummary>>(
@@ -407,6 +436,30 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     }
   };
 
+  const seedThread = (botId: BotId, cached: ReadonlyArray<Message>): boolean => {
+    const store = threadStore(botId);
+    // Avoid racing an active subscription or notifying mounted listeners mid-render.
+    if (store.isActive()) {
+      return false;
+    }
+
+    const current = store.get();
+    const seeded = seedThreadState(current, botId, cached);
+    if (seeded === current) {
+      return false;
+    }
+
+    store.set(() => seeded);
+
+    return true;
+  };
+
+  const resubscribe = () => {
+    for (const restart of openStreams) {
+      restart();
+    }
+  };
+
   return {
     connection,
     bots,
@@ -415,6 +468,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     server,
 
     thread: threadStore,
+    seedThread,
 
     loadOlderMessages,
 
@@ -583,10 +637,15 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
         remoteAccess.set(() => state),
       ),
     searchMessages: (query, limit) => call((rpc) => rpc.SearchMessages({ query, limit })),
-    resubscribe: () => {
-      for (const restart of openStreams) {
-        restart();
+    resubscribe,
+    ensureConnected: (hiddenMs = 0) => {
+      if (connection.get() === "connected" && hiddenMs < RESUBSCRIBE_AFTER_HIDDEN_MS) {
+        return false;
       }
+
+      resubscribe();
+
+      return true;
     },
     readStreamCounts: () => {
       const streamValues = streamValueCounts;

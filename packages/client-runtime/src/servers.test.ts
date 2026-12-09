@@ -894,3 +894,16 @@ test("a group stays found by the id it had after a project joins on an earlier s
   expect(after[0]!.id).toBe("t-clots");
   expect(groupWithProject(after, "m-clots")?.id).toBe("t-clots");
 });
+
+test("ensureConnected forwards hiddenMs to every server client and seedThread targets the bot's server", () => {
+  const servers = titusWithMbp({ info: info("mbp"), bots: [bot("m1", null)], connected: false });
+
+  servers.ensureConnected(5_000);
+  servers.seedThread("m1" as BotId, []);
+
+  expect(calls).toEqual([
+    "titus ensureConnected [5000]",
+    "mbp ensureConnected [5000]",
+    'mbp seedThread ["m1",[]]',
+  ]);
+});
