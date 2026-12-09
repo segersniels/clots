@@ -5,7 +5,13 @@ import {
   tokenizePatchRows,
   type PatchRow,
 } from "@clots/client-runtime";
-import type { BotId, PullRequest, PullRequestFile, PullRequestThread } from "@clots/contracts";
+import type {
+  BotId,
+  PullRequest,
+  PullRequestFile,
+  PullRequestSummary,
+  PullRequestThread,
+} from "@clots/contracts";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -13,6 +19,7 @@ import {
   FlaskConicalIcon,
   FlaskConicalOffIcon,
   GitPullRequestIcon,
+  LoaderCircleIcon,
   MessageCircleIcon,
   XIcon,
 } from "lucide-react";
@@ -28,8 +35,10 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { client } from "../client.ts";
 import {
   loadPullRequest,
+  markPullRequestFileViewed,
   usePendingComments,
   usePullRequest,
+  usePullRequestSummary,
   writePullRequest,
   type OpenPullRequest,
 } from "../pull-requests.ts";
@@ -68,7 +77,7 @@ const openedAgo = (createdAt: number) => {
 };
 
 /** Shows the pull request's own number, which opens it on GitHub. */
-function GitHubLink({ pull }: { pull: PullRequest }) {
+function GitHubLink({ pull }: { pull: PullRequestSummary }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -186,10 +195,7 @@ function FileDiff({
     );
 
   const toggleViewed = () =>
-    void writePullRequest(
-      pull.ref,
-      client.setPullRequestFileViewed(botId, pull.ref, file.path, !file.viewed),
-    ).catch(() => undefined);
+    void markPullRequestFileViewed(botId, pull.ref, file.path, !file.viewed).catch(() => undefined);
 
   return (
     <div id={`file-${file.path}`} className="overflow-hidden rounded-xl border">
@@ -418,7 +424,9 @@ function Conversation({
 
 /** Asks GitHub for the pull request again each time the pane opens it, so it shows new comments. */
 function RefreshOnOpen({ botId, pull }: { botId: BotId; pull: OpenPullRequest["ref"] }) {
-  useMountEffect(() => loadPullRequest(botId, pull));
+  useMountEffect(() => {
+    void loadPullRequest(botId, pull, { force: true });
+  });
 
   return null;
 }
@@ -456,13 +464,71 @@ const tabClass = (open: boolean) =>
  */
 export function PullRequestPane({ open, onClose }: { open: OpenPullRequest; onClose: () => void }) {
   const state = usePullRequest(open.botId, open.ref);
+  const summaryState = usePullRequestSummary(open.botId, open.ref);
+  const summary = summaryState.status === "loaded" ? summaryState.summary : null;
 
   return (
     <>
       <RefreshOnOpen key={open.id} botId={open.botId} pull={open.ref} />
-      {state.status === "loaded" && (
+      {state.status === "loaded" ? (
         <PaneBody key={open.id} open={open} pull={state.pull} onClose={onClose} />
+      ) : (
+        <PaneLoading
+          open={open}
+          summary={summary}
+          error={state.status === "failed" ? state.message : null}
+          onClose={onClose}
+        />
       )}
+    </>
+  );
+}
+
+/** Shows the pane header immediately from the summary while the full diff and threads load. */
+function PaneLoading({
+  open,
+  summary,
+  error,
+  onClose,
+}: {
+  open: OpenPullRequest;
+  summary: PullRequestSummary | null;
+  error: string | null;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <header className="window-drag flex h-13 shrink-0 items-center gap-2.5 px-3">
+        <GitPullRequestIcon className="size-4 shrink-0 text-muted-foreground" />
+        <h2 className="min-w-0 truncate text-sm font-medium">
+          {summary?.title ?? `${open.ref.repo} #${open.ref.number}`}
+        </h2>
+        {summary !== null && (
+          <>
+            <GitHubLink pull={summary} />
+            <ChecksIcon pull={summary} />
+          </>
+        )}
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Close pull request"
+          className="ml-auto shrink-0 rounded-full"
+          onClick={onClose}
+        >
+          <XIcon />
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+        {error === null ? (
+          <LoaderCircleIcon
+            aria-label="Loading pull request"
+            className="size-4 text-muted-foreground motion-safe:animate-spin"
+          />
+        ) : (
+          <p className="text-center text-sm text-muted-foreground">{error}</p>
+        )}
+      </div>
     </>
   );
 }
