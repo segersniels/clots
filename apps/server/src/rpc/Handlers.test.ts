@@ -36,7 +36,7 @@ const makeServices = (filename = ":memory:", home = mkdtempSync(join(tmpdir(), "
         ProjectRepository.layer,
         ScheduleRepository.layer,
         PushDevices.layer,
-        Layer.mock(Sidecar, {}),
+        Layer.mock(Sidecar, { status: Effect.succeed({ state: "off" as const }) }),
         Layer.mock(Peers, { ownName: "test", bots: () => [], links: () => [] }),
       ),
     ),
@@ -277,4 +277,20 @@ test("a status line shows plain text, with a link shown by its text", () => {
       "[#12](https://github.com/a/b/pull/12) [#12 src/a.ts:3](https://github.com/a/b/pull/12/files#diff-x) why?",
     ),
   ).toBe("#12 #12 a.ts:3 why?");
+});
+
+test("WatchServer advertises pullRequestSummaries support", async () => {
+  const info = await Effect.runPromise(
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+      const first = yield* Stream.runHead(Stream.take(rpc.WatchServer(), 1));
+
+      return first;
+    }).pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices())))),
+  );
+
+  expect(info._tag).toBe("Some");
+  if (info._tag === "Some") {
+    expect(info.value.pullRequestSummaries).toBe(true);
+  }
 });

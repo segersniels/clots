@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 
-import { reviewSubmission, toPullRequest, type PullRequestData } from "./PullRequests.ts";
+import {
+  PULL_REQUEST_SUMMARY_QUERY,
+  reviewSubmission,
+  toPullRequest,
+  toPullRequestSummary,
+  type PullRequestData,
+  type PullRequestSummaryData,
+} from "./PullRequests.ts";
 
 const mara = { login: "mara", avatarUrl: "https://avatars/mara" };
 const me = { login: "me", avatarUrl: "https://avatars/me" };
@@ -240,4 +247,114 @@ test("sends line comments with a review, and a range only when it spans lines", 
       { path: "b.ts", line: 7, side: "RIGHT", body: "No start" },
     ],
   });
+});
+
+test("builds a lightweight pull request summary without patches, threads or conversation", () => {
+  const summaryData: PullRequestSummaryData = {
+    viewer: { login: "me" },
+    repository: {
+      pullRequest: {
+        url: "https://github.com/o/r/pull/7",
+        title: "Fix it",
+        body: "Short description",
+        state: "OPEN",
+        headRefName: "fix",
+        additions: 120,
+        deletions: 45,
+        createdAt: "2026-12-04T09:00:00Z",
+        author: mara,
+        viewerLatestReview: { state: "APPROVED" },
+        commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+        files: {
+          nodes: [
+            { path: "src/a.ts", additions: 80, deletions: 25 },
+            { path: "src/a.test.ts", additions: 40, deletions: 20 },
+          ],
+        },
+      },
+    },
+  };
+
+  const summary = toPullRequestSummary(ref, summaryData);
+
+  expect(summary).toEqual({
+    ref,
+    url: "https://github.com/o/r/pull/7",
+    title: "Fix it",
+    body: "Short description",
+    branch: "fix",
+    state: "open",
+    checks: "passed",
+    additions: 120,
+    deletions: 45,
+    author: mara,
+    createdAt: Date.parse("2026-12-04T09:00:00Z"),
+    viewerIsAuthor: false,
+    viewerReview: "approved",
+    files: [
+      { path: "src/a.ts", additions: 80, deletions: 25 },
+      { path: "src/a.test.ts", additions: 40, deletions: 20 },
+    ],
+  });
+  expect("threads" in summary).toBe(false);
+  expect("conversation" in summary).toBe(false);
+  expect("reviewers" in summary).toBe(false);
+  expect("patch" in summary.files[0]!).toBe(false);
+  expect("viewed" in summary.files[0]!).toBe(false);
+
+  // The summary GraphQL query must not fetch review threads, comments, reviews or reviewers.
+  expect(PULL_REQUEST_SUMMARY_QUERY).not.toContain("reviewThreads");
+  expect(PULL_REQUEST_SUMMARY_QUERY).not.toContain("comments(");
+  expect(PULL_REQUEST_SUMMARY_QUERY).not.toContain("reviews(");
+  expect(PULL_REQUEST_SUMMARY_QUERY).not.toContain("reviewRequests");
+  expect(PULL_REQUEST_SUMMARY_QUERY).not.toContain("latestReviews");
+});
+
+test("pull request summary wire payload is dramatically smaller than a full pull request", () => {
+  const bigPatch = `@@ -1,50 +1,50 @@\n${"+const line = 'example diff payload content';\n".repeat(120)}`;
+  const manyFiles = Array.from({ length: 20 }, (_, index) => ({
+    path: `src/module-${index}.ts`,
+    additions: 120,
+    deletions: 10,
+    patch: bigPatch,
+  }));
+  const full = toPullRequest(
+    ref,
+    data({
+      files: {
+        nodes: manyFiles.map((file) => ({ path: file.path, viewerViewedState: "UNVIEWED" })),
+      },
+    }),
+    manyFiles,
+  );
+  const summary = toPullRequestSummary(ref, {
+    viewer: { login: "me" },
+    repository: {
+      pullRequest: {
+        url: full.url,
+        title: full.title,
+        body: full.body,
+        state: "OPEN",
+        headRefName: full.branch,
+        additions: full.additions,
+        deletions: full.deletions,
+        createdAt: "2026-12-04T09:00:00Z",
+        author: mara,
+        viewerLatestReview: null,
+        commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] },
+        files: {
+          nodes: manyFiles.map(({ path, additions, deletions }) => ({
+            path,
+            additions,
+            deletions,
+          })),
+        },
+      },
+    },
+  });
+
+  const fullBytes = JSON.stringify(full).length;
+  const summaryBytes = JSON.stringify(summary).length;
+
+  expect(summaryBytes).toBeLessThan(fullBytes * 0.05);
 });

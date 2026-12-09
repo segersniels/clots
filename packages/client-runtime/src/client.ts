@@ -20,6 +20,7 @@ import {
   type PullRequest,
   type PullRequestRef,
   type PullRequestReviewComment,
+  type PullRequestSummary,
   type UpdateInfo,
   type Account,
   type MessageHit,
@@ -41,6 +42,7 @@ import {
 import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 
+import { summarizePullRequest, withUnknownRpcFallback } from "./pull-requests.ts";
 import { makeStore, type Store } from "./store.ts";
 import { applyThreadEvent, emptyThread, type ThreadState } from "./thread.ts";
 
@@ -142,6 +144,11 @@ export interface ClotsClient {
   getUpdateInfo(): Promise<UpdateInfo>;
   getAccount(): Promise<Account>;
   /**
+   * Reads only the metadata and file stats of a pull request for inline cards and links, without
+   * diff patches or threads. Falls back to `GetPullRequest` on an older server.
+   */
+  getPullRequestSummary(botId: BotId, ref: PullRequestRef): Promise<PullRequestSummary>;
+  /**
    * Reads a pull request that a bot named, through the gh login of the bot's server. It fails with a
    * `GitHubError`. Each write below posts on GitHub at once and answers with the updated pull request.
    */
@@ -188,6 +195,16 @@ export interface ClotsClient {
     path: string,
     viewed: boolean,
   ): Promise<PullRequest>;
+  /**
+   * Marks a file of a pull request as viewed or not viewed on GitHub without returning the full
+   * pull request. Falls back to `SetPullRequestFileViewed` on an older server.
+   */
+  markPullRequestFileViewed(
+    botId: BotId,
+    ref: PullRequestRef,
+    path: string,
+    viewed: boolean,
+  ): Promise<{ readonly path: string; readonly viewed: boolean }>;
   /** Follows the server's name, tailnet address and links. It holds `null` until the first value arrives, and stays `null` on a server that is older than linking. */
   readonly server: Store<ServerInfo | null>;
   /** Follows how other devices reach the server over Tailscale. It holds `null` until the first state arrives. */
@@ -241,8 +258,14 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
   const connection = makeStore<ConnectionState>("connecting");
   const socketUrl = origin.replace(/^http/, "ws") + RPC_PATH;
 
+  /** Set after a connection sees an unknown-RPC defect for lightweight PR calls; reset on reconnect. */
+  let serverLacksPrSummaries = false;
+
   const hooks = Layer.succeed(RpcClient.ConnectionHooks, {
-    onConnect: Effect.sync(() => connection.set(() => "connected")),
+    onConnect: Effect.sync(() => {
+      serverLacksPrSummaries = false;
+      connection.set(() => "connected");
+    }),
     onDisconnect: Effect.sync(() => connection.set(() => "disconnected")),
   });
 
@@ -358,6 +381,19 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     (rpc) => rpc.WatchServer(),
     (_, info) => info,
   );
+
+  /**
+   * Checks whether the connected server can handle lightweight PR RPCs. Once `WatchServer` reports,
+   * its capability flag decides; before then, we try once and remember if the server rejects it.
+   */
+  const supportsPullRequestSummaries = () => {
+    const info = server.get();
+    if (info !== null) {
+      return info.pullRequestSummaries === true;
+    }
+
+    return !serverLacksPrSummaries;
+  };
 
   const makeThreadStore = (botId: BotId) =>
     makeStreamStore(
@@ -559,6 +595,21 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     getUpdateInfo: () => call((rpc) => rpc.GetUpdateInfo()),
     getAccount: () => call((rpc) => rpc.GetAccount()),
     // The server's own gh login answers, so the bot only picks the server, in `Servers`.
+    getPullRequestSummary: (_botId, ref) =>
+      call((rpc) => {
+        const fallback = () => rpc.GetPullRequest({ ref }).pipe(Effect.map(summarizePullRequest));
+
+        return supportsPullRequestSummaries()
+          ? withUnknownRpcFallback(
+              "GetPullRequestSummary",
+              () => rpc.GetPullRequestSummary({ ref }),
+              fallback,
+              () => {
+                serverLacksPrSummaries = true;
+              },
+            )
+          : fallback();
+      }),
     getPullRequest: (_botId, ref) => call((rpc) => rpc.GetPullRequest({ ref })),
     replyToPullRequestThread: (_botId, ref, threadId, body) =>
       call((rpc) => rpc.ReplyToPullRequestThread({ ref, threadId, body })),
@@ -576,6 +627,22 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
       call((rpc) => rpc.RequestPullRequestReviewer({ ref, login })),
     setPullRequestFileViewed: (_botId, ref, path, viewed) =>
       call((rpc) => rpc.SetPullRequestFileViewed({ ref, path, viewed })),
+    markPullRequestFileViewed: (_botId, ref, path, viewed) =>
+      call((rpc) => {
+        const fallback = () =>
+          rpc.SetPullRequestFileViewed({ ref, path, viewed }).pipe(Effect.as({ path, viewed }));
+
+        return supportsPullRequestSummaries()
+          ? withUnknownRpcFallback(
+              "MarkPullRequestFileViewed",
+              () => rpc.MarkPullRequestFileViewed({ ref, path, viewed }),
+              fallback,
+              () => {
+                serverLacksPrSummaries = true;
+              },
+            )
+          : fallback();
+      }),
     remoteAccess,
     // The answer holds the new state, so the store shows it before the next report of the stream.
     setRemoteAccess: (enabled) =>
