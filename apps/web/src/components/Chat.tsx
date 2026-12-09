@@ -65,7 +65,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import { windowFocused } from "../lib/window-focus.ts";
-import { releasePreview, sentMessages, type SentMessage } from "../sent-messages.ts";
+import { retainSentPreviews, sentMessages, type SentMessage } from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
 import { PullRequestRow } from "./PullRequestRow.tsx";
@@ -448,6 +448,13 @@ function BotReply({
   );
 }
 
+/** Keeps local image preview URLs alive while the sent message stays mounted, then revokes them on unmount. */
+function RetainSentPreviews({ messageId }: { messageId: string }) {
+  useMountEffect(() => retainSentPreviews(messageId));
+
+  return null;
+}
+
 /**
  * Draws a message from the operator, or from another sender that writes on the operator's side.
  * Its chips name bots, so it renders again when the bots change.
@@ -472,6 +479,7 @@ function OperatorMessage({
       className={`transition-opacity duration-200 ease-out ${sending ? "opacity-60" : ""}`}
     >
       <MessageContent>
+        {sent !== undefined && <RetainSentPreviews messageId={message.id} />}
         {SENDER_LABELS[message.role] !== undefined && (
           <MessageHeader className="justify-end">{SENDER_LABELS[message.role]}</MessageHeader>
         )}
@@ -479,7 +487,6 @@ function OperatorMessage({
           message={message}
           previews={sent?.files.map((file) => file.previewUrl) ?? []}
           sending={sending}
-          onPreviewLoaded={(fileIndex) => releasePreview(message.id, fileIndex)}
         />
         {/* A message can be files only. */}
         {message.text !== "" && (
