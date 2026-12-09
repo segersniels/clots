@@ -18,10 +18,10 @@ import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { Sidecar } from "../sidecar/Sidecar.ts";
 import { HandlersLayer, plainStatusLine } from "./Handlers.ts";
 
-/** Builds the services of a server with an empty database. */
-const makeServices = () => {
+/** Builds the services of a server with an empty database, or with the database file of an earlier run. */
+const makeServices = (filename = ":memory:", home = mkdtempSync(join(tmpdir(), "clots-test-"))) => {
   const config = Layer.succeed(ClotsConfig, {
-    home: mkdtempSync(join(tmpdir(), "clots-test-")),
+    home,
     port: 0,
     claudePath: "claude",
     webRoot: undefined,
@@ -41,7 +41,7 @@ const makeServices = () => {
       ),
     ),
     Layer.provide(MigrationsLayer),
-    Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
+    Layer.provide(SqliteClient.layer({ filename })),
     Layer.provideMerge(config),
   );
 };
@@ -229,6 +229,45 @@ test("a project directory changes, clears, and refuses a folder that does not ex
     afterMissing: folder,
     cleared: null,
   });
+});
+
+test("a session that a restart stopped sends no notification when the server starts again", async () => {
+  const home = mkdtempSync(join(tmpdir(), "clots-test-"));
+  const filename = join(home, "clots.db");
+
+  // The first server leaves a session open, as a server that an update ends does.
+  const botId = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const bot = yield* bots.create({
+        name: "Scout",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      // The process of a session that the service stopped with the server.
+      yield* bots.setClaudePid(bot.id, 2 ** 22 + 1);
+
+      return bot.id;
+    }).pipe(Effect.scoped, Effect.provide(makeServices(filename, home))),
+  );
+
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sessions = yield* BotSessions;
+      yield* Effect.sleep("200 millis");
+
+      return {
+        turnEndedAt: sessions.turnEndedAt(botId),
+        status: sessions.live(botId).status,
+        pid: (yield* bots.find(botId))?.claudePid,
+      };
+    }).pipe(Effect.scoped, Effect.provide(makeServices(filename, home))),
+  );
+
+  // Without a turn end or a wait, botsToNotify finds nothing to push.
+  expect(result).toEqual({ turnEndedAt: undefined, status: "idle", pid: null });
 });
 
 test("a status line shows plain text, with a link shown by its text", () => {

@@ -2119,6 +2119,18 @@ export class BotSessions extends Context.Service<
       const followLeftover = (bot: StoredBot, pid: number) =>
         Effect.gen(function* () {
           const runtime = runtimeFor(bot.id);
+
+          // The service stops the `claude` processes with the server, such as for an update. A turn that ended that way is no new reply, so the bot keeps its state and sends no notification.
+          if (!claudeIsRunning(pid)) {
+            if (bot.sdkSessionId !== null && bot.syncedUuid !== null) {
+              yield* catchUp(runtime, bot, bot.sdkSessionId, bot.syncedUuid);
+            }
+
+            yield* repository.setClaudePid(bot.id, null);
+
+            return;
+          }
+
           runtime.leftover = { pid, prompts: [] };
           setLive(runtime, { status: "working" });
 
