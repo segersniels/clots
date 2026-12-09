@@ -1,5 +1,5 @@
 import { Character, type Gaze } from "@clots/character";
-import type { BotColor, BotId, BotShape } from "@clots/contracts";
+import type { BotColor, BotShape } from "@clots/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, LaptopIcon, ServerIcon } from "lucide-react";
 import {
@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { markCreatedBot } from "@/lib/created-bot";
 import { openPreferences } from "@/lib/preferences-page.ts";
 
 import { client, isDesktopLocal, servers, useStore } from "../client.ts";
@@ -42,20 +43,6 @@ const HIDDEN_RIGHT = "pointer-events-none translate-x-4 opacity-0 motion-reduce:
 
 /** The characters from the middle of the name field to its edge, where the eyes of the preview look furthest aside. */
 const NAME_HALF_WIDTH = 14;
-
-/** The bot that the operator just created. Its page opens the details pane, so the operator writes its instructions next. */
-let createdBot: BotId | null = null;
-
-/** Checks whether the operator just created this bot, and forgets it, so the page reacts only once. */
-export function takeCreatedBot(botId: BotId) {
-  if (createdBot !== botId) {
-    return false;
-  }
-
-  createdBot = null;
-
-  return true;
-}
 
 /** Makes the preview look down at the caret, so it reads along while the operator types its name. */
 function gazeAtCaret(event: SyntheticEvent<HTMLInputElement>): Gaze {
@@ -342,7 +329,7 @@ function NewBotForm({
     try {
       const bot = await client.createBot(request, serverKey);
       await untilListed(bot.id);
-      createdBot = bot.id;
+      markCreatedBot(bot.id);
       onClose();
       await navigate({ to: "/bots/$botId", params: { botId: bot.id } });
     } catch (error) {

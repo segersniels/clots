@@ -1,15 +1,15 @@
 import { Character } from "@clots/character";
 import type { BotId } from "@clots/contracts";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, XIcon } from "lucide-react";
-import { useRef, useState, type TransitionEvent } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import { lazy, Suspense, useRef, useState, type TransitionEvent } from "react";
 import { usePanelRef, type PanelSize } from "react-resizable-panels";
 
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { takeCreatedBot } from "@/lib/created-bot";
 import { saveLastBot } from "@/lib/last-bot";
 import { readPaneOpen, readPaneWidth, savePaneOpen, savePaneWidth } from "@/lib/pane-width";
 
@@ -20,14 +20,21 @@ import {
   useOpenPullRequest,
   type OpenPullRequest,
 } from "../pull-requests.ts";
-import { PullRequestPane } from "../components/PullRequestPane.tsx";
-import { BotIdentity, BotInstructions } from "../components/BotSettings.tsx";
-import { BrowserPane } from "../components/BrowserPane.tsx";
 import { Chat } from "../components/Chat.tsx";
-import { takeCreatedBot } from "../components/CreateDialog.tsx";
-import { ModelSelect } from "../components/ModelPicker.tsx";
-import { Routines } from "../components/Routines.tsx";
-import { BotSkills } from "../components/BotSkills.tsx";
+
+/** Loaded only when the operator opens a pull request, keeping diff and review UI out of initial chat load. */
+const PullRequestPane = lazy(() =>
+  import("../components/PullRequestPane.tsx").then((module) => ({
+    default: module.PullRequestPane,
+  })),
+);
+
+/** Loaded only when the details pane mounts, keeping browser, skills, routines, and model selectors out of initial chat load. */
+const BotDetailsPane = lazy(() =>
+  import("../components/BotDetailsPane.tsx").then((module) => ({
+    default: module.BotDetailsPane,
+  })),
+);
 
 export const Route = createFileRoute("/bots/$botId")({
   component: BotPage,
@@ -345,44 +352,20 @@ function BotView({ botId }: { botId: BotId }) {
     </section>
   );
 
-  const detailsContent = (
-    <>
-      <header className="window-drag flex h-13 shrink-0 items-center justify-between px-3">
-        <ModelSelect bot={bot} />
-        <Button
-          variant="secondary"
-          size="icon"
-          aria-label="Close details"
-          className="rounded-full"
-          onClick={toggleDetails}
-        >
-          <XIcon />
-        </Button>
-      </header>
-
-      {mountedPane === "details" && (
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="flex flex-col gap-5 px-3 pb-4">
-            {/* The screen brings its own space above it, so a closed screen leaves no gap under the name. */}
-            <div>
-              <BotIdentity key={botId} bot={bot} />
-              <BrowserPane key={`browser-${botId}`} botId={botId} botName={bot.name} />
-            </div>
-            <BotInstructions key={`instructions-${botId}`} bot={bot} />
-            <BotSkills key={`skills-${botId}`} bot={bot} />
-            <Routines bot={bot} />
-          </div>
-        </ScrollArea>
-      )}
-    </>
-  );
-
-  const paneContent =
-    mountedPane === "pull" && lastPull !== null ? (
-      <PullRequestPane open={lastPull} onClose={closePullRequest} />
-    ) : (
-      detailsContent
+  let paneContent = null;
+  if (mountedPane === "pull" && lastPull !== null) {
+    paneContent = (
+      <Suspense fallback={null}>
+        <PullRequestPane open={lastPull} onClose={closePullRequest} />
+      </Suspense>
     );
+  } else if (mountedPane === "details") {
+    paneContent = (
+      <Suspense fallback={null}>
+        <BotDetailsPane bot={bot} onClose={toggleDetails} />
+      </Suspense>
+    );
+  }
 
   // On a narrow window the pane has no column. It slides over the chat.
   if (!wide) {

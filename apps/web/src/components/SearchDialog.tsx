@@ -16,7 +16,7 @@ import {
   UserRoundPlusIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { client, useStore } from "@/client.ts";
 
@@ -32,6 +32,8 @@ import {
   THREAD_QUERY_MIN,
   THREAD_SEARCH_DELAY_MS,
 } from "@clots/client-runtime";
+
+import { ROW, type SearchCommands } from "./search-shortcuts.ts";
 
 /** The shortcuts use Command on a Mac and Control elsewhere. */
 const ON_MAC = navigator.userAgent.includes("Mac");
@@ -53,18 +55,6 @@ const KBD =
 /** The floating panel of the search and of the New dialog: it scales in under the top of the window. */
 const POPUP =
   "fixed top-[92px] left-1/2 z-50 flex w-[600px] max-w-[calc(100%-2rem)] -translate-x-1/2 origin-top flex-col overflow-hidden rounded-[20px] bg-popover text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/9 outline-none transition-[opacity,scale] duration-160 ease-out data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-ending-style:duration-120 data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-instant:transition-none motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100";
-
-/** One row of a result list. The keys and the pointer both highlight it. */
-export const ROW =
-  "group flex min-h-11 cursor-default items-center gap-3 rounded-[14px] px-3 py-2 outline-none select-none data-highlighted:bg-[#ececed] dark:data-highlighted:bg-[#2a2a2d]";
-
-/** What the search can do besides opening a bot. The sidebar owns the dialogs and menus that these open. */
-export interface SearchCommands {
-  newBot: (name?: string) => void;
-  newProject: () => void;
-  checkForUpdates: () => void;
-  openAccount: () => void;
-}
 
 interface SearchAction {
   readonly id: string;
@@ -149,63 +139,6 @@ const actionsFor = (commands: SearchCommands): ReadonlyArray<SearchAction> => [
     run: commands.openAccount,
   },
 ];
-
-/**
- * Opens the search with ⌘K or ⌘F, the New dialog with ⌘N, and the first nine bots of the search with
- * ⌘1 to ⌘9, in the order of their last message. The bot shortcuts work while the search is closed too.
- */
-export function useSearchShortcuts({
-  onToggle,
-  onNew,
-  onBotOpened,
-}: {
-  onToggle: () => void;
-  onNew: () => void;
-  onBotOpened: () => void;
-}) {
-  const navigate = useNavigate();
-  const bots = useStore(client.bots);
-
-  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (!(ON_MAC ? event.metaKey : event.ctrlKey) || event.shiftKey || event.altKey) {
-      return;
-    }
-
-    const key = event.key.toLowerCase();
-
-    if (key === "k" || key === "f") {
-      event.preventDefault();
-      onToggle();
-
-      return;
-    }
-
-    if (key === "n") {
-      event.preventDefault();
-      onNew();
-
-      return;
-    }
-
-    const place = Number(event.key);
-    const bot = Number.isInteger(place) && place >= 1 ? byRecent(bots)[place - 1] : undefined;
-
-    if (bot === undefined) {
-      return;
-    }
-
-    event.preventDefault();
-    void navigate({ to: "/bots/$botId", params: { botId: bot.id } });
-    onBotOpened();
-  });
-
-  useMountEffect(() => {
-    const listener = (event: KeyboardEvent) => onKeyDown(event);
-    window.addEventListener("keydown", listener);
-
-    return () => window.removeEventListener("keydown", listener);
-  });
-}
 
 /**
  * Asks the server for thread messages that match the query once the typing pauses. Each query

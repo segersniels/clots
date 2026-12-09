@@ -11,7 +11,7 @@ import {
   SunIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { client, isDesktopLocal, servers, useStore } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -28,7 +28,11 @@ import {
   type UsageLevel,
 } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
-import { PreferencesDialog } from "./Preferences.tsx";
+
+/** Loaded on first open so settings screens and QR code generation stay out of the initial bundle. */
+const PreferencesDialog = lazy(() =>
+  import("./Preferences.tsx").then((module) => ({ default: module.PreferencesDialog })),
+);
 
 /** The look of a row in the account menu: the plan row and Preferences. */
 const MENU_ROW =
@@ -286,6 +290,12 @@ export function AccountMenu({
 }) {
   const [account, setAccount] = useState<Account>();
   const preferences = useStore(preferencesPlace);
+  // Stays mounted after the first open so closing transitions play cleanly without reloading.
+  const [preferencesLoaded, setPreferencesLoaded] = useState(preferences.open);
+  if (preferences.open && !preferencesLoaded) {
+    setPreferencesLoaded(true);
+  }
+
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [addressToRetry, setAddressToRetry] = useState<string>();
   const [serverMode, setServerMode] = useState<"local" | "remote">();
@@ -422,21 +432,25 @@ export function AccountMenu({
           </button>
         </PopoverContent>
       </Popover>
-      <PreferencesDialog
-        open={preferences.open}
-        onOpenChange={(open) => {
-          if (!open) {
-            closePreferences();
-          }
+      {preferencesLoaded && (
+        <Suspense fallback={null}>
+          <PreferencesDialog
+            open={preferences.open}
+            onOpenChange={(open) => {
+              if (!open) {
+                closePreferences();
+              }
 
-          setAddServerOpen(false);
-          setAddressToRetry(undefined);
-        }}
-        serverMode={serverMode}
-        onRunOnThisMachine={runOnThisMachine}
-        addServerOpen={addServerOpen}
-        {...(addressToRetry === undefined ? {} : { addressToRetry })}
-      />
+              setAddServerOpen(false);
+              setAddressToRetry(undefined);
+            }}
+            serverMode={serverMode}
+            onRunOnThisMachine={runOnThisMachine}
+            addServerOpen={addServerOpen}
+            {...(addressToRetry === undefined ? {} : { addressToRetry })}
+          />
+        </Suspense>
+      )}
       {/* The spinner fades in after a moment, so a fast reconnect shows nothing. The fade stays with reduced motion, so the delay does too. */}
       {connecting && (
         <span className="inline-flex animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]">
