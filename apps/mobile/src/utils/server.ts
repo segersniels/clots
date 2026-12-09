@@ -1,6 +1,11 @@
 import "expo-sqlite/localStorage/install";
 
-import { makeServers, makeStore, type Servers } from "@clots/client-runtime";
+import {
+  makeServers,
+  makeStore,
+  makeVisibilityResubscriber,
+  type Servers,
+} from "@clots/client-runtime";
 import { AppState } from "react-native";
 
 const STORAGE_KEY = "clots.server-address";
@@ -25,18 +30,28 @@ const savedOrigin = localStorage.getItem(STORAGE_KEY);
 export const server = makeStore<Server | null>(savedOrigin === null ? null : open(savedOrigin));
 
 /**
- * A stream can stop without an error while the phone holds the app in the background. An added
- * server that was away waits minutes between tries. The operator who comes back to the app gets
- * new streams and a try at once.
+ * A stream can stop without an error during a long background pause, while brief app switches on a
+ * live socket keep existing streams running. Returning to the app restarts streams only after a
+ * long pause or when disconnected, and wakes disconnected added servers at once.
  */
-AppState.addEventListener("change", (state) => {
-  if (state !== "active") {
-    return;
-  }
+const visibility = makeVisibilityResubscriber({
+  onVisible: (hiddenMs) => {
+    const client = server.get()?.client;
+    client?.ensureConnected(hiddenMs);
+    client?.wake();
+  },
+});
 
-  const client = server.get()?.client;
-  client?.resubscribe();
-  client?.wake();
+if (AppState.currentState !== "active") {
+  visibility.onHidden();
+}
+
+AppState.addEventListener("change", (state) => {
+  if (state === "active") {
+    visibility.onVisible();
+  } else {
+    visibility.onHidden();
+  }
 });
 
 /** Turns what the operator typed, such as `clots.example.ts.net/`, into the origin of the server. */
