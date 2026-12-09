@@ -203,15 +203,34 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     setSent((current) => [...current, message]);
 
     try {
-      // A file travels in the message as base64.
-      const uploads = await Promise.all(
-        files.map(async (file) => ({
-          name: file.name,
-          mediaType: file.mediaType,
-          data: await readAsBase64(file),
-        })),
-      );
-      await client.sendMessage(bot.id, message.id, text, uploads);
+      if (files.length > 0 && client.serverOfBot(bot.id)?.info?.binaryUploads === true) {
+        // Upload raw file blobs over HTTP when the server supports binary uploads.
+        const uploaded = await Promise.all(
+          files.map(async (file) => {
+            const response = await fetch(file.uri);
+            const blob = await response.blob();
+
+            return client.uploadAttachment(bot.id, blob, file.name, file.mediaType);
+          }),
+        );
+        await client.sendMessage(
+          bot.id,
+          message.id,
+          text,
+          [],
+          uploaded.map((attachment) => attachment.id),
+        );
+      } else {
+        // Older servers lack the binary upload route, so a file travels in the message as base64.
+        const uploads = await Promise.all(
+          files.map(async (file) => ({
+            name: file.name,
+            mediaType: file.mediaType,
+            data: await readAsBase64(file),
+          })),
+        );
+        await client.sendMessage(bot.id, message.id, text, uploads);
+      }
     } catch {
       // A failed send takes the message out of the thread again.
       setSent((current) => current.filter((other) => other.id !== message.id));

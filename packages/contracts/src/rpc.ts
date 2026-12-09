@@ -32,7 +32,7 @@ import {
 /** The path of the RPC WebSocket on the clots server. */
 export const RPC_PATH = "/rpc";
 
-/** The path prefix of an attachment's bytes: `/attachments/<botId>/<attachmentId>`. */
+/** The path prefix of an attachment: `GET /attachments/<botId>/<attachmentId>` and `POST /attachments/<botId>`. */
 export const ATTACHMENTS_PATH = "/attachments";
 
 /** The path of a file that a bot shows in its reply, such as a screenshot: `/files/<botId>?path=<absolute path>`. */
@@ -143,6 +143,8 @@ export const ServerInfo = Schema.Struct({
   links: Schema.Array(ServerLink),
   /** The server can change the directory of a project with `SetProjectDirectory`. An older server leaves it out. */
   setsProjectDirectory: Schema.optional(Schema.Boolean),
+  /** The server accepts raw binary uploads at `POST /attachments/<botId>`. An older server leaves it out. */
+  binaryUploads: Schema.optional(Schema.Boolean),
 });
 export type ServerInfo = typeof ServerInfo.Type;
 
@@ -381,6 +383,8 @@ export class ClotsRpcs extends RpcGroup.make(
       messageId: Schema.String.check(Schema.isUUID()),
       text: Schema.String,
       attachments: Schema.Array(Upload),
+      /** Ids of attachments already uploaded via `POST /attachments/<botId>` for this bot. */
+      attachmentIds: Schema.optional(Schema.Array(Schema.String.check(Schema.isUUID()))),
     },
     error: BotNotFound,
   }),

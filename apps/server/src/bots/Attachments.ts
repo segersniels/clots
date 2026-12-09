@@ -1,0 +1,239 @@
+import { MAX_UPLOAD_BYTES, type Attachment, type Upload } from "@clots/contracts";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+
+/** Matches the UUID format used for stored attachment ids. */
+export const ATTACHMENT_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The folder inside a bot's `attachments/` directory that stores metadata for pre-uploaded files. */
+const META_DIRECTORY = ".meta";
+
+/** Default name when a client sends an empty or invalid filename. */
+const FALLBACK_NAME = "file";
+
+/** Default media type when a client omits or sends an empty `Content-Type`. */
+const FALLBACK_MEDIA_TYPE = "application/octet-stream";
+
+/** Stored metadata for an attachment uploaded via `POST /attachments/:botId`. */
+interface StoredAttachmentMeta {
+  readonly id: string;
+  readonly name: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly fileName: string;
+}
+
+/** An attachment stored in a bot's `attachments/` directory, ready to link to a message. */
+export interface SavedAttachment {
+  readonly path: string;
+  readonly attachment: Attachment;
+  /** Present when the file came from an inline base64 upload, avoiding a disk re-read for inline images. */
+  readonly base64?: string;
+  /** True when created during `SendMessage` rather than uploaded ahead of time. */
+  readonly ephemeral: boolean;
+}
+
+/** Strips directory parts and replaces empty or dot names so a client cannot inject paths into the display name. */
+const cleanDisplayName = (name: string) => {
+  // Replace Windows separators too so a client on Windows cannot smuggle a path into `basename`.
+  const leaf = basename(name.replaceAll("\\", "/")).trim();
+  if (leaf === "" || leaf === "." || leaf === "..") {
+    return FALLBACK_NAME;
+  }
+
+  return leaf;
+};
+
+/** Keeps only filename-safe characters for the stored disk filename. */
+const safeFileName = (name: string) => {
+  const cleaned = cleanDisplayName(name).replaceAll(/[^\w.-]+/g, "_");
+  if (cleaned === "" || cleaned === "." || cleaned === "..") {
+    return FALLBACK_NAME;
+  }
+
+  return cleaned;
+};
+
+/** Extracts the MIME essence from a `Content-Type` value, stripping parameters such as `; charset=utf-8`. */
+export const cleanMediaType = (mediaType: string | undefined) => {
+  const essence = mediaType?.split(";")[0]?.trim().toLowerCase() ?? "";
+
+  return essence === "" ? FALLBACK_MEDIA_TYPE : essence;
+};
+
+/**
+ * Writes raw attachment bytes into the bot's `attachments/` directory and optionally records a
+ * metadata sidecar in `attachments/.meta/<id>.json` so `SendMessage` can later link the upload by id.
+ */
+export const saveAttachment = (
+  workingDirectory: string,
+  bytes: Uint8Array,
+  name: string,
+  mediaType: string | undefined,
+  options: {
+    readonly writeMeta?: boolean;
+    readonly base64?: string;
+    readonly ephemeral?: boolean;
+  } = {},
+): SavedAttachment => {
+  const id = crypto.randomUUID();
+  const directory = join(workingDirectory, "attachments");
+  mkdirSync(directory, { recursive: true });
+
+  const displayName = cleanDisplayName(name);
+  const fileName = `${id}-${safeFileName(displayName)}`;
+  const path = join(directory, fileName);
+  writeFileSync(path, bytes);
+
+  const attachment: Attachment = {
+    id,
+    name: displayName,
+    mediaType: cleanMediaType(mediaType),
+    size: bytes.length,
+  };
+
+  if (options.writeMeta) {
+    const metaDirectory = join(directory, META_DIRECTORY);
+    mkdirSync(metaDirectory, { recursive: true });
+    const meta: StoredAttachmentMeta = { ...attachment, fileName };
+    writeFileSync(join(metaDirectory, `${id}.json`), JSON.stringify(meta));
+  }
+
+  return {
+    path,
+    attachment,
+    ...(options.base64 === undefined ? {} : { base64: options.base64 }),
+    ephemeral: options.ephemeral ?? false,
+  };
+};
+
+/** Saves legacy base64 uploads sent inline on `SendMessage` into the bot's `attachments/` directory. */
+export const saveUploads = (
+  workingDirectory: string,
+  uploads: ReadonlyArray<Upload>,
+): ReadonlyArray<SavedAttachment> =>
+  uploads.map((upload) =>
+    saveAttachment(
+      workingDirectory,
+      Buffer.from(upload.data, "base64"),
+      upload.name,
+      upload.mediaType,
+      { base64: upload.data, ephemeral: true },
+    ),
+  );
+
+/**
+ * Resolves a pre-uploaded attachment id strictly inside the bot's `attachments/` directory.
+ * Returns `undefined` when the id is malformed, does not belong to this bot, or fails path checks.
+ */
+export const resolveUploadedAttachment = (
+  workingDirectory: string,
+  attachmentId: string,
+): SavedAttachment | undefined => {
+  if (!ATTACHMENT_ID_PATTERN.test(attachmentId)) {
+    return undefined;
+  }
+
+  const directory = resolve(join(workingDirectory, "attachments"));
+  const metaPath = resolve(join(directory, META_DIRECTORY, `${attachmentId}.json`));
+
+  // Ensure the metadata path stays inside `.meta/` even if `attachmentId` ever contained unexpected characters.
+  if (dirname(metaPath) !== resolve(join(directory, META_DIRECTORY))) {
+    return undefined;
+  }
+
+  try {
+    const parsed = JSON.parse(readFileSync(metaPath, "utf8")) as Partial<StoredAttachmentMeta>;
+    if (
+      parsed.id !== attachmentId ||
+      typeof parsed.name !== "string" ||
+      typeof parsed.mediaType !== "string" ||
+      typeof parsed.fileName !== "string"
+    ) {
+      return undefined;
+    }
+
+    // Verify the referenced filename is a plain entry inside `attachments/` prefixed with this id.
+    if (
+      basename(parsed.fileName) !== parsed.fileName ||
+      !parsed.fileName.startsWith(`${attachmentId}-`)
+    ) {
+      return undefined;
+    }
+
+    const filePath = resolve(join(directory, parsed.fileName));
+    if (dirname(filePath) !== directory) {
+      return undefined;
+    }
+
+    const stats = statSync(filePath);
+    if (!stats.isFile() || stats.size > MAX_UPLOAD_BYTES) {
+      return undefined;
+    }
+
+    return {
+      path: filePath,
+      attachment: {
+        id: attachmentId,
+        name: cleanDisplayName(parsed.name),
+        mediaType: cleanMediaType(parsed.mediaType),
+        size: stats.size,
+      },
+      ephemeral: false,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+/** Resolves all valid pre-uploaded attachment ids for a bot, ignoring duplicates and invalid or foreign ids. */
+export const resolveUploadedAttachments = (
+  workingDirectory: string,
+  attachmentIds: ReadonlyArray<string>,
+): ReadonlyArray<SavedAttachment> => {
+  const seen = new Set<string>();
+  const resolved: Array<SavedAttachment> = [];
+
+  for (const id of attachmentIds) {
+    if (seen.has(id)) {
+      continue;
+    }
+
+    seen.add(id);
+    const attachment = resolveUploadedAttachment(workingDirectory, id);
+    if (attachment !== undefined) {
+      resolved.push(attachment);
+    }
+  }
+
+  return resolved;
+};
+
+/** Finds the stored file path for a bot's attachment id so `GET /attachments/:botId/:attachmentId` can serve it. */
+export const findAttachmentFile = (workingDirectory: string, attachmentId: string) => {
+  if (!ATTACHMENT_ID_PATTERN.test(attachmentId)) {
+    return undefined;
+  }
+
+  const directory = resolve(join(workingDirectory, "attachments"));
+
+  try {
+    const fileName = readdirSync(directory).find(
+      (name) => name.startsWith(`${attachmentId}-`) || name === attachmentId,
+    );
+
+    if (fileName === undefined) {
+      return undefined;
+    }
+
+    const filePath = resolve(join(directory, fileName));
+    if (dirname(filePath) !== directory) {
+      return undefined;
+    }
+
+    return filePath;
+  } catch {
+    return undefined;
+  }
+};

@@ -1283,8 +1283,12 @@ export const makeServers = (options: {
       return clientOf(key).setBotProject(botId, projectOn(groupId, key));
     },
 
-    sendMessage: (botId, messageId, text, attachments) =>
-      forBot(botId).sendMessage(botId, messageId, text, attachments),
+    uploadAttachment: (botId, body, name, mediaType) =>
+      forBot(botId).uploadAttachment(botId, body, name, mediaType),
+    sendMessage: (botId, messageId, text, attachments, attachmentIds) =>
+      forBot(botId).sendMessage(botId, messageId, text, attachments, attachmentIds),
+    sendMessageWithFiles: (botId, messageId, text, files) =>
+      forBot(botId).sendMessageWithFiles(botId, messageId, text, files),
     interruptBot: (botId) => forBot(botId).interruptBot(botId),
     forceStopBot: (botId) => forBot(botId).forceStopBot(botId),
     stopTask: (botId, taskId) => forBot(botId).stopTask(botId, taskId),

@@ -52,12 +52,13 @@ import {
   Stream,
 } from "effect";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { z } from "zod";
 
 import { ClotsConfig } from "../config.ts";
 import { HOST_TIME_ZONE, nextRunAt, ScheduleRepository } from "../schedules/ScheduleRepository.ts";
+import { resolveUploadedAttachments, saveUploads } from "./Attachments.ts";
 import { BotRepository, type BotChanges, type StoredBot } from "./BotRepository.ts";
 import {
   botTempDirectory,
@@ -446,6 +447,7 @@ export class BotSessions extends Context.Service<
       text: string,
       uploads?: ReadonlyArray<Upload>,
       messageId?: string,
+      attachmentIds?: ReadonlyArray<string>,
     ): Effect.Effect<void>;
     interrupt(botId: BotId): Effect.Effect<void>;
     /** Kills the Claude process and its child processes that still ran after Stop. */
@@ -1669,31 +1671,6 @@ export class BotSessions extends Context.Service<
           }).pipe(Effect.ignore);
         });
 
-      /** Keeps the files of a message in the bot's notes directory, where the bot can also read them. */
-      const saveUploads = (bot: StoredBot, uploads: ReadonlyArray<Upload>) => {
-        const directory = join(bot.workingDirectory, "attachments");
-        if (uploads.length > 0) {
-          mkdirSync(directory, { recursive: true });
-        }
-
-        return uploads.map((upload) => {
-          const id = crypto.randomUUID();
-          const bytes = Buffer.from(upload.data, "base64");
-          // The name comes from the client, so only its last part without odd characters is used.
-          const path = join(
-            directory,
-            `${id}-${basename(upload.name).replaceAll(/[^\w.-]+/g, "_")}`,
-          );
-          writeFileSync(path, bytes);
-
-          return {
-            upload,
-            path,
-            attachment: { id, name: upload.name, mediaType: upload.mediaType, size: bytes.length },
-          };
-        });
-      };
-
       /** Stores what the operator can start with `/name`. Claude Code's own commands stay out, and the bot's own skills show by their bare names. */
       const saveSkills = (botId: BotId, commands: ReadonlyArray<SlashCommand>) =>
         repository
@@ -2401,10 +2378,15 @@ export class BotSessions extends Context.Service<
         text: string,
         uploads: ReadonlyArray<Upload> = [],
         messageId?: string,
+        attachmentIds: ReadonlyArray<string> = [],
       ) =>
         Effect.gen(function* () {
           const runtime = runtimeFor(bot.id);
-          const saved = saveUploads(bot, uploads);
+          // Pre-uploaded attachments stay untouched on disk; legacy inline uploads are written now.
+          const saved = [
+            ...resolveUploadedAttachments(bot.workingDirectory, attachmentIds),
+            ...saveUploads(bot.workingDirectory, uploads),
+          ];
           const recorded = yield* record(
             runtime,
             bot.id,
@@ -2418,7 +2400,10 @@ export class BotSessions extends Context.Service<
           // The client sends a message again when it lost the answer, but the bot must get it only once.
           if (!recorded) {
             for (const file of saved) {
-              rmSync(file.path);
+              // Remove only newly written inline copies; pre-uploaded files belong to the already-recorded message.
+              if (file.ephemeral) {
+                rmSync(file.path);
+              }
             }
 
             return;
@@ -2453,10 +2438,14 @@ export class BotSessions extends Context.Service<
 
           // The bot sees an image at once. For each file it also gets the path, so it can read or use the file.
           const images = saved
-            .filter((file) => INLINE_IMAGE_TYPES.has(file.upload.mediaType))
+            .filter((file) => INLINE_IMAGE_TYPES.has(file.attachment.mediaType))
             .map((file) => ({
               type: "image",
-              source: { type: "base64", media_type: file.upload.mediaType, data: file.upload.data },
+              source: {
+                type: "base64",
+                media_type: file.attachment.mediaType,
+                data: file.base64 ?? readFileSync(file.path).toString("base64"),
+              },
             }));
           const paths =
             saved.length === 0

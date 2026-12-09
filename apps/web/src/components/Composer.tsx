@@ -1,5 +1,5 @@
-import { formatSize } from "@clots/client-runtime";
-import { MAX_UPLOAD_BYTES, type BotId, type BotStatus, type Upload } from "@clots/contracts";
+import { formatSize, type BinaryUpload } from "@clots/client-runtime";
+import { MAX_UPLOAD_BYTES, type BotId, type BotStatus } from "@clots/contracts";
 import { ArrowUpIcon, FileTextIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
 import {
   useImperativeHandle,
@@ -53,22 +53,12 @@ const lastSends = new Map<BotId, Promise<unknown>>();
  */
 const failedSendIds = new Map<BotId, string>();
 
-/** Reads a file as base64, which is how a file travels in a message to the server. */
-const toUpload = async (file: File): Promise<Upload> => {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-
-  // A single call with all bytes can exceed the argument limit of the JavaScript engine.
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-
-  return {
-    name: file.name,
-    mediaType: file.type || "application/octet-stream",
-    data: btoa(binary),
-  };
-};
+/** Reads a file as raw bytes so it can upload over HTTP, or fall back to base64 on older servers. */
+const toBinaryUpload = async (file: File): Promise<BinaryUpload> => ({
+  name: file.name,
+  mediaType: file.type || "application/octet-stream",
+  bytes: new Uint8Array(await file.arrayBuffer()),
+});
 
 /** The message field of a thread. It takes text, and files by paste, by drop or from the file dialog. */
 export function Composer({
@@ -182,10 +172,10 @@ export function Composer({
       stored: false,
     });
 
-    const uploads = Promise.all(sending.map((file) => toUpload(file.file)));
+    const binaryFiles = Promise.all(sending.map((file) => toBinaryUpload(file.file)));
     const previousSend = lastSends.get(botId) ?? Promise.resolve();
     const request = previousSend.then(async () =>
-      client.sendMessage(botId, messageId, text, await uploads),
+      client.sendMessageWithFiles(botId, messageId, text, await binaryFiles),
     );
     lastSends.set(
       botId,
