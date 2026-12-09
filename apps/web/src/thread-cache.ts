@@ -9,12 +9,17 @@ const CACHED_MESSAGES = 50;
 /** The most characters that the cache of one thread takes, so the threads do not fill the storage. */
 const THREAD_CACHE_LIMIT = 200_000;
 
-/** Reads the messages that the thread showed before the app closed. A missing cache or a blocked storage gives `null`. */
+/** Reads the messages that the thread showed before the app closed. A missing, invalid or blocked storage gives `null`. */
 export function readCachedThread(botId: BotId): ReadonlyArray<Message> | null {
   try {
     const cached = localStorage.getItem(THREAD_CACHE_KEY + botId);
+    if (cached === null) {
+      return null;
+    }
 
-    return cached === null ? null : (JSON.parse(cached) as ReadonlyArray<Message>);
+    const parsed: unknown = JSON.parse(cached);
+
+    return Array.isArray(parsed) ? (parsed as ReadonlyArray<Message>) : null;
   } catch {
     return null;
   }
