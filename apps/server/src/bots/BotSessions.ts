@@ -2203,6 +2203,8 @@ export class BotSessions extends Context.Service<
                * only when it cannot decide.
                */
               permissionMode: "auto",
+              // The clots tools reach only bots of the bot's own project, so the classifier does not judge them.
+              allowedTools: ["mcp__clots"],
               canUseTool: canUseToolFor(runtime),
               mcpServers: { clots: clotsServerFor(runtime, bot) },
               hooks: { PostToolUse: [{ matcher: "Bash", hooks: [loginHintFor(runtime, bot)] }] },
