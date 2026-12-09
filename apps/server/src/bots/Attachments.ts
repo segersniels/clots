@@ -220,7 +220,10 @@ export const findAttachmentFile = (workingDirectory: string, attachmentId: strin
 
   try {
     const fileName = readdirSync(directory).find(
-      (name) => name.startsWith(`${attachmentId}-`) || name === attachmentId,
+      (name) =>
+        name === attachmentId ||
+        name.startsWith(`${attachmentId}-`) ||
+        name.startsWith(`${attachmentId}.`),
     );
 
     if (fileName === undefined) {

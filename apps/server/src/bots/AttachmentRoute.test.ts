@@ -123,6 +123,22 @@ test("POST /attachments/:botId stores raw binary bytes and GET serves them back 
   });
 });
 
+test("GET /attachments/:botId/:attachmentId serves legacy <uuid>.<ext> attachment files", async () => {
+  const home = mkdtempSync(join(tmpdir(), "clots-attach-legacy-"));
+  const scout = makeBot(home, "scout");
+  const attachmentId = crypto.randomUUID();
+  const payload = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  const attachmentsDir = join(scout.workingDirectory, "attachments");
+  mkdirSync(attachmentsDir, { recursive: true });
+  writeFileSync(join(attachmentsDir, `${attachmentId}.png`), payload);
+
+  await withAttachmentServer([scout], async (address) => {
+    const fetched = await fetch(`${address}${ATTACHMENTS_PATH}/${scout.id}/${attachmentId}`);
+    expect(fetched.status).toBe(200);
+    expect(new Uint8Array(await fetched.arrayBuffer())).toEqual(payload);
+  });
+});
+
 test("POST /attachments/:botId accepts X-Filename header and strips path traversal segments", async () => {
   const home = mkdtempSync(join(tmpdir(), "clots-attach-name-"));
   const scout = makeBot(home, "scout");
