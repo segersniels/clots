@@ -22,12 +22,20 @@ export async function sendBotNotification(
   bot: BotSummary,
   unreadCount: number,
 ): Promise<ReadonlyArray<string>> {
+  if (tokens.length === 0) {
+    return [];
+  }
+
   const response = await fetch(PUSH_RELAY_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      tokens.map((to) => ({
-        to,
+    /**
+     * Send one message inside an array so Expo returns tickets in token order without repeating
+     * the notification payload for every registered phone. Both Expo and the relay accept `to: string[]`.
+     */
+    body: JSON.stringify([
+      {
+        to: tokens.length === 1 ? tokens[0] : tokens,
         title: bot.name,
         body: bot.statusLine,
         sound: "default",
@@ -38,8 +46,8 @@ export async function sendBotNotification(
         // A new notification of the same bot replaces its last one.
         collapseId: bot.id,
         tag: bot.id,
-      })),
-    ),
+      },
+    ]),
   });
 
   if (!response.ok) {
