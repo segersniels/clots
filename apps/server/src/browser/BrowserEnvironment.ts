@@ -189,6 +189,20 @@ const commandFor = (action: BrowserAction, target: string | undefined) => {
   return [action, ...targetArgs];
 };
 
+/** Runs one agent-browser command for the bot and waits until it ends. */
+const runAgentBrowser = async (bot: StoredBot, args: ReadonlyArray<string>) => {
+  // The wrapper starts the bot's Chrome first, as it does for the bot's own commands.
+  const command = Bun.spawn(
+    [executable === undefined ? realAgentBrowser : join(clotsBin, "agent-browser"), ...args],
+    {
+      env: { ...process.env, ...makeBrowserEnvironment(bot) },
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+  );
+  await command.exited;
+};
+
 /** Navigates the bot's browser for the take-over toolbar. A browser that hangs does not block the caller for long. */
 export const navigateBrowser = (
   bot: StoredBot,
@@ -210,16 +224,12 @@ export const navigateBrowser = (
       return;
     }
 
-    const args = commandFor(action, target);
-
-    // The wrapper starts the bot's Chrome first, as it does for the bot's own commands.
-    const command = Bun.spawn(
-      [executable === undefined ? realAgentBrowser : join(clotsBin, "agent-browser"), ...args],
-      {
-        env: { ...process.env, ...makeBrowserEnvironment(bot) },
-        stdout: "ignore",
-        stderr: "ignore",
-      },
-    );
-    await command.exited;
+    await runAgentBrowser(bot, commandFor(action, target));
   }).pipe(Effect.timeout("60 seconds"), Effect.ignore);
+
+/**
+ * Makes agent-browser take a tab that a page opened, such as a link with `target="_blank"`.
+ * agent-browser sees a new tab only at its next command, and until then it streams the old tab,
+ * which Chrome no longer paints.
+ */
+export const adoptNewTabs = (bot: StoredBot) => runAgentBrowser(bot, ["tab", "list"]);

@@ -5,7 +5,7 @@ import { HttpRouter, HttpServerResponse } from "effect/http";
 import { BotRepository } from "../bots/BotRepository.ts";
 import { BotSessions } from "../bots/BotSessions.ts";
 import { bringToFront, readPages, takeSharpPicture } from "./BotChrome.ts";
-import { devToolsPort } from "./BrowserEnvironment.ts";
+import { adoptNewTabs, devToolsPort } from "./BrowserEnvironment.ts";
 
 /** The time between two looks at the titles and addresses of the bot's pages while a client watches. */
 const PAGE_POLL_MS = 500;
@@ -71,6 +71,8 @@ export const BrowserProxyLayer = HttpRouter.add(
      */
     let listed: TabList | undefined;
     let sent = "";
+    /** The pages that agent-browser was asked to take, so each new tab costs one command. */
+    const adopted = new Set<string>();
 
     const sendTabs = async () => {
       if (listed === undefined) {
@@ -78,6 +80,19 @@ export const BrowserProxyLayer = HttpRouter.add(
       }
 
       const pages = await readPages(devToolsPort(bot));
+
+      // A link that opens a new tab moves the operator there, as in a normal browser.
+      const { tabs: listedTabs } = listed;
+      const unlisted = pages.filter(
+        (page) =>
+          !adopted.has(page.targetId) && !listedTabs.some((tab) => tab.targetId === page.targetId),
+      );
+
+      if (unlisted.length > 0) {
+        unlisted.forEach((page) => adopted.add(page.targetId));
+        void adoptNewTabs(bot);
+      }
+
       const tabs = listed.tabs.map((tab) => {
         const page = pages.find((each) => each.targetId === tab.targetId);
 
