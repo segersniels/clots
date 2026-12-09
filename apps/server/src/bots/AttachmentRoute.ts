@@ -5,6 +5,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { BotRepository } from "./BotRepository.ts";
+import { fileContentType, withConditionalNotModified } from "./ConditionalResponse.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -14,7 +15,7 @@ const notFound = HttpServerResponse.empty({ status: 404 });
 export const AttachmentRouteLayer = HttpRouter.add(
   "GET",
   `${ATTACHMENTS_PATH}/:botId/:attachmentId`,
-  Effect.gen(function* () {
+  Effect.fn(function* (request) {
     const bots = yield* BotRepository;
     const { botId, attachmentId } = yield* HttpRouter.params;
 
@@ -37,9 +38,18 @@ export const AttachmentRouteLayer = HttpRouter.add(
       return notFound;
     }
 
+    const path = join(directory, file);
+
     // An attachment id names one file that never changes, so the browser keeps it and a remount shows it at once.
-    return yield* HttpServerResponse.file(join(directory, file), {
+    const response = yield* HttpServerResponse.file(path, {
+      contentType: fileContentType(path),
       headers: { "cache-control": "private, max-age=31536000, immutable" },
-    }).pipe(Effect.orElseSucceed(() => notFound));
+    }).pipe(Effect.orElseSucceed(() => undefined));
+
+    if (response === undefined) {
+      return notFound;
+    }
+
+    return withConditionalNotModified(request, response);
   }),
 );
