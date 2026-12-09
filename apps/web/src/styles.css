@@ -1,8 +1,52 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Allo by Josh Puckett, SIL Open Font License: the variable font and an oblique per weight. */
-@import "allo-font";
+/*
+ * Allo 1.1.0 by Josh Puckett, SIL Open Font License 1.1 (see public/licenses/Allo-OFL.txt).
+ * AlloVariableRound.woff2 is instanced from allo-font's AlloVariable.woff2 with ROND=100 fixed
+ * via fontTools.varLib.instancer (preserving opsz 9..32, wght 100..900, and all 753 glyphs),
+ * removing the unused ROND=0..50 masters from every cold load. Only the oblique weights used in
+ * the UI and Markdown (400-700) are declared.
+ */
+@font-face {
+  font-family: "Allo";
+  src: url("./assets/fonts/AlloVariableRound.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/Allo-Oblique.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/Allo-MediumOblique.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/Allo-SemiBoldOblique.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Allo";
+  src: url("allo-font/fonts/webfonts/Allo-BoldOblique.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
 
 /*
  * Scales Arial to the size of Allo, so text does not move when Allo loads and replaces it. The
@@ -169,9 +213,8 @@ body,
     @apply bg-background text-foreground antialiased;
   }
   html {
+    /* AlloVariableRound.woff2 already fixes ROND at 100, so no font-variation-settings override is needed. */
     @apply font-sans;
-    /* Allo's roundness axis runs from 0 (sharp) to 100 (round). Its default of 50 looks square at text sizes. */
-    font-variation-settings: "ROND" 100;
   }
 }
 
