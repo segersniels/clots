@@ -1,5 +1,5 @@
 import type { Servers } from "@clots/client-runtime";
-import type { BotId, PullRequest, PullRequestRef } from "@clots/contracts";
+import type { BotId, PullRequestRef, PullRequestSummary } from "@clots/contracts";
 import { useRouter } from "expo-router";
 import { Check, ChevronDown, ChevronUp, FileText, GitPullRequest } from "lucide-react-native";
 import { useState } from "react";
@@ -11,7 +11,7 @@ import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { ChecksIcon, DiffStat, PersonAvatar } from "@/screens/pull-request/parts";
 import { reviewAllowed } from "@/screens/pull-request/review";
-import { pullRequestKey, pullRequestStore } from "@/utils/pull-requests";
+import { pullRequestKey, pullRequestSummaryStore } from "@/utils/pull-requests";
 
 /**
  * Shows a pull request that a bot reply links to, under that reply, as on desktop. A tap opens the
@@ -27,7 +27,8 @@ export function PullRequestRow({
   botId: BotId;
   pullRequestRef: PullRequestRef;
 }) {
-  const { pullRequest } = useStore(pullRequestStore(client, botId, pullRequestRef));
+  const state = useStore(pullRequestSummaryStore(client, botId, pullRequestRef));
+  const pullRequest = state.status === "loaded" ? state.summary : null;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const mutedForeground = useCssVariable("--muted-foreground");
@@ -129,7 +130,7 @@ function RowMeta({
   pullRequest,
 }: {
   pullRequestRef: PullRequestRef;
-  pullRequest: PullRequest | null;
+  pullRequest: PullRequestSummary | null;
 }) {
   const name = `${pullRequestRef.repo} #${pullRequestRef.number}`;
 
