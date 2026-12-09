@@ -1,7 +1,9 @@
 import { BotId, type ThreadLiveState } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { BROWSER_IDLE_MS, isBrowserIdle } from "./BrowserEnvironment.ts";
+import type { StoredBot } from "../bots/BotRepository.ts";
+import { SCREEN_SIZE } from "./BotChrome.ts";
+import { BROWSER_IDLE_MS, isBrowserIdle, makeBrowserEnvironment } from "./BrowserEnvironment.ts";
 
 /** The live state of a bot that does nothing. */
 const IDLE: ThreadLiveState = {
@@ -51,4 +53,18 @@ test("a browser in use is never idle", () => {
   }
 
   expect(isBrowserIdle(IDLE, 1, usedAt, later)).toBe(false);
+});
+
+test("browser environment caps stream dimensions to logical viewport pixels", () => {
+  const bot = {
+    id: BotId.make("scout"),
+    browserStreamPort: 9333,
+    workingDirectory: "/tmp/clots-env-scout",
+  } as unknown as StoredBot;
+  const env = makeBrowserEnvironment(bot);
+
+  expect(env.AGENT_BROWSER_STREAM_PORT).toBe("9333");
+  expect(env.AGENT_BROWSER_STREAM_QUALITY).toBe("65");
+  expect(env.AGENT_BROWSER_STREAM_MAX_WIDTH).toBe(String(SCREEN_SIZE.width));
+  expect(env.AGENT_BROWSER_STREAM_MAX_HEIGHT).toBe(String(SCREEN_SIZE.width));
 });
