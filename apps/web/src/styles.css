@@ -54,6 +54,8 @@
   --diff-add-foreground: #1a7f37;
   --diff-del: #fdecec;
   --diff-del-foreground: #cf222e;
+  /* The widest the thread and the composer content get, so a wide pane adds space on both sides instead of longer lines. Their side padding sits outside this width. */
+  --chat-content-max-width: 46rem;
 }
 
 html,

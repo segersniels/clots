@@ -231,7 +231,7 @@ export function Composer({
       onSubmit={send}
       onDrop={dropFiles}
       onDragOver={(event) => event.preventDefault()}
-      className="px-4 pb-4"
+      className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] px-4 pb-4"
     >
       <input
         ref={fileDialog}

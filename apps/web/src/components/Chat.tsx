@@ -897,7 +897,7 @@ export function Chat({
             preserveScrollOnPrepend
             className={`scroll-fade-b-6 ${listFading ? "opacity-0 motion-reduce:opacity-100" : "transition-opacity duration-150 ease-out motion-reduce:transition-none"}`}
           >
-            <MessageScrollerContent className="gap-1.5 px-4 pt-16 pb-3">
+            <MessageScrollerContent className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] gap-1.5 px-4 pt-16 pb-3">
               {listed.slice(firstListed).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
                 const previous = listed[firstListed + offset - 1];
