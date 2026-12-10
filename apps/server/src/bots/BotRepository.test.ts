@@ -203,6 +203,17 @@ test("the message search returns compact snippets around the match instead of mu
   expect(searchSnippet(singleLine, "needle").indexOf("needle")).toBeGreaterThan(36);
 });
 
+test("a search snippet prefers the line with the first word of the query, which the client highlights", () => {
+  const filler = "background log line without the searched words\n".repeat(10);
+  const text = `${filler}alpha planning session\nbeta shipped the fix`;
+
+  expect(searchSnippet(text, "beta alpha")).toBe("beta shipped the fix");
+
+  // A long line keeps the first word in view, although another word comes earlier.
+  const longLine = `alpha ${"word ".repeat(100)}beta shipped the fix`;
+  expect(searchSnippet(`${longLine}\ngamma`, "beta gamma")).toContain("beta shipped the fix");
+});
+
 test("a trace keeps its steps, and the bot list shows the last message before it", async () => {
   const [messages, bot] = await run(
     Effect.gen(function* () {

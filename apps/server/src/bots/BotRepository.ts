@@ -51,10 +51,17 @@ export const searchSnippet = (text: string, query: string): string => {
   const findLine = (matches: (lower: string) => boolean) =>
     lines.find((candidate) => matches(candidate.toLowerCase()));
 
-  // Prefer the line with the whole query, then one with every word, then one with any word.
+  // The client highlights this term when the snippet does not hold the whole query.
+  const firstTerm = term.split(" ")[0] ?? "";
+
+  // Prefer the line with the whole query, then one with every word, then one with the first term, then one with any word.
   let line = term === "" ? undefined : findLine((lower) => lower.includes(term));
   if (line === undefined && words.length > 1) {
     line = findLine((lower) => words.every((word) => lower.includes(word)));
+  }
+
+  if (line === undefined && firstTerm !== "") {
+    line = findLine((lower) => lower.includes(firstTerm));
   }
 
   line ??= findLine((lower) => words.some((word) => lower.includes(word)));
@@ -74,6 +81,12 @@ export const searchSnippet = (text: string, query: string): string => {
     if (index !== -1 && (wordIndex === -1 || index < wordIndex)) {
       wordIndex = index;
     }
+  }
+
+  // Keep the term that the client highlights in view before any other word.
+  const firstTermIndex = firstTerm === "" ? -1 : lower.indexOf(firstTerm);
+  if (firstTermIndex !== -1) {
+    wordIndex = firstTermIndex;
   }
 
   const matchIndex = fullIndex !== -1 ? fullIndex : Math.max(0, wordIndex);
