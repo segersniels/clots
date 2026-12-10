@@ -151,8 +151,6 @@ export function Composer({
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images", "videos"],
       allowsMultipleSelection: true,
-      // Compresses full-resolution camera photos to cut upload size without noticeable quality loss.
-      quality: 0.8,
     });
 
     if (picked.canceled) {
