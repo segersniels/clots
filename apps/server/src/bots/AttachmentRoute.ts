@@ -28,7 +28,7 @@ const corsHeaders = (
     ? {
         "access-control-allow-origin": origin,
         "access-control-allow-methods": "POST, OPTIONS",
-        "access-control-allow-headers": "content-type, x-filename",
+        "access-control-allow-headers": "content-type",
         "access-control-max-age": "86400",
         vary: "Origin",
       }
@@ -36,30 +36,6 @@ const corsHeaders = (
         "access-control-allow-origin": origin,
         vary: "Origin",
       };
-};
-
-/** Decodes a URI-encoded header value without throwing on malformed percent-escapes. */
-const safeDecodeHeader = (value: string) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
-/** Extracts the uploaded filename from the `?name=` query parameter or the `X-Filename` header. */
-const extractFilename = (request: HttpServerRequest.HttpServerRequest) => {
-  const fromQuery = new URL(request.url, "http://clots").searchParams.get("name");
-  if (fromQuery !== null && fromQuery.trim() !== "") {
-    return fromQuery;
-  }
-
-  const fromHeader = request.headers["x-filename"];
-  if (fromHeader !== undefined && fromHeader.trim() !== "") {
-    return safeDecodeHeader(fromHeader);
-  }
-
-  return "file";
 };
 
 /**
@@ -180,7 +156,8 @@ const UploadAttachmentRoute = HttpRouter.add(
       });
     }
 
-    const name = extractFilename(request);
+    // An empty or missing name gets the fallback name when the file is saved.
+    const name = new URL(request.url, "http://clots").searchParams.get("name") ?? "";
     const mediaType = request.headers["content-type"];
     const saved = saveAttachment(bot.workingDirectory, bodyResult.bytes, name, mediaType, {
       writeMeta: true,

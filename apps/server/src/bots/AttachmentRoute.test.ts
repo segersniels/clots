@@ -139,18 +139,16 @@ test("GET /attachments/:botId/:attachmentId serves legacy <uuid>.<ext> attachmen
   });
 });
 
-test("POST /attachments/:botId accepts X-Filename header and strips path traversal segments", async () => {
+test("POST /attachments/:botId strips path traversal segments from the name", async () => {
   const home = mkdtempSync(join(tmpdir(), "clots-attach-name-"));
   const scout = makeBot(home, "scout");
   const bytes = new TextEncoder().encode("hello binary");
 
   await withAttachmentServer([scout], async (address) => {
-    const upload = await fetch(`${address}${ATTACHMENTS_PATH}/${scout.id}`, {
+    const name = encodeURIComponent("../../etc/secret note.txt");
+    const upload = await fetch(`${address}${ATTACHMENTS_PATH}/${scout.id}?name=${name}`, {
       method: "POST",
-      headers: {
-        "content-type": "text/plain; charset=utf-8",
-        "x-filename": encodeURIComponent("../../etc/secret note.txt"),
-      },
+      headers: { "content-type": "text/plain; charset=utf-8" },
       body: bytes,
     });
 

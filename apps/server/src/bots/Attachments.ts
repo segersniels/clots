@@ -136,12 +136,7 @@ export const resolveUploadedAttachment = (
   }
 
   const directory = resolve(join(workingDirectory, "attachments"));
-  const metaPath = resolve(join(directory, META_DIRECTORY, `${attachmentId}.json`));
-
-  // Ensure the metadata path stays inside `.meta/` even if `attachmentId` ever contained unexpected characters.
-  if (dirname(metaPath) !== resolve(join(directory, META_DIRECTORY))) {
-    return undefined;
-  }
+  const metaPath = join(directory, META_DIRECTORY, `${attachmentId}.json`);
 
   try {
     const parsed = JSON.parse(readFileSync(metaPath, "utf8")) as Partial<StoredAttachmentMeta>;
@@ -162,11 +157,7 @@ export const resolveUploadedAttachment = (
       return undefined;
     }
 
-    const filePath = resolve(join(directory, parsed.fileName));
-    if (dirname(filePath) !== directory) {
-      return undefined;
-    }
-
+    const filePath = join(directory, parsed.fileName);
     const stats = statSync(filePath);
     if (!stats.isFile() || stats.size > MAX_UPLOAD_BYTES) {
       return undefined;
