@@ -11,8 +11,9 @@ import { Sheet, SheetControl, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Spinner } from "@/components/ui/spinner";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
-import { setTestsHidden, testsHidden } from "@/utils/pull-requests";
+import { refreshPullRequest, setTestsHidden, testsHidden } from "@/utils/pull-requests";
 
 import { ChecksIcon, DiffStat, PersonAvatar } from "./parts";
 import { reviewAllowed, type ReviewEvent } from "./review";
@@ -25,9 +26,14 @@ import { usePullRequest } from "./use-pull-request";
  * bottom.
  */
 export function PullRequestHome() {
-  const { botId, key, pullRequestRef, pullRequest, error } = usePullRequest();
+  const { client, botId, key, pullRequestRef, pullRequest, error } = usePullRequest();
   const router = useRouter();
   const foreground = useCssVariable("--foreground");
+
+  // The cache keeps a copy for a minute, so ask GitHub again each time the sheet opens, to show new checks and threads.
+  useMountEffect(() => {
+    void refreshPullRequest(client, botId, pullRequestRef);
+  });
 
   return (
     <Sheet form>

@@ -505,6 +505,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       GetAccount: () => Effect.promise(() => readAccount(config.claudePath, config.home)),
 
       GetPullRequest: ({ ref }) => github(() => PullRequests.getPullRequest(ref)),
+      GetPullRequestSummary: ({ ref }) => github(() => PullRequests.getPullRequestSummary(ref)),
       ReplyToPullRequestThread: ({ ref, threadId, body }) =>
         github(() => PullRequests.replyToThread(ref, threadId, body)),
       ResolvePullRequestThread: ({ ref, threadId }) =>
@@ -521,6 +522,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         github(() => PullRequests.requestReviewer(ref, login)),
       SetPullRequestFileViewed: ({ ref, path, viewed }) =>
         github(() => PullRequests.setFileViewed(ref, path, viewed)),
+      MarkPullRequestFileViewed: ({ ref, path, viewed }) =>
+        github(() => PullRequests.markFileViewed(ref, path, viewed)),
 
       ReportDiagnostics: ({ report }) =>
         Effect.sync(() =>
@@ -550,6 +553,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
                 ...(remote.url === undefined ? {} : { url: normalizeServerUrl(remote.url) }),
                 links: peers.links(),
                 setsProjectDirectory: true,
+                pullRequestSummaries: true,
               })),
             ),
           ),

@@ -1306,6 +1306,7 @@ export const makeServers = (options: {
     deleteSchedule: (id) => clientOf(scheduleServers.get(id) ?? primaryKey).deleteSchedule(id),
 
     getUpdateInfo: () => primary.getUpdateInfo(),
+    getPullRequestSummary: (botId, ref) => forBot(botId).getPullRequestSummary(botId, ref),
     getPullRequest: (botId, ref) => forBot(botId).getPullRequest(botId, ref),
     replyToPullRequestThread: (botId, ref, threadId, body) =>
       forBot(botId).replyToPullRequestThread(botId, ref, threadId, body),
@@ -1323,6 +1324,8 @@ export const makeServers = (options: {
       forBot(botId).requestPullRequestReviewer(botId, ref, login),
     setPullRequestFileViewed: (botId, ref, path, viewed) =>
       forBot(botId).setPullRequestFileViewed(botId, ref, path, viewed),
+    markPullRequestFileViewed: (botId, ref, path, viewed) =>
+      forBot(botId).markPullRequestFileViewed(botId, ref, path, viewed),
     getAccount: () => primary.getAccount(),
     setRemoteAccess: (enabled) => primary.setRemoteAccess(enabled),
 

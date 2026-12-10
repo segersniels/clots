@@ -14,11 +14,12 @@ import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Sheet, SheetControl, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Spinner } from "@/components/ui/spinner";
 import { MONO_FAMILY, Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useTokenizer, type CodeLine } from "@/hooks/use-highlighted-code";
 import { useStore } from "@/hooks/use-store";
-import { changePullRequest, testsHidden } from "@/utils/pull-requests";
+import { changePullRequest, markPullRequestFileViewed, testsHidden } from "@/utils/pull-requests";
 
 import { DiffStat } from "./parts";
 import { ReplyBar } from "./reply-bar";
@@ -79,7 +80,7 @@ function splitAtThreads(rows: ReadonlyArray<DiffRow>, threads: ReadonlyArray<Pul
  * to the next and the previous file. A reply opens a bar on the keyboard.
  */
 export function PullRequestFilePage() {
-  const { client, botId, pullRequestRef, pullRequest } = usePullRequest();
+  const { client, botId, pullRequestRef, pullRequest, error } = usePullRequest();
   const { path } = useLocalSearchParams<{ path: string }>();
   const router = useRouter();
   const hideTests = useStore(testsHidden);
@@ -112,30 +113,42 @@ export function PullRequestFilePage() {
       >
         <SheetTitle>{name}</SheetTitle>
       </SheetHeader>
-      {pullRequest !== null && file !== undefined && (
-        <>
-          <FileDiff
-            pullRequest={pullRequest}
-            file={file}
-            replyThreadId={replyThreadId}
-            onReply={setReplyThreadId}
-          />
-          {replyThreadId === null ? (
-            <Pager
-              files={
-                hideTests
-                  ? pullRequest.files.filter((each) => !isTestFile(each.path))
-                  : pullRequest.files
-              }
-              path={path}
-              onOpen={(next) => router.setParams({ path: next })}
-            />
+      {pullRequest === null ? (
+        <View className="flex-1 items-center justify-center gap-2 px-8">
+          {error === null ? (
+            <Spinner size={18} />
           ) : (
-            <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
-              <ReplyBar onSend={reply} onCancel={() => setReplyThreadId(null)} />
-            </KeyboardStickyView>
+            <Text selectable className="text-center text-sm text-muted-foreground">
+              {error}
+            </Text>
           )}
-        </>
+        </View>
+      ) : (
+        file !== undefined && (
+          <>
+            <FileDiff
+              pullRequest={pullRequest}
+              file={file}
+              replyThreadId={replyThreadId}
+              onReply={setReplyThreadId}
+            />
+            {replyThreadId === null ? (
+              <Pager
+                files={
+                  hideTests
+                    ? pullRequest.files.filter((each) => !isTestFile(each.path))
+                    : pullRequest.files
+                }
+                path={path}
+                onOpen={(next) => router.setParams({ path: next })}
+              />
+            ) : (
+              <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+                <ReplyBar onSend={reply} onCancel={() => setReplyThreadId(null)} />
+              </KeyboardStickyView>
+            )}
+          </>
+        )
       )}
     </Sheet>
   );
@@ -216,9 +229,9 @@ function FileHeader({ file }: { file: PullRequestFile }) {
 
   const toggleViewed = async () => {
     setSending(true);
-    await changePullRequest(client, botId, pullRequestRef, () =>
-      client.setPullRequestFileViewed(botId, pullRequestRef, file.path, !file.viewed),
-    ).catch(() => {});
+    await markPullRequestFileViewed(client, botId, pullRequestRef, file.path, !file.viewed).catch(
+      () => {},
+    );
     setSending(false);
   };
 
