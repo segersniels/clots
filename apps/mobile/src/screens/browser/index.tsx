@@ -1,23 +1,30 @@
-import { BROWSER_STREAM_PATH, type BotSummary } from "@clots/contracts";
+import { BROWSER_STREAM_PATH, type BotId, type BotSummary } from "@clots/contracts";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import * as Haptics from "expo-haptics";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Spinner } from "@/components/ui/spinner";
+import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useStore } from "@/hooks/use-store";
+import { appFocused } from "@/utils/app-focus";
+import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
-import type { Server } from "@/utils/server";
-import { Text } from "@/components/ui/text";
+/** The frame rate of the inline details preview card. */
+const INLINE_FPS = 3;
 
-/** The frame rate of the view. The page is small on a phone, so a low rate saves data. */
-const FRAMES_PER_SECOND = 5;
+/** The frame rate of the full-screen computer view on mobile. */
+const FULLSCREEN_FPS = 10;
 
-/** How long the view waits before it opens the stream again after a drop. */
-const RECONNECT_DELAY_MS = 3000;
+/** The first wait before the view looks again for a browser that the bot has not started yet. */
+const RECONNECT_MIN_DELAY_MS = 3000;
+
+/** The longest wait between reconnect tries when no browser is running. */
+const RECONNECT_MAX_DELAY_MS = 30_000;
 
 /** The shape of the normal screen (1280 × 800), for the time before the first frame. */
 const NORMAL_SCREEN_RATIO = 1280 / 800;
@@ -36,37 +43,37 @@ function toBase64(bytes: ArrayBuffer) {
 }
 
 /**
- * Shows the bot's computer: the screen of its browser, live. The phone only watches. An `inline`
- * card is a part of the details of the bot: it shows only while the screen is live, and a press
- * on the screen opens the Computer screen for a bigger view.
+ * Holds the live browser WebSocket while its screen is focused and the app is in the foreground.
+ * Unmounting when blurred or backgrounded closes the socket and cancels reconnect timers.
  */
-export function ComputerCard({
-  server: { origin, client },
-  bot,
-  inline = false,
+function BrowserStream({
+  origin,
+  client,
+  botId,
+  maxFps,
+  onFrame,
+  onClose,
 }: {
-  server: Server;
-  bot: BotSummary;
-  inline?: boolean;
+  origin: string;
+  client: Server["client"];
+  botId: BotId;
+  maxFps: number;
+  onFrame: (frame: string) => void;
+  onClose: () => void;
 }) {
-  const router = useRouter();
-  // The last frame stays after the screen stops, so the operator sees where the bot was.
-  const [frame, setFrame] = useState<string | null>(null);
-  const [live, setLive] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const [frameRatio, setFrameRatio] = useState(NORMAL_SCREEN_RATIO);
   const socket = useRef<WebSocket | null>(null);
-  const muted = useCssVariable("--muted");
 
   useMountEffect(() => {
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = RECONNECT_MIN_DELAY_MS;
 
     const connect = () => {
       // A bot of an added server streams from there.
-      const botOrigin = client.originOf(bot.id) || origin;
+      const botOrigin = client.originOf(botId) || origin;
+      const query = new URLSearchParams({ maxFps: String(maxFps), sharp: "0" });
       const opened = new WebSocket(
-        `${botOrigin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${bot.id}`,
+        `${botOrigin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${botId}?${query}`,
       );
       opened.binaryType = "arraybuffer";
       socket.current = opened;
@@ -75,10 +82,13 @@ export function ComputerCard({
       let details: { seq?: number } | undefined;
 
       opened.addEventListener("open", () =>
-        opened.send(JSON.stringify({ type: "config", maxFps: FRAMES_PER_SECOND })),
+        opened.send(JSON.stringify({ type: "config", maxFps, sharp: false })),
       );
 
       opened.addEventListener("message", (event) => {
+        // Reset backoff only after a live browser answers, since the proxy upgrades even without one.
+        retryDelay = RECONNECT_MIN_DELAY_MS;
+
         if (event.data instanceof ArrayBuffer) {
           // Each picture belongs to the details right before it. A picture without details is dropped.
           const pictureDetails = details;
@@ -87,8 +97,7 @@ export function ComputerCard({
             return;
           }
 
-          setFrame(`data:image/jpeg;base64,${toBase64(event.data)}`);
-          setLive(true);
+          onFrame(`data:image/jpeg;base64,${toBase64(event.data)}`);
 
           // The ack tells the browser that this client is ready for the next frame.
           if (pictureDetails.seq !== undefined) {
@@ -106,13 +115,22 @@ export function ComputerCard({
       });
 
       opened.addEventListener("close", () => {
-        setLive(false);
-        setStopping(false);
-        if (!closed) {
-          retry = setTimeout(connect, RECONNECT_DELAY_MS);
+        if (socket.current !== opened) {
+          return;
         }
+
+        socket.current = null;
+        if (closed) {
+          return;
+        }
+
+        onClose();
+        const delay = retryDelay;
+        retryDelay = Math.min(retryDelay * 2, RECONNECT_MAX_DELAY_MS);
+        retry = setTimeout(connect, delay);
       });
     };
+
     connect();
 
     return () => {
@@ -122,6 +140,34 @@ export function ComputerCard({
     };
   });
 
+  return null;
+}
+
+/**
+ * Shows the bot's computer: the screen of its browser, live. The phone only watches. An `inline`
+ * card is a part of the details of the bot: it shows only while the screen is live, and a press
+ * on the screen opens the Computer screen for a bigger view.
+ */
+export function ComputerCard({
+  server: { origin, client },
+  bot,
+  inline = false,
+}: {
+  server: Server;
+  bot: BotSummary;
+  inline?: boolean;
+}) {
+  const router = useRouter();
+  const screenFocused = useIsFocused();
+  const foreground = useStore(appFocused);
+  const active = screenFocused && foreground;
+  // The last frame stays after the screen stops, so the operator sees where the bot was.
+  const [frame, setFrame] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [frameRatio, setFrameRatio] = useState(NORMAL_SCREEN_RATIO);
+  const muted = useCssVariable("--muted");
+
   const stop = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setStopping(true);
@@ -129,72 +175,90 @@ export function ComputerCard({
     client.stopBrowser(bot.id).catch(() => setStopping(false));
   };
 
-  if (inline && !live) {
-    return null;
-  }
-
   return (
-    <View className="rounded-[18px] p-1.5" style={{ backgroundColor: translucent(muted, 0.6) }}>
-      <View className="flex-row items-center justify-between px-1 py-1">
-        <View className="shrink">
-          <Text numberOfLines={1} className="text-base text-foreground">
-            {bot.name}'s screen
-          </Text>
-          <Text className="text-sm text-muted-foreground">
-            {frame !== null && !live ? "Stopped" : "Live"}
-          </Text>
-        </View>
-        {/* A stopped screen has nothing to stop. */}
-        {(live || frame === null) && (
+    <>
+      {active && (
+        <BrowserStream
+          key={`${origin}:${bot.id}:${inline ? "inline" : "full"}`}
+          origin={origin}
+          client={client}
+          botId={bot.id}
+          maxFps={inline ? INLINE_FPS : FULLSCREEN_FPS}
+          onFrame={(received) => {
+            setFrame(received);
+            setLive(true);
+          }}
+          onClose={() => {
+            setLive(false);
+            setStopping(false);
+          }}
+        />
+      )}
+
+      {(!inline || live) && (
+        <View className="rounded-[18px] p-1.5" style={{ backgroundColor: translucent(muted, 0.6) }}>
+          <View className="flex-row items-center justify-between px-1 py-1">
+            <View className="shrink">
+              <Text numberOfLines={1} className="text-base text-foreground">
+                {bot.name}'s screen
+              </Text>
+              <Text className="text-sm text-muted-foreground">
+                {frame !== null && !live ? "Stopped" : "Live"}
+              </Text>
+            </View>
+            {/* A stopped screen has nothing to stop. */}
+            {(live || frame === null) && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={stopping ? "Stopping" : "Stop"}
+                disabled={stopping}
+                onPress={stop}
+                // The touch area is 44, the least that a finger hits well.
+                hitSlop={2}
+                className="size-10 items-center justify-center rounded-full bg-secondary active:bg-accent"
+              >
+                {/* The square is the stop mark of the send button of the thread. */}
+                {stopping ? (
+                  <Spinner size={16} />
+                ) : (
+                  <View className="size-3.5 rounded-[3px] bg-foreground" />
+                )}
+              </Pressable>
+            )}
+          </View>
+
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={stopping ? "Stopping" : "Stop"}
-            disabled={stopping}
-            onPress={stop}
-            // The touch area is 44, the least that a finger hits well.
-            hitSlop={2}
-            className="size-10 items-center justify-center rounded-full bg-secondary active:bg-accent"
+            accessibilityRole={inline ? "button" : "none"}
+            accessibilityLabel={inline ? "Open the computer" : undefined}
+            disabled={!inline}
+            onPress={() =>
+              router.push({ pathname: "/bots/[botId]/browser", params: { botId: bot.id } })
+            }
+            className="mt-1.5 overflow-hidden rounded-xl border border-border"
           >
-            {/* The square is the stop mark of the send button of the thread. */}
-            {stopping ? (
-              <Spinner size={16} />
+            {frame === null ? (
+              <View
+                className="flex-row items-center justify-center gap-2"
+                style={{ aspectRatio: NORMAL_SCREEN_RATIO }}
+              >
+                <Spinner size={16} />
+                <Text className="shrink text-sm text-muted-foreground">
+                  Connecting to {bot.name}'s screen
+                </Text>
+              </View>
             ) : (
-              <View className="size-3.5 rounded-[3px] bg-foreground" />
+              <Image
+                source={frame}
+                accessibilityLabel={`${bot.name}'s screen`}
+                contentFit="contain"
+                onLoad={({ source }) => setFrameRatio(source.width / source.height)}
+                style={{ width: "100%", aspectRatio: frameRatio, opacity: live ? 1 : 0.5 }}
+              />
             )}
           </Pressable>
-        )}
-      </View>
-
-      <Pressable
-        accessibilityRole={inline ? "button" : "none"}
-        accessibilityLabel={inline ? "Open the computer" : undefined}
-        disabled={!inline}
-        onPress={() =>
-          router.push({ pathname: "/bots/[botId]/browser", params: { botId: bot.id } })
-        }
-        className="mt-1.5 overflow-hidden rounded-xl border border-border"
-      >
-        {frame === null ? (
-          <View
-            className="flex-row items-center justify-center gap-2"
-            style={{ aspectRatio: NORMAL_SCREEN_RATIO }}
-          >
-            <Spinner size={16} />
-            <Text className="shrink text-sm text-muted-foreground">
-              Connecting to {bot.name}'s screen
-            </Text>
-          </View>
-        ) : (
-          <Image
-            source={frame}
-            accessibilityLabel={`${bot.name}'s screen`}
-            contentFit="contain"
-            onLoad={({ source }) => setFrameRatio(source.width / source.height)}
-            style={{ width: "100%", aspectRatio: frameRatio, opacity: live ? 1 : 0.5 }}
-          />
-        )}
-      </Pressable>
-    </View>
+        </View>
+      )}
+    </>
   );
 }
 
