@@ -129,7 +129,7 @@ const FAQ = [
   {
     question: "What does it run on?",
     answer:
-      "The app runs on Macs with Apple Silicon. The server runs on Linux and macOS, and you reach it from a browser or your phone over Tailscale.",
+      "The app runs on Macs with Apple Silicon and on Linux. The server runs on Linux and macOS, and you reach it from a browser or your phone over Tailscale.",
   },
   {
     question: "Do my bots stop when my Mac sleeps?",

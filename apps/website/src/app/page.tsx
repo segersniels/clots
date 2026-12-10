@@ -3,7 +3,7 @@
 import { Character, type CharacterMood } from "@clots/character";
 import type { CharacterColor, CharacterShape } from "@clots/character/traits";
 import { ArrowUpRight, Download } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -117,12 +117,53 @@ const CAST: {
   },
 ];
 
-const DOWNLOAD_URL = "https://github.com/segersniels/clots/releases/latest/download/Clots.dmg";
+/** The files of the latest release. */
+const RELEASE_URL = "https://github.com/segersniels/clots/releases/latest/download";
+
+/** The app download for each system. */
+const DOWNLOADS = {
+  mac: { label: "Download for macOS", url: `${RELEASE_URL}/Clots.dmg` },
+  linuxX64: { label: "Download for Linux", url: `${RELEASE_URL}/Clots-x86_64.AppImage` },
+  linuxArm64: { label: "Download for Linux", url: `${RELEASE_URL}/Clots-arm64.AppImage` },
+};
+
+/** The browser API that names the CPU. Chromium has it, and its user agent says x86_64 on every Linux CPU. */
+interface UserAgentData {
+  getHighEntropyValues: (hints: ReadonlyArray<string>) => Promise<{ architecture?: string }>;
+}
+
+/** Set when the browser reports an ARM CPU. Firefox says so in its user agent, Chromium only through `userAgentData`. */
+let armCpu = false;
+
+/** Picks the app download for the visitor's system. Each other system gets the macOS app. */
+const visitorDownload = () => {
+  const { userAgent } = navigator;
+
+  if (!userAgent.includes("Linux") || userAgent.includes("Android")) {
+    return DOWNLOADS.mac;
+  }
+
+  return armCpu || /aarch64|arm64/.test(userAgent) ? DOWNLOADS.linuxArm64 : DOWNLOADS.linuxX64;
+};
+
+/** Asks Chromium for the CPU once, and shows the arm64 download when it reports ARM. */
+const subscribeToCpu = (onChange: () => void) => {
+  const userAgentData = (navigator as Navigator & { userAgentData?: UserAgentData }).userAgentData;
+
+  void userAgentData?.getHighEntropyValues(["architecture"]).then(({ architecture }) => {
+    armCpu = architecture === "arm";
+    onChange();
+  });
+
+  return () => undefined;
+};
 
 const REPOSITORY_URL = "https://github.com/segersniels/clots";
 
 export default function Home() {
   const [hops, setHops] = useState(() => CAST.map(() => 0));
+  // The static page has the macOS link, and the browser swaps in the download for its own system.
+  const download = useSyncExternalStore(subscribeToCpu, visitorDownload, () => DOWNLOADS.mac);
 
   /** The whole cast hops once, one after the other, when the pointer reaches the download button. */
   const hopAll = () =>
@@ -134,12 +175,12 @@ export default function Home() {
     <>
       <Button
         nativeButton={false}
-        render={<a href={DOWNLOAD_URL} />}
+        render={<a href={download.url} />}
         onPointerEnter={hopAll}
         className="mt-9 h-[54px] gap-2.5 rounded-full pr-[26px] pl-[22px] text-base transition-[opacity,scale] hover:bg-primary hover:opacity-90 focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-attention"
       >
         <Download className="size-[19px]" />
-        Download for macOS
+        {download.label}
       </Button>
       <div>
         <a
