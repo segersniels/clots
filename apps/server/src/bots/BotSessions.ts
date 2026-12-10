@@ -695,7 +695,7 @@ export class BotSessions extends Context.Service<
             const approval = {
               id,
               toolName: shownToolName(toolName),
-              input: JSON.stringify(input),
+              input: JSON.stringify(input, null, 2),
               canAllowAlways: suggestions !== undefined && suggestions.length > 0,
             };
             setLive(runtime, {
