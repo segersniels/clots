@@ -47,23 +47,19 @@ export const searchSnippet = (text: string, query: string): string => {
   const words = term.match(/[\p{L}\p{N}]+/gu) ?? [];
   const lines = text.split("\n");
 
-  const line =
-    (term !== "" ? lines.find((candidate) => candidate.toLowerCase().includes(term)) : undefined) ??
-    (words.length > 1
-      ? lines.find((candidate) => {
-          const lower = candidate.toLowerCase();
+  /** Finds the first line whose lowercase form passes the check. */
+  const findLine = (matches: (lower: string) => boolean) =>
+    lines.find((candidate) => matches(candidate.toLowerCase()));
 
-          return words.every((word) => lower.includes(word));
-        })
-      : undefined) ??
-    lines.find((candidate) => {
-      const lower = candidate.toLowerCase();
+  // Prefer the line with the whole query, then one with every word, then one with any word.
+  let line = term === "" ? undefined : findLine((lower) => lower.includes(term));
+  if (line === undefined && words.length > 1) {
+    line = findLine((lower) => words.every((word) => lower.includes(word)));
+  }
 
-      return words.some((word) => lower.includes(word));
-    }) ??
-    lines.find((candidate) => candidate.trim() !== "") ??
-    lines[0] ??
-    "";
+  line ??= findLine((lower) => words.some((word) => lower.includes(word)));
+  line ??= lines.find((candidate) => candidate.trim() !== "");
+  line ??= lines[0] ?? "";
 
   if (line.length <= SEARCH_SNIPPET_LENGTH) {
     return line;
@@ -71,11 +67,15 @@ export const searchSnippet = (text: string, query: string): string => {
 
   const lower = line.toLowerCase();
   const fullIndex = term === "" ? -1 : lower.indexOf(term);
-  const wordIndex = words.reduce((earliest, word) => {
-    const index = lower.indexOf(word);
 
-    return index === -1 ? earliest : earliest === -1 ? index : Math.min(earliest, index);
-  }, -1);
+  let wordIndex = -1;
+  for (const word of words) {
+    const index = lower.indexOf(word);
+    if (index !== -1 && (wordIndex === -1 || index < wordIndex)) {
+      wordIndex = index;
+    }
+  }
+
   const matchIndex = fullIndex !== -1 ? fullIndex : Math.max(0, wordIndex);
   const start = matchIndex <= SEARCH_SNIPPET_LEAD ? 0 : matchIndex - SEARCH_SNIPPET_LEAD;
   const prefix = start > 0 ? "…" : "";
