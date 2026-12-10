@@ -44,15 +44,15 @@ export class ScheduleRepository extends Context.Service<
     /** Sets where a routine runs, and the clone that runs it for place "clone". */
     setPlace(id: string, place: RoutinePlace, runnerId: BotId | null): Effect.Effect<void>;
     remove(id: string): Effect.Effect<void>;
-    /** Fires with the affected bot id (or `null` for a global change) after each write. */
-    readonly changes: PubSub.PubSub<BotId | null>;
+    /** Fires with the id of each affected bot after each write. */
+    readonly changes: PubSub.PubSub<BotId>;
   }
 >()("clots/schedules/ScheduleRepository") {
   static readonly layer = Layer.effect(
     ScheduleRepository,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const changes = yield* PubSub.unbounded<BotId | null>();
+      const changes = yield* PubSub.unbounded<BotId>();
 
       const columns = sql`id, bot_id AS botId, place, runner_id AS runnerId, cron, prompt, paused, next_run_at AS nextRunAt`;
 

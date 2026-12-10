@@ -509,7 +509,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       WatchSchedules: ({ botId }) =>
         watch(schedules.list(botId), schedules.changes, (stream) =>
-          stream.pipe(Stream.filter((changed) => changed === null || changed === botId)),
+          stream.pipe(Stream.filter((changed) => changed === botId)),
         ),
 
       CreateSchedule: ({ botId, cron, prompt, place }) =>
