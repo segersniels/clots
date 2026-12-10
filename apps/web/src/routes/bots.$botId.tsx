@@ -7,6 +7,7 @@ import { usePanelRef, type PanelSize } from "react-resizable-panels";
 
 import { Button } from "@/components/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { Spinner } from "@/components/ui/spinner";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { takeCreatedBot } from "@/lib/created-bot";
@@ -36,6 +37,13 @@ const loadBotDetailsPane = () =>
 
 const PullRequestPane = lazy(loadPullRequestPane);
 const BotDetailsPane = lazy(loadBotDetailsPane);
+
+/** Shows in the column while the chunk of a pane loads, so a pane that opens on a slow link is not an empty column. */
+const paneLoading = (
+  <div className="flex flex-1 items-center justify-center">
+    <Spinner className="text-muted-foreground motion-reduce:animate-none" />
+  </div>
+);
 
 export const Route = createFileRoute("/bots/$botId")({
   component: BotPage,
@@ -157,16 +165,6 @@ function LeaveMissingBot() {
 
 function BotPage() {
   const botId = Route.useParams().botId as BotId;
-
-  // The pane chunks load after the chat shows. Without them, the first open of a pane slides in an empty column.
-  useMountEffect(() => {
-    const afterPaint = setTimeout(() => {
-      void loadPullRequestPane();
-      void loadBotDetailsPane();
-    }, 0);
-
-    return () => clearTimeout(afterPaint);
-  });
 
   // To open a bot is to read it. The key reads each bot that opens.
   return (
@@ -342,6 +340,9 @@ function BotView({ botId }: { botId: BotId }) {
           aria-controls="bot-details"
           className="col-start-2 gap-2 rounded-full px-2.5 font-medium"
           onClick={toggleDetails}
+          // The chunk of the details pane loads when the operator reaches for the pill, not with the page.
+          onPointerEnter={() => void loadBotDetailsPane()}
+          onFocus={() => void loadBotDetailsPane()}
         >
           <Character shape={bot.shape} color={bot.color} mood={bot.status} size={20} />
           <span className="max-w-[40vw] truncate">{bot.name}</span>
@@ -366,13 +367,13 @@ function BotView({ botId }: { botId: BotId }) {
   let paneContent = null;
   if (mountedPane === "pull" && lastPull !== null) {
     paneContent = (
-      <Suspense fallback={null}>
+      <Suspense fallback={paneLoading}>
         <PullRequestPane open={lastPull} onClose={closePullRequest} />
       </Suspense>
     );
   } else if (mountedPane === "details") {
     paneContent = (
-      <Suspense fallback={null}>
+      <Suspense fallback={paneLoading}>
         <BotDetailsPane bot={bot} onClose={toggleDetails} />
       </Suspense>
     );
