@@ -216,7 +216,7 @@ export const makeBrowserProxyLayer = (options?: BrowserProxyOptions) => {
           return;
         }
 
-        // Skip sending a sharp picture whose bytes match the previous sharp picture sent.
+        // The client still shows this sharp picture, because no moving frame went out since.
         if (lastSharpPicture !== undefined && Buffer.compare(picture, lastSharpPicture) === 0) {
           return;
         }
@@ -258,6 +258,8 @@ export const makeBrowserProxyLayer = (options?: BrowserProxyOptions) => {
 
           lastPicture = picture;
           lastSharpDetails = trimFrameDetails(rawDetails, false);
+          // The moving frame replaces the sharp picture on the client, so the next sharp picture must go out.
+          lastSharpPicture = undefined;
           changes += 1;
           sendPicture(trimFrameDetails(rawDetails, true), Buffer.from(picture, "base64"));
           scheduleSharpPicture();

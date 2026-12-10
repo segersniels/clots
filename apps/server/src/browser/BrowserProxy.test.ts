@@ -364,10 +364,9 @@ test("preview config (sharp: false) suppresses sharp screenshots and trims frame
   });
 });
 
-test("take-over (sharp: true) delivers sharp captures and deduplicates identical consecutive sharp frames", async () => {
+test("take-over (sharp: true) sends the sharp picture again after a moving frame replaced it", async () => {
   await withProxy(async ({ mock, connect }) => {
     const sharpA = new Uint8Array([0xff, 0xd8, 11, 22, 33]);
-    const sharpB = new Uint8Array([0xff, 0xd8, 44, 55, 66]);
     mock.setSharpBytes(sharpA);
 
     const client = await connect();
@@ -385,21 +384,44 @@ test("take-over (sharp: true) delivers sharp captures and deduplicates identical
       metadata: { deviceWidth: 1280, deviceHeight: 800 },
     });
 
-    // Second moving frame settles to the exact same sharp bytes -> sharp frame must be deduplicated.
+    // A tooltip shows and hides. The client now shows a soft frame, so the same sharp bytes go out again.
     mock.sendFrame(2, new Uint8Array([4, 5, 6]));
-    await client.waitFor((messages) => binaryFrames(messages).length === 3);
+    await client.waitFor((messages) => binaryFrames(messages).length === 4);
+
+    expect(mock.getSharpCaptureCount()).toBe(2);
+    expect(Array.from(binaryFrames(client.messages)[3]!.bytes)).toEqual(Array.from(sharpA));
+  });
+});
+
+test("take-over skips a sharp picture that the client already shows", async () => {
+  await withProxy(async ({ mock, connect }) => {
+    const sharpA = new Uint8Array([0xff, 0xd8, 11, 22, 33]);
+    const sharpB = new Uint8Array([0xff, 0xd8, 44, 55, 66]);
+    mock.setSharpBytes(sharpA);
+
+    const client = await connect();
+    client.socket.send(JSON.stringify({ type: "config", maxFps: 30, sharp: true }));
+
+    mock.sendTabs();
+    mock.sendFrame(1, new Uint8Array([1, 2, 3]));
+    await client.waitFor((messages) => binaryFrames(messages).length === 2);
+
+    // Take-over goes off and on while the page is still. No moving frame went out, so the client keeps sharpA.
+    client.socket.send(JSON.stringify({ type: "config", maxFps: 3, sharp: false }));
+    client.socket.send(JSON.stringify({ type: "config", maxFps: 30, sharp: true }));
     await Bun.sleep(120);
 
     expect(mock.getSharpCaptureCount()).toBe(2);
-    expect(binaryFrames(client.messages)).toHaveLength(3);
+    expect(binaryFrames(client.messages)).toHaveLength(2);
 
-    // Third moving frame settles to different sharp bytes -> new sharp frame must be delivered.
+    // The page changed without a moving frame, so the new sharp bytes must go out.
     mock.setSharpBytes(sharpB);
-    mock.sendFrame(3, new Uint8Array([7, 8, 9]));
-    await client.waitFor((messages) => binaryFrames(messages).length === 5);
+    client.socket.send(JSON.stringify({ type: "config", paused: true }));
+    client.socket.send(JSON.stringify({ type: "config", paused: false }));
+    await client.waitFor((messages) => binaryFrames(messages).length === 3);
 
     expect(mock.getSharpCaptureCount()).toBe(3);
-    expect(Array.from(binaryFrames(client.messages)[4]!.bytes)).toEqual(Array.from(sharpB));
+    expect(Array.from(binaryFrames(client.messages)[2]!.bytes)).toEqual(Array.from(sharpB));
   });
 });
 
