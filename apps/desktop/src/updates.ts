@@ -32,15 +32,27 @@ const hasDeveloperIdSignature = async () => {
   }
 };
 
+/**
+ * Checks whether this app can replace itself with a new release. On macOS it needs a Developer ID
+ * signature. On Linux only an AppImage can update itself, and it then runs with `APPIMAGE` set.
+ */
+const canUpdateItself = async () => {
+  if (process.platform === "linux") {
+    return process.env.APPIMAGE !== undefined;
+  }
+
+  return process.platform === "darwin" && (await hasDeveloperIdSignature());
+};
+
 /** Reads the update state for the web client. */
 export const updateState = () => state;
 
 /**
- * Starts the updater of a signed app. It asks GitHub for a new release now, every 15 minutes and
+ * Starts the updater of an app that can update itself. It asks GitHub for a new release now, every 15 minutes and
  * after each wake, and reports each state change. The download waits for the operator's click.
  */
 export const startUpdates = async (onChange: (state: AppUpdateState) => void) => {
-  if (!app.isPackaged || process.platform !== "darwin" || !(await hasDeveloperIdSignature())) {
+  if (!app.isPackaged || !(await canUpdateItself())) {
     return;
   }
 

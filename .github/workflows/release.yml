@@ -61,8 +61,11 @@ jobs:
           # Apple Silicon only. The app and the server bundle come from the same runner.
           - runner: macos-26
             app: true
+          # Each Linux runner builds the AppImage for its own architecture, next to the server bundle.
           - runner: ubuntu-24.04
+            linux-app: true
           - runner: ubuntu-24.04-arm
+            linux-app: true
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -92,6 +95,14 @@ jobs:
           apple-api-key: ${{ secrets.APPLE_API_KEY }}
           apple-api-key-id: ${{ secrets.APPLE_API_KEY_ID }}
           apple-api-issuer: ${{ secrets.APPLE_API_ISSUER }}
+      # The AppImage updates itself from latest-linux.yml (x64) or latest-linux-arm64.yml.
+      - name: Build the Clots app for Linux
+        if: matrix.linux-app
+        run: |
+          bun run --cwd apps/desktop build
+          cd apps/desktop
+          bunx electron-builder --linux --publish never -c.extraMetadata.version="$VERSION"
+          mv release/*.AppImage release/latest-linux*.yml ../..
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.runner }}
@@ -101,6 +112,8 @@ jobs:
             *.zip
             *.blockmap
             latest-mac.yml
+            *.AppImage
+            latest-linux*.yml
           if-no-files-found: error
 
   publish:

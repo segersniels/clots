@@ -3,7 +3,7 @@
 The Clots desktop app (`apps/desktop`) is a lightweight Electron wrapper around the web client served by your clots server. Because it loads the UI directly from the server, updating your server automatically updates the interface inside the app.
 
 > [!NOTE]
-> The desktop app is built for Apple Silicon Macs (`darwin-arm64`). Official releases are signed with an Apple Developer ID and notarized.
+> The desktop app is built for Apple Silicon Macs (`darwin-arm64`) and for Linux as an AppImage (`x64` and `arm64`). Official Mac releases are signed with an Apple Developer ID and notarized.
 
 ## Install
 
@@ -15,6 +15,8 @@ This downloads the latest disk image, verifies its checksum, and copies `Clots.a
 
 To install manually, download [Clots.dmg](https://github.com/segersniels/clots/releases/latest/download/Clots.dmg) and drag **Clots** into **Applications**.
 
+On Linux, download [Clots-x86_64.AppImage](https://github.com/segersniels/clots/releases/latest/download/Clots-x86_64.AppImage) (or [Clots-arm64.AppImage](https://github.com/segersniels/clots/releases/latest/download/Clots-arm64.AppImage)), make it executable with `chmod +x`, and open it. AppImages need FUSE 2: on Ubuntu 24.04, run `sudo apt install libfuse2t64`.
+
 ## First launch
 
 When you first open Clots, it asks where your bots should run:
@@ -24,7 +26,9 @@ When you first open Clots, it asks where your bots should run:
   <img src="./assets/setup-choose-light.png" alt="The first start of the Clots app: choose Run bots on this machine or Connect to a server" width="70%" />
 </picture>
 
-- **Run bots on this machine**: The app checks that Claude Code is installed and logged in with a Claude subscription, installs the bundled `clots` server binary, downloads Chrome for the bots if needed, and starts the server locally—no Tailscale required. The server keeps running if you close the window, and stops when you quit the app (`⌘Q`) or your Mac sleeps.
+- **Run bots on this machine**: The app checks that Claude Code is installed and logged in with a Claude subscription, installs the bundled `clots` server binary, downloads Chrome for the bots if needed, and starts the server locally—no Tailscale required. On a Mac, the server keeps running if you close the window, and stops when you quit the app (`⌘Q`) or your Mac sleeps. On Linux, closing the window quits the app and stops its server.
+
+  If a clots server already runs on this machine, for example from `clots up`, the app uses that server and does not install or start its own. Quitting the app leaves that server running, and it keeps its own updates.
 
   Want to reach this local server from your phone or another computer? Open the account menu at the bottom of the sidebar, choose **Preferences**, and turn on **Expose over Tailscale**. See [Remote access](./remote-access.md#turn-it-on-in-the-app).
 
@@ -67,6 +71,14 @@ bun run --cwd apps/desktop package:mac
 ```
 
 This builds the `clots` CLI, packages `apps/desktop/release/Clots.dmg` for your Mac's architecture with an ad-hoc signature (no Apple Developer account needed), and opens the DMG.
+
+## Package for Linux
+
+```shell
+bun run --cwd apps/desktop package:linux
+```
+
+This builds the `clots` CLI and packages `apps/desktop/release/Clots-<arch>.AppImage` for your machine's architecture.
 
 ## Security notes
 

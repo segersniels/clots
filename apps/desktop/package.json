@@ -9,6 +9,7 @@
     "build:native": "swiftc -O -o build/notification-status native/notification-status.swift",
     "start": "bun run build && electron .",
     "package:mac": "bun run --cwd ../.. build:cli && bun run build && bun run build:native && electron-builder --mac -c.mac.identity=- -c.mac.hardenedRuntime=false -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\") && open release/Clots.dmg",
+    "package:linux": "bun run --cwd ../.. build:cli && bun run build && electron-builder --linux -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\")",
     "lint": "oxlint . && bun fmt --check .",
     "lint:fix": "oxlint . --fix && bun fmt .",
     "typecheck": "tsc --noEmit"
@@ -56,6 +57,17 @@
     },
     "dmg": {
       "artifactName": "Clots.${ext}"
+    },
+    "linux": {
+      "executableName": "clots-desktop",
+      "category": "Development",
+      "icon": "resources/icon.png",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "appImage": {
+      "artifactName": "Clots-${arch}.${ext}"
     },
     "publish": {
       "provider": "github",
