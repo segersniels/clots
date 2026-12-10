@@ -122,22 +122,55 @@ test("an unverified token in a batch still triggers verification before adding t
   expect(tokens).toEqual([null, "Bearer secret", null]);
 });
 
-test("a push with multiple Clots tokens in `to` caches every token in the array", async () => {
+test("a push with multiple tokens caches none of them", async () => {
   const tokens = stubExpo(
     refusalFor("@segersniels/clots"),
     Response.json({ data: [{ status: "ok" }, { status: "ok" }] }),
-    Response.json({ data: [{ status: "ok" }] }),
+    refusalFor("@segersniels/clots"),
     Response.json({ data: [{ status: "ok" }] }),
   );
 
   const first = await relayPush(push(["token-1", "token-2"]), env);
   const second = await relayPush(push("token-1"), env);
-  const third = await relayPush(push("token-2"), env);
 
   expect(first.status).toBe(200);
   expect(second.status).toBe(200);
-  expect(third.status).toBe(200);
-  expect(tokens).toEqual([null, "Bearer secret", "Bearer secret", "Bearer secret"]);
+  expect(tokens).toEqual([null, "Bearer secret", null, "Bearer secret"]);
+});
+
+test("a refusal for a mixed push never lets the token of another app skip the check", async () => {
+  const tokens = stubExpo(
+    // Expo names only the Clots app, although the second token belongs to another app.
+    refusalFor("@segersniels/clots"),
+    Response.json({ data: [{ status: "ok" }, { status: "error" }] }),
+    refusalFor("@segersniels/mejl"),
+    refusalFor("@segersniels/clots"),
+    Response.json({ data: [{ status: "ok" }] }),
+  );
+
+  await relayPush(push(["token-clots", "token-other-app"]), env);
+  const otherApp = await relayPush(push("token-other-app"), env);
+  await relayPush(push("token-clots"), env);
+
+  expect(otherApp.status).toBe(403);
+  expect(tokens).toEqual([null, "Bearer secret", null, null, "Bearer secret"]);
+});
+
+test("a push that combines tokens verified one by one skips the unauthenticated check", async () => {
+  const tokens = stubExpo(
+    refusalFor("@segersniels/clots"),
+    Response.json({ data: [{ status: "ok" }] }),
+    refusalFor("@segersniels/clots"),
+    Response.json({ data: [{ status: "ok" }] }),
+    Response.json({ data: [{ status: "ok" }, { status: "ok" }] }),
+  );
+
+  await relayPush(push("token-1"), env);
+  await relayPush(push("token-2"), env);
+  const combined = await relayPush(push(["token-1", "token-2"]), env);
+
+  expect(combined.status).toBe(200);
+  expect(tokens).toEqual([null, "Bearer secret", null, "Bearer secret", "Bearer secret"]);
 });
 
 test("a verified token is re-verified after its TTL expires", async () => {

@@ -100,13 +100,10 @@ const allTokensVerified = (tokens: ReadonlyArray<string>, now: number): boolean 
   return true;
 };
 
-/** Records tokens that Expo explicitly confirmed belong to the Clots app, keeping the cache bounded. */
-const rememberVerifiedTokens = (tokens: ReadonlyArray<string>, now: number) => {
-  const expiresAt = now + VERIFIED_TOKEN_TTL_MS;
-  for (const token of tokens) {
-    verifiedTokens.delete(token);
-    verifiedTokens.set(token, expiresAt);
-  }
+/** Records one token that Expo explicitly confirmed belongs to the Clots app, keeping the cache bounded. */
+const rememberVerifiedToken = (token: string, now: number) => {
+  verifiedTokens.delete(token);
+  verifiedTokens.set(token, now + VERIFIED_TOKEN_TTL_MS);
 
   if (verifiedTokens.size <= MAX_VERIFIED_TOKENS) {
     return;
@@ -203,8 +200,15 @@ export async function relayPush(request: Request, env: Env): Promise<Response> {
     return withoutToken;
   }
 
-  if (tokens !== undefined) {
-    rememberVerifiedTokens(tokens, now);
+  /**
+   * Expo refuses a request as a whole and names only one app. That refusal vouches for a token
+   * only when it is the single token of the request. In a request with more tokens, one of them
+   * can belong to another app of the Expo account, and the cache must never hold such a token.
+   */
+  const uniqueTokens = new Set(tokens);
+  if (uniqueTokens.size === 1) {
+    const [token] = uniqueTokens;
+    rememberVerifiedToken(token!, now);
   }
 
   return sendToExpo(body, env.EXPO_ACCESS_TOKEN);
