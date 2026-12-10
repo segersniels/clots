@@ -1,4 +1,5 @@
 import { BROWSER_STREAM_PATH, type BotId } from "@clots/contracts";
+import { BunHttpServerRequest } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
@@ -111,6 +112,8 @@ export const makeBrowserProxyLayer = (options?: BrowserProxyOptions) => {
       }
 
       const { initialMaxFps, initialSharp } = parseInitialStreamOptions(request.url);
+      // Browser frames are already-compressed JPEGs, so declining permessage-deflate avoids wasting CPU and per-socket compressor memory.
+      BunHttpServerRequest.toBunServerRequest(request).headers.delete("sec-websocket-extensions");
       const socket = yield* request.upgrade;
       yield* sessions.watchBrowser(bot.id);
       const writer = yield* socket.writer;

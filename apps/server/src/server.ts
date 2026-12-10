@@ -102,6 +102,16 @@ const WebLayer = Layer.unwrap(
   }),
 );
 
+/**
+ * WebSocket compression settings for the server. RPC streams resend JSON snapshots whose fields
+ * repeat across updates, so a small per-socket deflate window compresses them tightly while keeping
+ * memory bounded.
+ */
+export const SERVER_WEBSOCKET_OPTIONS = {
+  perMessageDeflate: { compress: "64KB", decompress: "shared" },
+  compressionThreshold: 256,
+} as const;
+
 /** The whole clots server. The sidecar is the only way in from another machine, so it binds to loopback. */
 export const ServerLayer = Layer.unwrap(
   Effect.gen(function* () {
@@ -130,6 +140,7 @@ export const ServerLayer = Layer.unwrap(
           port: config.port,
           // An open client connection would keep the server up and answering for the default 20 seconds after a stop, such as when the app quits.
           gracefulShutdownTimeout: Duration.seconds(1),
+          websocket: SERVER_WEBSOCKET_OPTIONS,
         }),
       ),
     );

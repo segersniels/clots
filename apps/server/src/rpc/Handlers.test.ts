@@ -1,7 +1,7 @@
 import { ClotsRpcs } from "@clots/contracts";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { expect, test } from "bun:test";
-import { Effect, Fiber, Layer, Stream } from "effect";
+import { Effect, Fiber, Layer, PubSub, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -277,6 +277,197 @@ test("a status line shows plain text, with a link shown by its text", () => {
       "[#12](https://github.com/a/b/pull/12) [#12 src/a.ts:3](https://github.com/a/b/pull/12/files#diff-x) why?",
     ),
   ).toBe("#12 #12 a.ts:3 why?");
+});
+
+test("WatchBots suppresses duplicate snapshots, coalesces rapid bursts, and skips no-op SetBotUnread", async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sessions = yield* BotSessions;
+      const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+      const scout = yield* bots.create({
+        name: "Scout",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      yield* bots.appendMessage(scout.id, "user", "hello");
+
+      const emissions: Array<ReadonlyArray<{ readonly name: string; readonly unread: boolean }>> =
+        [];
+      let statusTicks = 0;
+      yield* Stream.fromPubSub(sessions.statusChanges).pipe(
+        Stream.runForEach(() => Effect.sync(() => void (statusTicks += 1))),
+        Effect.forkScoped,
+      );
+      yield* rpc.WatchBots().pipe(
+        Stream.runForEach((list) =>
+          Effect.sync(() => {
+            emissions.push(list.map(({ name, unread }) => ({ name, unread })));
+          }),
+        ),
+        Effect.forkScoped,
+      );
+
+      yield* Effect.sleep("50 millis");
+      const afterInitial = emissions.length;
+
+      // Marking an already-read bot as read is a no-op and publishes nothing.
+      yield* rpc.SetBotUnread({ botId: scout.id, unread: false });
+      yield* PubSub.publish(sessions.statusChanges, undefined);
+      yield* Effect.sleep("80 millis");
+      const afterNoOps = emissions.length;
+      const ticksAfterNoOps = statusTicks;
+
+      // UpdateBot with a settings divider fires statusChanges once, and a rapid burst coalesces into one snapshot.
+      yield* rpc.UpdateBot({ botId: scout.id, name: "Scout v2" });
+      const ticksAfterUpdate = statusTicks;
+      yield* rpc.SetBotUnread({ botId: scout.id, unread: true });
+      yield* Effect.sleep("80 millis");
+
+      return {
+        afterInitial,
+        afterNoOps,
+        ticksAfterNoOps,
+        ticksAfterUpdate,
+        emissions,
+      };
+    }).pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices())))),
+  );
+
+  expect(result.afterInitial).toBe(1);
+  expect(result.afterNoOps).toBe(1);
+  // Only the manual PubSub.publish fired; SetBotUnread(false) fired nothing.
+  expect(result.ticksAfterNoOps).toBe(1);
+  // UpdateBot added exactly one statusChanges event even though noteSettingsChange wrote a settings divider.
+  expect(result.ticksAfterUpdate).toBe(2);
+  // The rapid UpdateBot + SetBotUnread burst coalesced into one single follow-up WatchBots snapshot.
+  expect(result.emissions).toEqual([
+    [{ name: "Scout", unread: false }],
+    [{ name: "Scout v2", unread: true }],
+  ]);
+});
+
+test("WatchSkills ignores events for other bots and suppresses duplicate skill lists", async () => {
+  const emissions = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sessions = yield* BotSessions;
+      const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+      const scout = yield* bots.create({
+        name: "Scout",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      const atlas = yield* bots.create({
+        name: "Atlas",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      // Seed a skill so WatchSkills does not fork a real claude process via loadSkills.
+      yield* bots.setSkills(scout.id, [{ name: "deploy", description: "Deploy the app" }]);
+
+      const seen: Array<ReadonlyArray<string>> = [];
+      yield* rpc.WatchSkills({ botId: scout.id }).pipe(
+        Stream.runForEach((list) =>
+          Effect.sync(() => void seen.push(list.map((skill) => skill.name))),
+        ),
+        Effect.forkScoped,
+      );
+
+      yield* Effect.sleep("40 millis");
+
+      // Changes to Atlas must not wake Scout's watcher.
+      yield* bots.setSkills(atlas.id, [{ name: "triage", description: "Triage bugs" }]);
+      yield* PubSub.publish(sessions.skillChanges, atlas.id);
+      yield* Effect.sleep("40 millis");
+
+      // Re-publishing Scout's identical skill list must be deduplicated.
+      yield* PubSub.publish(sessions.skillChanges, scout.id);
+      yield* Effect.sleep("40 millis");
+
+      // A genuine skill change for Scout must come through.
+      yield* bots.setSkills(scout.id, [
+        { name: "deploy", description: "Deploy the app" },
+        { name: "review", description: "Review a PR" },
+      ]);
+      yield* PubSub.publish(sessions.skillChanges, scout.id);
+      yield* Effect.sleep("40 millis");
+
+      return seen;
+    }).pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices())))),
+  );
+
+  expect(emissions).toEqual([["deploy"], ["deploy", "review"]]);
+});
+
+test("WatchSchedules ignores other bots, notifies runner clones, and suppresses duplicates", async () => {
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const schedules = yield* ScheduleRepository;
+      const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+      const scout = yield* bots.create({
+        name: "Scout",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      const atlas = yield* bots.create({
+        name: "Atlas",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+      });
+      const runner = yield* bots.create({
+        name: "Scout routine",
+        instructions: "",
+        color: "blue",
+        shape: "drop",
+        clonedFrom: scout.id,
+      });
+
+      const scoutSeen: Array<ReadonlyArray<string>> = [];
+      const runnerSeen: Array<ReadonlyArray<string>> = [];
+      yield* rpc.WatchSchedules({ botId: scout.id }).pipe(
+        Stream.runForEach((list) =>
+          Effect.sync(() => void scoutSeen.push(list.map((each) => each.prompt))),
+        ),
+        Effect.forkScoped,
+      );
+      yield* rpc.WatchSchedules({ botId: runner.id }).pipe(
+        Stream.runForEach((list) =>
+          Effect.sync(() => void runnerSeen.push(list.map((each) => each.prompt))),
+        ),
+        Effect.forkScoped,
+      );
+
+      yield* Effect.sleep("40 millis");
+
+      // A schedule for Atlas must not wake Scout or its runner.
+      yield* schedules.create(atlas.id, "0 9 * * *", "Atlas brief", 100, "here");
+      yield* Effect.sleep("40 millis");
+
+      // A schedule for Scout wakes Scout, and setting its runner wakes the runner clone too.
+      const created = yield* schedules.create(scout.id, "0 8 * * *", "Scout brief", 200, "clone");
+      yield* Effect.sleep("40 millis");
+      // Writing identical values again must not emit a duplicate snapshot.
+      yield* schedules.setPaused(created.id, false);
+      yield* Effect.sleep("40 millis");
+
+      yield* schedules.setPlace(created.id, "clone", runner.id);
+      yield* Effect.sleep("40 millis");
+
+      return { scoutSeen, runnerSeen };
+    }).pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices())))),
+  );
+
+  // Scout got initial [], then ["Scout brief"], then the setPlace update (runnerId changed), with no duplicate from setPaused(false) or Atlas.
+  expect(result.scoutSeen).toEqual([[], ["Scout brief"], ["Scout brief"]]);
+  // Runner clone got initial [], then ["Scout brief"] once assigned as runner.
+  expect(result.runnerSeen).toEqual([[], ["Scout brief"]]);
 });
 
 test("WatchServer advertises pullRequestSummaries support", async () => {

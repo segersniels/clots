@@ -28,6 +28,77 @@ const DEFAULT_MODEL: BotModel = "opus";
 /** The messages of one page of a thread. A client loads a thread page by page, from its end. */
 const THREAD_PAGE_SIZE = 50;
 
+/** Maximum characters sent for each search hit. Clients display a single truncated matching line. */
+const SEARCH_SNIPPET_LENGTH = 280;
+
+/** Characters kept before the match when slicing a long line, staying above the client's 36-char lead window. */
+const SEARCH_SNIPPET_LEAD = 80;
+
+/**
+ * Extracts a compact snippet around the search match while preserving the matching line so
+ * client-side `matchLine()` highlighting behaves identically without shipping multi-KB messages.
+ */
+export const searchSnippet = (text: string, query: string): string => {
+  if (text.length <= SEARCH_SNIPPET_LENGTH) {
+    return text;
+  }
+
+  const term = query.trim().toLowerCase();
+  const words = term.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const lines = text.split("\n");
+
+  /** Finds the first line whose lowercase form passes the check. */
+  const findLine = (matches: (lower: string) => boolean) =>
+    lines.find((candidate) => matches(candidate.toLowerCase()));
+
+  // The client highlights this term when the snippet does not hold the whole query.
+  const firstTerm = term.split(" ")[0] ?? "";
+
+  // Prefer the line with the whole query, then one with every word, then one with the first term, then one with any word.
+  let line = term === "" ? undefined : findLine((lower) => lower.includes(term));
+  if (line === undefined && words.length > 1) {
+    line = findLine((lower) => words.every((word) => lower.includes(word)));
+  }
+
+  if (line === undefined && firstTerm !== "") {
+    line = findLine((lower) => lower.includes(firstTerm));
+  }
+
+  line ??= findLine((lower) => words.some((word) => lower.includes(word)));
+  line ??= lines.find((candidate) => candidate.trim() !== "");
+  line ??= lines[0] ?? "";
+
+  if (line.length <= SEARCH_SNIPPET_LENGTH) {
+    return line;
+  }
+
+  const lower = line.toLowerCase();
+  const fullIndex = term === "" ? -1 : lower.indexOf(term);
+
+  let wordIndex = -1;
+  for (const word of words) {
+    const index = lower.indexOf(word);
+    if (index !== -1 && (wordIndex === -1 || index < wordIndex)) {
+      wordIndex = index;
+    }
+  }
+
+  // Keep the term that the client highlights in view before any other word.
+  const firstTermIndex = firstTerm === "" ? -1 : lower.indexOf(firstTerm);
+  if (firstTermIndex !== -1) {
+    wordIndex = firstTermIndex;
+  }
+
+  const matchIndex = fullIndex !== -1 ? fullIndex : Math.max(0, wordIndex);
+  const start = matchIndex <= SEARCH_SNIPPET_LEAD ? 0 : matchIndex - SEARCH_SNIPPET_LEAD;
+  const prefix = start > 0 ? "…" : "";
+  const remaining = SEARCH_SNIPPET_LENGTH - prefix.length;
+  const needsSuffix = start + remaining < line.length;
+  const body = needsSuffix ? line.slice(start, start + remaining - 1).trimEnd() : line.slice(start);
+
+  return `${prefix}${body}${needsSuffix ? "…" : ""}`;
+};
+
 /**
  * Finds the first port that a server gives to a bot's browser stream. The DevTools port of each bot
  * is 1000 higher. A server on another port, such as a test server, gets a range of its own below the
@@ -408,7 +479,12 @@ export class BotRepository extends Context.Service<
           WHERE message_search MATCH ${match}
           ORDER BY rank
           LIMIT ${limit}
-        `.pipe(Effect.orDie);
+        `.pipe(
+          Effect.map((hits) =>
+            hits.map((hit) => ({ ...hit, text: searchSnippet(hit.text, query) })),
+          ),
+          Effect.orDie,
+        );
       };
 
       const skills = (botId: BotId) =>

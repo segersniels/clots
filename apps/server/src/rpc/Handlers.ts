@@ -142,9 +142,33 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       };
     };
 
-    /** Emits the current value, then a new value after each change signal. */
-    const watch = <A>(read: Effect.Effect<A>, changes: Stream.Stream<void>) =>
-      Stream.concat(Stream.make(undefined), changes).pipe(Stream.mapEffect(() => read));
+    /** Delay for coalescing rapid status bursts (such as end-of-turn updates) into one bot-list snapshot. */
+    const WATCH_BOTS_COALESCE = "30 millis";
+
+    /** Compares two RPC snapshots by their wire representation, so identical updates stay off the socket. */
+    const sameSnapshot = <A>(before: A, after: A) =>
+      JSON.stringify(before) === JSON.stringify(after);
+
+    /**
+     * Emits the current value, then reads again on each matching change signal. Subscribes before the
+     * first read so no change falls in between, and drops snapshots identical to the previous one.
+     */
+    const watch = <A, E>(
+      read: Effect.Effect<A>,
+      source: PubSub.PubSub<E>,
+      transform: (stream: Stream.Stream<E>) => Stream.Stream<unknown> = (stream) => stream,
+    ) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const subscription = yield* PubSub.subscribe(source);
+          const initial = yield* read;
+
+          return Stream.concat(
+            Stream.make(initial),
+            transform(Stream.fromSubscription(subscription)).pipe(Stream.mapEffect(() => read)),
+          ).pipe(Stream.changesWith(sameSnapshot));
+        }),
+      );
 
     const summaries = bots.list.pipe(Effect.map((list) => list.map(summarize)));
 
@@ -179,7 +203,10 @@ export const HandlersLayer = ClotsRpcs.toLayer(
     );
 
     return {
-      WatchBots: () => watch(summaries, Stream.fromPubSub(sessions.statusChanges)),
+      WatchBots: () =>
+        watch(summaries, sessions.statusChanges, (stream) =>
+          stream.pipe(Stream.debounce(WATCH_BOTS_COALESCE)),
+        ),
 
       CreateBot: ({ projectId, skills = [], ...newBot }) =>
         bots.create({ ...newBot, projectId: projectId ?? null }).pipe(
@@ -187,7 +214,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           Effect.tap(() => PubSub.publish(sessions.statusChanges, undefined)),
         ),
 
-      WatchProjects: () => watch(projects.list, Stream.fromPubSub(projects.changes)),
+      WatchProjects: () => watch(projects.list, projects.changes),
 
       CreateProject: ({ name, directory }) =>
         // Same-name projects merge across linked servers, so a space around a name must not split them.
@@ -263,15 +290,25 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       SetBotUnread: ({ botId, unread }) =>
         requireBot(botId).pipe(
-          Effect.andThen(bots.setUnread(botId, unread)),
-          Effect.andThen(PubSub.publish(sessions.statusChanges, undefined)),
+          Effect.flatMap((bot) =>
+            bot.unread === unread
+              ? Effect.void
+              : bots
+                  .setUnread(botId, unread)
+                  .pipe(Effect.andThen(PubSub.publish(sessions.statusChanges, undefined))),
+          ),
           Effect.asVoid,
         ),
 
       SetBotPinned: ({ botId, pinned }) =>
         requireBot(botId).pipe(
-          Effect.andThen(bots.setPinned(botId, pinned)),
-          Effect.andThen(PubSub.publish(sessions.statusChanges, undefined)),
+          Effect.flatMap((bot) =>
+            bot.pinned === pinned
+              ? Effect.void
+              : bots
+                  .setPinned(botId, pinned)
+                  .pipe(Effect.andThen(PubSub.publish(sessions.statusChanges, undefined))),
+          ),
           Effect.asVoid,
         ),
 
@@ -416,7 +453,9 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         ),
 
       WatchSkills: ({ botId }) =>
-        watch(bots.skills(botId), Stream.fromPubSub(sessions.skillChanges)).pipe(
+        watch(bots.skills(botId), sessions.skillChanges, (stream) =>
+          stream.pipe(Stream.filter((changed) => changed === botId)),
+        ).pipe(
           // A bot that never ran has no list yet. A short session lists its skills in the background.
           Stream.tap((list) =>
             list.length > 0
@@ -437,10 +476,8 @@ export const HandlersLayer = ClotsRpcs.toLayer(
             Effect.map((bot) =>
               watch(
                 Effect.sync(() => readBotSkills(bot)),
-                Stream.fromPubSub(sessions.ownSkillChanges).pipe(
-                  Stream.filter((changed) => changed === botId),
-                  Stream.as(undefined),
-                ),
+                sessions.ownSkillChanges,
+                (stream) => stream.pipe(Stream.filter((changed) => changed === botId)),
               ),
             ),
           ),
@@ -471,7 +508,9 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         }),
 
       WatchSchedules: ({ botId }) =>
-        watch(schedules.list(botId), Stream.fromPubSub(schedules.changes)),
+        watch(schedules.list(botId), schedules.changes, (stream) =>
+          stream.pipe(Stream.filter((changed) => changed === botId)),
+        ),
 
       CreateSchedule: ({ botId, cron, prompt, place }) =>
         requireBot(botId).pipe(
@@ -538,7 +577,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
       WatchRemoteAccess: () =>
         Stream.tick("1 second").pipe(
           Stream.mapEffect(() => sidecar.status),
-          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+          Stream.changesWith(sameSnapshot),
         ),
 
       SetRemoteAccess: ({ enabled }) => sidecar.setEnabled(enabled),
@@ -557,7 +596,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
               })),
             ),
           ),
-          Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+          Stream.changesWith(sameSnapshot),
         ),
 
       LinkServer: ({ url, linkBack = true }) => peers.link(url, linkBack),
