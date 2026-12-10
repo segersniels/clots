@@ -1,7 +1,9 @@
 import {
+  ATTACHMENTS_PATH,
   ClotsRpcs,
   RPC_PATH,
   type ApprovalDecision,
+  type Attachment,
   type Bot,
   type BotId,
   type BotModel,
@@ -56,6 +58,40 @@ const OLDER_PAGE_SIZE = 50;
  * cuts idle WebSocket chatter while staying well under proxy idle timeouts.
  */
 const PING_INTERVAL: Duration.Input = "20 seconds";
+
+/** A file ready to send as raw binary bytes, or to base64-encode when an older server requires it. */
+export interface BinaryUpload {
+  readonly name: string;
+  readonly mediaType: string;
+  readonly bytes: Uint8Array;
+}
+
+/** Encodes raw bytes as base64 in chunks so large files do not exceed the JS engine's argument limit. */
+export const encodeBase64 = (bytes: Uint8Array) => {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+
+  return btoa(binary);
+};
+
+/** Converts binary upload data to an `ArrayBuffer` or `Blob` accepted by both browsers and React Native `fetch`. */
+const toRequestBody = (body: Uint8Array | Blob): ArrayBuffer | Blob => {
+  if (body instanceof Blob) {
+    return body;
+  }
+
+  if (
+    body.buffer instanceof ArrayBuffer &&
+    body.byteOffset === 0 &&
+    body.byteLength === body.buffer.byteLength
+  ) {
+    return body.buffer;
+  }
+
+  return body.slice().buffer;
+};
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
@@ -127,12 +163,30 @@ export interface ClotsClient {
   /** Deletes a project. Its bots move to no project. */
   deleteProject(projectId: string): Promise<void>;
   setBotProject(botId: BotId, projectId: string | null): Promise<void>;
+  /** Uploads raw binary bytes for a bot via `POST /attachments/:botId` and returns the stored attachment metadata. */
+  uploadAttachment(
+    botId: BotId,
+    body: Uint8Array | Blob,
+    name: string,
+    mediaType: string,
+  ): Promise<Attachment>;
   /** Sends the operator's message. `messageId` is the id that the stored copy gets, so the thread can match it to the message it shows while sending. */
   sendMessage(
     botId: BotId,
     messageId: string,
     text: string,
     attachments?: ReadonlyArray<Upload>,
+    attachmentIds?: ReadonlyArray<string>,
+  ): Promise<void>;
+  /**
+   * Uploads files and sends the operator's message. Uses raw binary HTTP uploads when the server
+   * advertises `binaryUploads`, and falls back to inline base64 over `/rpc` for older servers.
+   */
+  sendMessageWithFiles(
+    botId: BotId,
+    messageId: string,
+    text: string,
+    files: ReadonlyArray<BinaryUpload>,
   ): Promise<void>;
   interruptBot(botId: BotId): Promise<void>;
   /** Kills the bot's Claude process and its child processes after Stop could not end them. */
@@ -268,6 +322,8 @@ type RpcService = Rpc["Service"];
 export interface ClotsClientOptions {
   /** When the socket opens again after a failure. The default tries at most every 5 seconds, without end. */
   readonly retryPolicy?: RetrySchedule.Schedule<unknown, Socket.SocketError>;
+  /** HTTP client used for binary attachment uploads. Defaults to `globalThis.fetch`. */
+  readonly fetch?: typeof globalThis.fetch;
   /** How often the RPC socket pings an idle server. Defaults to 20 seconds. */
   readonly pingInterval?: Duration.Input;
   /** Custom WebSocket constructor layer, used in tests instead of the global `WebSocket`. */
@@ -281,7 +337,9 @@ export interface ClotsClientOptions {
  */
 export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}): ClotsClient => {
   const connection = makeStore<ConnectionState>("connecting");
-  const socketUrl = origin.replace(/^http/, "ws") + RPC_PATH;
+  const baseOrigin = origin.replace(/\/+$/, "");
+  const socketUrl = baseOrigin.replace(/^http/, "ws") + RPC_PATH;
+  const fetchImpl = options.fetch ?? globalThis.fetch;
 
   /** Set after a connection sees an unknown-RPC defect for lightweight PR calls; reset on reconnect. */
   let serverLacksPrSummaries = false;
@@ -474,6 +532,79 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     }
   };
 
+  const uploadAttachment = async (
+    botId: BotId,
+    body: Uint8Array | Blob,
+    name: string,
+    mediaType: string,
+  ): Promise<Attachment> => {
+    const url = `${baseOrigin}${ATTACHMENTS_PATH}/${encodeURIComponent(botId)}?name=${encodeURIComponent(name)}`;
+    const response = await fetchImpl(url, {
+      method: "POST",
+      headers: { "content-type": mediaType || "application/octet-stream" },
+      body: toRequestBody(body),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Attachment upload failed (${response.status})`);
+    }
+
+    return (await response.json()) as Attachment;
+  };
+
+  const sendMessage = (
+    botId: BotId,
+    messageId: string,
+    text: string,
+    attachments: ReadonlyArray<Upload> = [],
+    attachmentIds?: ReadonlyArray<string>,
+  ) =>
+    call((rpc) =>
+      rpc.SendMessage({
+        botId,
+        messageId,
+        text,
+        attachments,
+        ...(attachmentIds === undefined || attachmentIds.length === 0 ? {} : { attachmentIds }),
+      }),
+    );
+
+  const sendMessageWithFiles = async (
+    botId: BotId,
+    messageId: string,
+    text: string,
+    files: ReadonlyArray<BinaryUpload>,
+  ) => {
+    if (files.length === 0) {
+      await sendMessage(botId, messageId, text, []);
+
+      return;
+    }
+
+    if (server.get()?.binaryUploads === true) {
+      const uploaded = await Promise.all(
+        files.map((file) => uploadAttachment(botId, file.bytes, file.name, file.mediaType)),
+      );
+      await sendMessage(
+        botId,
+        messageId,
+        text,
+        [],
+        uploaded.map((attachment) => attachment.id),
+      );
+
+      return;
+    }
+
+    // Older servers lack the binary upload route, so fall back to inline base64 over `/rpc`.
+    const uploads: ReadonlyArray<Upload> = files.map((file) => ({
+      name: file.name,
+      mediaType: file.mediaType || "application/octet-stream",
+      data: encodeBase64(file.bytes),
+    }));
+    await sendMessage(botId, messageId, text, uploads);
+  };
+
   const seedThread = (botId: BotId, cached: ReadonlyArray<Message>, cachedAt: number): boolean => {
     const store = threadStore(botId);
     // Avoid racing an active subscription or notifying mounted listeners mid-render.
@@ -630,8 +761,9 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
       ),
     duplicateBot: (botId) => call((rpc) => rpc.DuplicateBot({ botId })),
     deleteBot: (botId) => call((rpc) => rpc.DeleteBot({ botId })),
-    sendMessage: (botId, messageId, text, attachments = []) =>
-      call((rpc) => rpc.SendMessage({ botId, messageId, text, attachments })),
+    uploadAttachment,
+    sendMessage,
+    sendMessageWithFiles,
     interruptBot: (botId) => call((rpc) => rpc.InterruptBot({ botId })),
     forceStopBot: (botId) => call((rpc) => rpc.ForceStopBot({ botId })),
     stopTask: (botId, taskId) => call((rpc) => rpc.StopTask({ botId, taskId })),

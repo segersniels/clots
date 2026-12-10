@@ -405,9 +405,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           }),
         ),
 
-      SendMessage: ({ botId, messageId, text, attachments }) =>
+      SendMessage: ({ botId, messageId, text, attachments, attachmentIds }) =>
         requireBot(botId).pipe(
-          Effect.flatMap((bot) => sessions.send(bot, "user", text, attachments, messageId)),
+          Effect.flatMap((bot) =>
+            sessions.send(bot, "user", text, attachments, messageId, attachmentIds),
+          ),
         ),
 
       DeliverBotMessage: ({ botId, from, text }) =>
@@ -593,6 +595,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
                 links: peers.links(),
                 setsProjectDirectory: true,
                 pullRequestSummaries: true,
+                binaryUploads: true,
               })),
             ),
           ),
