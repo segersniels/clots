@@ -51,7 +51,15 @@ import {
   PlusIcon,
   SearchIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactElement, type ReactNode, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,16 +85,35 @@ import {
 import { groupDropId, groupSortId, isGroupSortId } from "./bot-list-order.ts";
 import { BotMenu } from "./BotMenu.tsx";
 import { Collapse } from "./Collapse.tsx";
-import { NewBotDialog, NewProjectDialog, NoBots } from "./CreateDialog.tsx";
 import { AccountMenu } from "./AccountMenu.tsx";
 import { UpdatePill, useUpdates } from "./UpdateControl.tsx";
 import { ProjectMenu, useProjectRename } from "./ProjectMenu.tsx";
-import {
-  NewDialog,
-  SearchDialog,
-  useSearchShortcuts,
-  type SearchCommands,
-} from "./SearchDialog.tsx";
+import { useSearchShortcuts, type SearchCommands } from "./search-shortcuts.ts";
+
+/** Loaded on first open so `@base-ui/react/autocomplete` stays out of initial chat load. */
+const SearchDialog = lazy(() =>
+  import("./SearchDialog.tsx").then((module) => ({ default: module.SearchDialog })),
+);
+
+/** Loaded on first open alongside the search chunk. */
+const NewDialog = lazy(() =>
+  import("./SearchDialog.tsx").then((module) => ({ default: module.NewDialog })),
+);
+
+/** Loaded on first open so bot templates and character pickers stay out of initial chat load. */
+const NewBotDialog = lazy(() =>
+  import("./CreateDialog.tsx").then((module) => ({ default: module.NewBotDialog })),
+);
+
+/** Loaded on first open alongside the create dialogs chunk. */
+const NewProjectDialog = lazy(() =>
+  import("./CreateDialog.tsx").then((module) => ({ default: module.NewProjectDialog })),
+);
+
+/** Loaded only when no bots exist yet on narrow viewports. */
+const NoBots = lazy(() =>
+  import("./CreateDialog.tsx").then((module) => ({ default: module.NoBots })),
+);
 
 /** The line of an empty group. It sits on the label line, like the empty lines of the details pane. */
 const EMPTY_HINT = "pl-6 text-xs text-muted-foreground/70";
@@ -937,6 +964,27 @@ export function BotList() {
     open: false,
     instant: false,
   });
+  // Each dialog mounts on first open and stays mounted after, so closing transitions keep working.
+  const [searchLoaded, setSearchLoaded] = useState(false);
+  if (search.open && !searchLoaded) {
+    setSearchLoaded(true);
+  }
+
+  const [newLoaded, setNewLoaded] = useState(false);
+  if (newOpen && !newLoaded) {
+    setNewLoaded(true);
+  }
+
+  const [newBotLoaded, setNewBotLoaded] = useState(false);
+  if (creating === "bot" && !newBotLoaded) {
+    setNewBotLoaded(true);
+  }
+
+  const [newProjectLoaded, setNewProjectLoaded] = useState(false);
+  if (creating === "project" && !newProjectLoaded) {
+    setNewProjectLoaded(true);
+  }
+
   const [accountOpen, setAccountOpen] = useState(false);
   const [personalOpen, togglePersonal] = useGroupOpen(PERSONAL);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -1061,12 +1109,16 @@ export function BotList() {
         >
           <SearchIcon />
         </Button>
-        <SearchDialog
-          open={search.open}
-          onOpenChange={(open) => setSearch((current) => ({ ...current, open }))}
-          instant={search.instant}
-          commands={searchCommands}
-        />
+        {searchLoaded && (
+          <Suspense fallback={null}>
+            <SearchDialog
+              open={search.open}
+              onOpenChange={(open) => setSearch((current) => ({ ...current, open }))}
+              instant={search.instant}
+              commands={searchCommands}
+            />
+          </Suspense>
+        )}
 
         <Button
           variant="secondary"
@@ -1077,16 +1129,28 @@ export function BotList() {
         >
           <PlusIcon />
         </Button>
-        <NewDialog open={newOpen} onOpenChange={setNewOpen} commands={searchCommands} />
+        {newLoaded && (
+          <Suspense fallback={null}>
+            <NewDialog open={newOpen} onOpenChange={setNewOpen} commands={searchCommands} />
+          </Suspense>
+        )}
 
         {/* A new bot joins the project of the bot that is open, unless the operator picks another. */}
-        <NewBotDialog
-          open={creating === "bot"}
-          onOpenChange={closeCreate}
-          projectId={bots.find((bot) => bot.id === openBotId)?.projectId ?? null}
-          name={newBotName}
-        />
-        <NewProjectDialog open={creating === "project"} onOpenChange={closeCreate} />
+        {newBotLoaded && (
+          <Suspense fallback={null}>
+            <NewBotDialog
+              open={creating === "bot"}
+              onOpenChange={closeCreate}
+              projectId={bots.find((bot) => bot.id === openBotId)?.projectId ?? null}
+              name={newBotName}
+            />
+          </Suspense>
+        )}
+        {newProjectLoaded && (
+          <Suspense fallback={null}>
+            <NewProjectDialog open={creating === "project"} onOpenChange={closeCreate} />
+          </Suspense>
+        )}
       </header>
 
       <DndContext {...dragContext} measuring={MEASURING}>
@@ -1176,7 +1240,9 @@ export function BotList() {
             {/* A wide window shows the empty state in the main area. On a phone the list is the home page, so it shows it here. */}
             {bots.length === 0 && !wide && (
               <div className="pt-24">
-                <NoBots />
+                <Suspense fallback={null}>
+                  <NoBots />
+                </Suspense>
               </div>
             )}
           </div>

@@ -1,5 +1,5 @@
 import { isTestFile, knownNames, makeStore } from "@clots/client-runtime";
-import type { BotId, PullRequest } from "@clots/contracts";
+import type { BotId, PullRequestFileSummary, PullRequestSummary } from "@clots/contracts";
 import { CheckIcon, CircleCheckIcon, CircleXIcon, LoaderCircleIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -37,7 +37,10 @@ export function useHideTests() {
 }
 
 /** Lists the files that show, and their totals, with or without the test files. */
-export const shownFiles = (pull: PullRequest, hideTests: boolean) => {
+export const shownFiles = <File extends PullRequestFileSummary>(
+  pull: { readonly files: ReadonlyArray<File> },
+  hideTests: boolean,
+) => {
   const files = hideTests ? pull.files.filter((file) => !isTestFile(file.path)) : pull.files;
 
   return {
@@ -69,7 +72,7 @@ const CHECKS = {
 } as const;
 
 /** Shows the state of the checks as one icon, or a Merged pill once the pull request is in. */
-export function ChecksIcon({ pull }: { pull: PullRequest }) {
+export function ChecksIcon({ pull }: { pull: PullRequestSummary }) {
   if (pull.state === "merged") {
     return (
       <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -97,7 +100,8 @@ export function ChecksIcon({ pull }: { pull: PullRequest }) {
 }
 
 /** GitHub does not let the operator review their own pull request, nor one that is merged or closed. */
-export const canReview = (pull: PullRequest) => pull.state === "open" && !pull.viewerIsAuthor;
+export const canReview = (pull: PullRequestSummary) =>
+  pull.state === "open" && !pull.viewerIsAuthor;
 
 /** Shows the operator's own review, in place of the button that sent it. */
 export function ReviewDone({ review }: { review: "approved" | "changes_requested" }) {
@@ -154,7 +158,7 @@ function ReviewButton({
   side,
 }: {
   botId: BotId;
-  pull: PullRequest;
+  pull: PullRequestSummary;
   event: "approve" | "request_changes" | "comment";
   pending: number;
   side: "top" | "bottom";
@@ -238,7 +242,7 @@ export function ReviewButtons({
   side = "bottom",
 }: {
   botId: BotId;
-  pull: PullRequest;
+  pull: PullRequestSummary;
   /** Where the popovers open. Buttons at the foot of a pane open them upward. */
   side?: "top" | "bottom";
 }) {

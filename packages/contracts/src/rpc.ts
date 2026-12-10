@@ -27,6 +27,7 @@ import {
   PullRequest,
   PullRequestRef,
   PullRequestReviewComment,
+  PullRequestSummary,
 } from "./pull-requests.ts";
 
 /** The path of the RPC WebSocket on the clots server. */
@@ -143,6 +144,11 @@ export const ServerInfo = Schema.Struct({
   links: Schema.Array(ServerLink),
   /** The server can change the directory of a project with `SetProjectDirectory`. An older server leaves it out. */
   setsProjectDirectory: Schema.optional(Schema.Boolean),
+  /**
+   * The server supports lightweight pull request RPCs (`GetPullRequestSummary` and
+   * `MarkPullRequestFileViewed`). An older server leaves it out.
+   */
+  pullRequestSummaries: Schema.optional(Schema.Boolean),
   /** The server accepts raw binary uploads at `POST /attachments/<botId>`. An older server leaves it out. */
   binaryUploads: Schema.optional(Schema.Boolean),
 });
@@ -507,6 +513,15 @@ export class ClotsRpcs extends RpcGroup.make(
     success: PullRequest,
     error: GitHubError,
   }),
+  /**
+   * Reads only the metadata and file stats of a pull request for inline cards and links, without
+   * fetching unified diff patches, review threads, conversation comments or reviewers.
+   */
+  Rpc.make("GetPullRequestSummary", {
+    payload: { ref: PullRequestRef },
+    success: PullRequestSummary,
+    error: GitHubError,
+  }),
   /** Posts a reply in a review thread at once, without a pending review. */
   Rpc.make("ReplyToPullRequestThread", {
     payload: { ref: PullRequestRef, threadId: Schema.String, body: Schema.String },
@@ -564,6 +579,15 @@ export class ClotsRpcs extends RpcGroup.make(
   Rpc.make("SetPullRequestFileViewed", {
     payload: { ref: PullRequestRef, path: Schema.String, viewed: Schema.Boolean },
     success: PullRequest,
+    error: GitHubError,
+  }),
+  /**
+   * Marks a file of the pull request as viewed or not viewed on GitHub without re-fetching and
+   * returning the full pull request and its diff patches.
+   */
+  Rpc.make("MarkPullRequestFileViewed", {
+    payload: { ref: PullRequestRef, path: Schema.String, viewed: Schema.Boolean },
+    success: Schema.Struct({ path: Schema.String, viewed: Schema.Boolean }),
     error: GitHubError,
   }),
 ) {}

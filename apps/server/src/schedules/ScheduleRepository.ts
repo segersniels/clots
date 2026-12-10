@@ -44,23 +44,36 @@ export class ScheduleRepository extends Context.Service<
     /** Sets where a routine runs, and the clone that runs it for place "clone". */
     setPlace(id: string, place: RoutinePlace, runnerId: BotId | null): Effect.Effect<void>;
     remove(id: string): Effect.Effect<void>;
-    /** Fires after each write, so that clients can read the list again. */
-    readonly changes: PubSub.PubSub<void>;
+    /** Fires with the id of each affected bot after each write. */
+    readonly changes: PubSub.PubSub<BotId>;
   }
 >()("clots/schedules/ScheduleRepository") {
   static readonly layer = Layer.effect(
     ScheduleRepository,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const changes = yield* PubSub.unbounded<void>();
+      const changes = yield* PubSub.unbounded<BotId>();
 
       const columns = sql`id, bot_id AS botId, place, runner_id AS runnerId, cron, prompt, paused, next_run_at AS nextRunAt`;
 
-      const write = (statement: Effect.Effect<unknown, unknown>) =>
+      /** Bot ids attached to a modified schedule row, used to target `changes` notifications. */
+      interface AffectedSchedule {
+        readonly botId: BotId;
+        readonly runnerId: BotId | null;
+      }
+
+      /** Notifies each distinct affected bot so schedule watchers of other bots stay quiet. */
+      const notify = (botIds: ReadonlyArray<BotId | null>) =>
+        Effect.forEach(
+          new Set(botIds.filter((id): id is BotId => id !== null)),
+          (botId) => PubSub.publish(changes, botId),
+          { discard: true },
+        );
+
+      const writeReturning = (statement: Effect.Effect<ReadonlyArray<AffectedSchedule>, unknown>) =>
         statement.pipe(
           Effect.orDie,
-          Effect.andThen(PubSub.publish(changes, undefined)),
-          Effect.asVoid,
+          Effect.flatMap((rows) => notify(rows.flatMap((row) => [row.botId, row.runnerId]))),
         );
 
       return ScheduleRepository.of({
@@ -102,31 +115,73 @@ export class ScheduleRepository extends Context.Service<
             nextRunAt,
           };
 
-          return write(sql`
+          return sql`
             INSERT INTO schedules (id, bot_id, place, runner_id, cron, prompt, next_run_at)
             VALUES (
               ${schedule.id}, ${botId}, ${schedule.place}, ${schedule.runnerId}, ${cron}, ${prompt}, ${nextRunAt}
             )
-          `).pipe(Effect.as(schedule));
+          `.pipe(Effect.orDie, Effect.andThen(notify([botId])), Effect.as(schedule));
         },
 
         update: (id, cron, prompt, nextRunAt) =>
-          write(
-            sql`UPDATE schedules SET cron = ${cron}, prompt = ${prompt}, next_run_at = ${nextRunAt} WHERE id = ${id}`,
+          writeReturning(
+            sql<AffectedSchedule>`
+              UPDATE schedules SET cron = ${cron}, prompt = ${prompt}, next_run_at = ${nextRunAt}
+              WHERE id = ${id}
+              RETURNING bot_id AS botId, runner_id AS runnerId
+            `,
           ),
 
         setPaused: (id, paused) =>
-          write(sql`UPDATE schedules SET paused = ${paused ? 1 : 0} WHERE id = ${id}`),
-
-        setNextRunAt: (id, nextRunAt) =>
-          write(sql`UPDATE schedules SET next_run_at = ${nextRunAt} WHERE id = ${id}`),
-
-        setPlace: (id, place, runnerId) =>
-          write(
-            sql`UPDATE schedules SET place = ${place}, runner_id = ${runnerId} WHERE id = ${id}`,
+          writeReturning(
+            sql<AffectedSchedule>`
+              UPDATE schedules SET paused = ${paused ? 1 : 0}
+              WHERE id = ${id}
+              RETURNING bot_id AS botId, runner_id AS runnerId
+            `,
           ),
 
-        remove: (id) => write(sql`DELETE FROM schedules WHERE id = ${id}`),
+        setNextRunAt: (id, nextRunAt) =>
+          writeReturning(
+            sql<AffectedSchedule>`
+              UPDATE schedules SET next_run_at = ${nextRunAt}
+              WHERE id = ${id}
+              RETURNING bot_id AS botId, runner_id AS runnerId
+            `,
+          ),
+
+        setPlace: (id, place, runnerId) =>
+          Effect.gen(function* () {
+            const before = yield* sql<AffectedSchedule>`
+              SELECT bot_id AS botId, runner_id AS runnerId FROM schedules WHERE id = ${id}
+            `;
+
+            if (before[0] === undefined) {
+              return undefined;
+            }
+
+            yield* sql`
+              UPDATE schedules SET place = ${place}, runner_id = ${runnerId} WHERE id = ${id}
+            `;
+
+            return before[0];
+          }).pipe(
+            sql.withTransaction,
+            Effect.orDie,
+            Effect.flatMap((before) =>
+              before === undefined
+                ? Effect.void
+                : notify([before.botId, before.runnerId, runnerId]),
+            ),
+          ),
+
+        remove: (id) =>
+          writeReturning(
+            sql<AffectedSchedule>`
+              DELETE FROM schedules WHERE id = ${id}
+              RETURNING bot_id AS botId, runner_id AS runnerId
+            `,
+          ),
       });
     }),
   );

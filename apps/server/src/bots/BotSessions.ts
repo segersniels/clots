@@ -518,8 +518,8 @@ export class BotSessions extends Context.Service<
     watchBrowser(botId: BotId): Effect.Effect<void, never, Scope.Scope>;
     /** Fires when the status of a bot changes. */
     readonly statusChanges: PubSub.PubSub<void>;
-    /** Fires when the skills of a bot change. */
-    readonly skillChanges: PubSub.PubSub<void>;
+    /** Fires with the bot whose skills changed. */
+    readonly skillChanges: PubSub.PubSub<BotId>;
     /**
      * Checks whether the files of the bot's own skills changed, such as after an edit in the details
      * pane. A change fires `ownSkillChanges` and lists the bot's skills again.
@@ -538,7 +538,7 @@ export class BotSessions extends Context.Service<
       const peers = yield* Peers;
       const scope = yield* Effect.scope;
       const statusChanges = yield* PubSub.unbounded<void>();
-      const skillChanges = yield* PubSub.unbounded<void>();
+      const skillChanges = yield* PubSub.unbounded<BotId>();
       const ownSkillChanges = yield* PubSub.unbounded<BotId>();
       const runtimes = new Map<BotId, BotRuntime>();
 
@@ -591,14 +591,19 @@ export class BotSessions extends Context.Service<
       };
 
       const setLive = (runtime: BotRuntime, patch: Partial<ThreadLiveState>) => {
-        const previousStatus = runtime.live.status;
-        runtime.live = { ...runtime.live, ...patch };
+        const previous = runtime.live;
+        const next: ThreadLiveState = { ...previous, ...patch };
+        if (JSON.stringify(previous) === JSON.stringify(next)) {
+          return;
+        }
+
+        runtime.live = next;
         // The live state changes only while the bot works, so its last change is when the bot stopped.
         runtime.browserUsedAt = Date.now();
-        publish(runtime, { _tag: "Live", state: runtime.live });
+        publish(runtime, { _tag: "Live", state: next });
 
-        if (runtime.live.status !== previousStatus) {
-          if (runtime.live.status === "idle") {
+        if (next.status !== previous.status) {
+          if (next.status === "idle") {
             runtime.turnEndedAt = Date.now();
           }
 
@@ -607,11 +612,11 @@ export class BotSessions extends Context.Service<
       };
 
       /** Derives the status after an approval, a handoff or a login request changes. */
-      const statusWhileRunning = (runtime: BotRuntime): BotStatus => {
-        const loginState = runtime.live.loginRequest?.state;
+      const statusWhileRunning = (live: ThreadLiveState): BotStatus => {
+        const loginState = live.loginRequest?.state;
         const asksForLogin = loginState === "asking" || loginState === "failed";
 
-        return runtime.live.approvals.length > 0 || runtime.live.handoff !== null || asksForLogin
+        return live.approvals.length > 0 || live.handoff !== null || asksForLogin
           ? "waiting"
           : "working";
       };
@@ -624,6 +629,7 @@ export class BotSessions extends Context.Service<
         attachments: ReadonlyArray<Attachment> = [],
         steps: ReadonlyArray<TraceStep> = [],
         messageId?: string,
+        notifyStatus = true,
       ) =>
         repository.appendMessage(botId, role, text, attachments, steps, messageId).pipe(
           Effect.map((message) => {
@@ -632,8 +638,10 @@ export class BotSessions extends Context.Service<
             }
 
             publish(runtime, { _tag: "Message", message });
-            // The bot list shows the last message.
-            PubSub.publishUnsafe(statusChanges, undefined);
+            // The bot list shows the last message unless the caller publishes one coalesced status update.
+            if (notifyStatus) {
+              PubSub.publishUnsafe(statusChanges, undefined);
+            }
 
             return true;
           }),
@@ -658,8 +666,10 @@ export class BotSessions extends Context.Service<
             const settle = (result: PermissionResult) => {
               runtime.approvals.delete(id);
               const approvals = runtime.live.approvals.filter((approval) => approval.id !== id);
-              setLive(runtime, { approvals });
-              setLive(runtime, { status: statusWhileRunning(runtime) });
+              setLive(runtime, {
+                approvals,
+                status: statusWhileRunning({ ...runtime.live, approvals }),
+              });
               resolve(result);
             };
 
@@ -877,27 +887,34 @@ export class BotSessions extends Context.Service<
         );
       };
 
-      const updateLoginRequest = (runtime: BotRuntime, patch: Partial<LoginRequest>) => {
+      /** Names the running login request step by its outcome, so the trace says what happened. */
+      const renameLoginStep = (steps: ReadonlyArray<TraceStep>, title: string) => {
+        const step = steps.findLast(
+          (candidate) =>
+            candidate.status === "running" && candidate.title === `Using ${LOGIN_TOOL}`,
+        );
+
+        return step === undefined
+          ? steps
+          : steps.map((each) => (each === step ? { ...each, title } : each));
+      };
+
+      const updateLoginRequest = (
+        runtime: BotRuntime,
+        patch: Partial<LoginRequest>,
+        stepTitleUpdate?: string,
+      ) => {
         if (runtime.live.loginRequest === null) {
           return;
         }
 
-        setLive(runtime, { loginRequest: { ...runtime.live.loginRequest, ...patch } });
-        setLive(runtime, { status: statusWhileRunning(runtime) });
-      };
-
-      /** Names the running login request step by its outcome, so the trace says what happened. */
-      const titleLoginStep = (runtime: BotRuntime, title: string) => {
-        const step = runtime.live.steps.findLast(
-          (step) => step.status === "running" && step.title === `Using ${LOGIN_TOOL}`,
-        );
-
-        if (step === undefined) {
-          return;
-        }
-
+        const loginRequest = { ...runtime.live.loginRequest, ...patch };
         setLive(runtime, {
-          steps: runtime.live.steps.map((each) => (each === step ? { ...each, title } : each)),
+          loginRequest,
+          status: statusWhileRunning({ ...runtime.live, loginRequest }),
+          ...(stepTitleUpdate === undefined
+            ? {}
+            : { steps: renameLoginStep(runtime.live.steps, stepTitleUpdate) }),
         });
       };
 
@@ -1563,9 +1580,11 @@ export class BotSessions extends Context.Service<
 
                   if (decision === "skip") {
                     const failure = runtime.live.loginRequest?.error ?? null;
-                    titleLoginStep(runtime, `Skipped ${name}'s login`);
-                    setLive(runtime, { loginRequest: null });
-                    setLive(runtime, { status: statusWhileRunning(runtime) });
+                    setLive(runtime, {
+                      steps: renameLoginStep(runtime.live.steps, `Skipped ${name}'s login`),
+                      loginRequest: null,
+                      status: statusWhileRunning({ ...runtime.live, loginRequest: null }),
+                    });
 
                     return toolText(
                       failure === null ? "skipped" : `skipped after a failed copy: ${failure}`,
@@ -1588,8 +1607,7 @@ export class BotSessions extends Context.Service<
                     continue;
                   }
 
-                  updateLoginRequest(runtime, { state: "done" });
-                  titleLoginStep(runtime, `Used ${name}'s login on ${host}`);
+                  updateLoginRequest(runtime, { state: "done" }, `Used ${name}'s login on ${host}`);
                   setTimeout(() => {
                     if (runtime.live.loginRequest?.id === request.id) {
                       setLive(runtime, { loginRequest: null });
@@ -1620,7 +1638,7 @@ export class BotSessions extends Context.Service<
         Effect.gen(function* () {
           const finished = runtime.live.steps.filter((step) => turnEnded || step.status === "done");
           if (finished.length === 0) {
-            return;
+            return false;
           }
 
           const steps = finished.map((step) => ({ ...step, status: "done" as const }));
@@ -1629,10 +1647,15 @@ export class BotSessions extends Context.Service<
             runtime.stepImages.delete(step.id);
           }
 
-          yield* record(runtime, botId, "trace", "", images, steps);
-          setLive(runtime, {
-            steps: runtime.live.steps.filter((step) => !finished.includes(step)),
-          });
+          // The caller always follows a trace with either an assistant reply or an idle transition, which publishes statusChanges once.
+          yield* record(runtime, botId, "trace", "", images, steps, undefined, false);
+          if (!turnEnded) {
+            setLive(runtime, {
+              steps: runtime.live.steps.filter((step) => !finished.includes(step)),
+            });
+          }
+
+          return true;
         });
 
       /**
@@ -1682,7 +1705,7 @@ export class BotSessions extends Context.Service<
                 .map(({ name, description }) => ({ name, description })),
             ),
           )
-          .pipe(Effect.andThen(PubSub.publish(skillChanges, undefined)));
+          .pipe(Effect.andThen(PubSub.publish(skillChanges, botId)));
 
       /** The bots that a short session listed since the server started, so a bot without skills is not asked again and again. */
       const skillsListed = new Set<BotId>();
@@ -1835,7 +1858,7 @@ export class BotSessions extends Context.Service<
                 status: "running" as const,
               };
               setLive(runtime, {
-                status: statusWhileRunning(runtime),
+                status: statusWhileRunning(runtime.live),
                 steps: [...runtime.live.steps, step],
               });
             }
@@ -1885,9 +1908,16 @@ export class BotSessions extends Context.Service<
                     },
                   ],
             );
+            const previousTasks = runtime.live.tasks;
+            if (JSON.stringify(previousTasks) === JSON.stringify(tasks)) {
+              return;
+            }
+
             setLive(runtime, { tasks });
-            // The bot list shows the running tasks.
-            PubSub.publishUnsafe(statusChanges, undefined);
+            // The bot list only shows a working indicator while an idle bot has background tasks.
+            if (runtime.live.status === "idle" && previousTasks.length > 0 !== tasks.length > 0) {
+              PubSub.publishUnsafe(statusChanges, undefined);
+            }
 
             return;
           }
@@ -1900,7 +1930,7 @@ export class BotSessions extends Context.Service<
           }
 
           if (message.type === "result") {
-            yield* recordTrace(runtime, botId, true);
+            let needsStatus = yield* recordTrace(runtime, botId, true);
 
             if (message.subtype !== "success") {
               yield* record(
@@ -1908,7 +1938,12 @@ export class BotSessions extends Context.Service<
                 botId,
                 "assistant",
                 runtime.stopping ? "Stopped." : TURN_FAILURES[message.subtype],
+                [],
+                [],
+                undefined,
+                false,
               );
+              needsStatus = true;
             }
 
             runtime.stopping = false;
@@ -1916,13 +1951,17 @@ export class BotSessions extends Context.Service<
             // The operator did not see the turn end, so the sidebar marks the bot.
             if (runtime.viewers === 0) {
               yield* repository.setUnread(botId, true);
-              PubSub.publishUnsafe(statusChanges, undefined);
+              needsStatus = true;
             }
 
             // A later turn can need the login that the bot did not use in this one, so the hints come again.
             runtime.loginHints.clear();
             runtime.subagentCalls.clear();
+            const statusChanged = runtime.live.status !== "idle";
             setLive(runtime, { status: "idle", steps: [] });
+            if (needsStatus && !statusChanged) {
+              PubSub.publishUnsafe(statusChanges, undefined);
+            }
 
             // A session lives for days, so the files of its finished jobs pile up in its folder.
             const bot = yield* repository.find(botId);
@@ -1981,11 +2020,6 @@ export class BotSessions extends Context.Service<
             return;
           }
 
-          // A queued prompt can start a new turn after the previous result.
-          if (runtime.live.status === "idle") {
-            setLive(runtime, { status: "working" });
-          }
-
           if (message.type === "stream_event") {
             const event = message.event;
 
@@ -1996,7 +2030,13 @@ export class BotSessions extends Context.Service<
                 status: "running" as const,
                 kind: stepKind(event.content_block.name),
               };
-              setLive(runtime, { steps: [...runtime.live.steps, step] });
+              setLive(runtime, {
+                ...(runtime.live.status === "idle" ? { status: "working" as const } : {}),
+                steps: [...runtime.live.steps, step],
+              });
+            } else if (runtime.live.status === "idle") {
+              // A queued prompt can start a new turn after the previous result.
+              setLive(runtime, { status: "working" });
             }
 
             return;
@@ -2011,7 +2051,13 @@ export class BotSessions extends Context.Service<
               (usage.cache_creation_input_tokens ?? 0),
           };
 
-          // The finished tool call carries its input, which says what the bot does.
+          // The finished tool calls carry their inputs; apply all of them in one live broadcast per message.
+          const toolUpdates: Array<{
+            readonly id: string;
+            readonly title: string;
+            readonly kind: TraceStepKind;
+          }> = [];
+
           for (const block of message.message.content) {
             if (block.type !== "tool_use") {
               continue;
@@ -2041,20 +2087,28 @@ export class BotSessions extends Context.Service<
               typeof messagedBot === "object" ? messagedBot.name : undefined,
             );
             const kind = stepKind(block.name, input);
+            toolUpdates.push({ id: block.id, title, kind });
+          }
 
-            // A transcript has no stream events, so after a restart the step starts here.
-            if (!runtime.live.steps.some((step) => step.id === block.id)) {
-              setLive(runtime, {
-                steps: [...runtime.live.steps, { id: block.id, title, kind, status: "running" }],
-              });
-
-              continue;
+          if (toolUpdates.length > 0) {
+            let steps = runtime.live.steps;
+            for (const update of toolUpdates) {
+              // A transcript has no stream events, so after a restart the step starts here.
+              steps = steps.some((step) => step.id === update.id)
+                ? steps.map((step) =>
+                    step.id === update.id
+                      ? { ...step, title: update.title, kind: update.kind }
+                      : step,
+                  )
+                : [...steps, { ...update, status: "running" }];
             }
 
-            const steps = runtime.live.steps.map((step) =>
-              step.id === block.id ? { ...step, title, kind } : step,
-            );
-            setLive(runtime, { steps });
+            setLive(runtime, {
+              ...(runtime.live.status === "idle" ? { status: "working" as const } : {}),
+              steps,
+            });
+          } else if (runtime.live.status === "idle") {
+            setLive(runtime, { status: "working" });
           }
 
           const text = textOf(message.message.content);
@@ -2126,11 +2180,15 @@ export class BotSessions extends Context.Service<
             yield* Effect.sleep(FOLLOW_INTERVAL);
           }
 
-          yield* recordTrace(runtime, bot.id, true);
+          const wroteTrace = yield* recordTrace(runtime, bot.id, true);
           yield* repository.setClaudePid(bot.id, null);
           const waiting = runtime.leftover.prompts;
           runtime.leftover = null;
+          const statusChanged = runtime.live.status !== "idle";
           setLive(runtime, { status: "idle", steps: [] });
+          if (wroteTrace && !statusChanged) {
+            PubSub.publishUnsafe(statusChanges, undefined);
+          }
 
           const current = yield* repository.find(bot.id);
           if (current === undefined) {
@@ -2422,7 +2480,7 @@ export class BotSessions extends Context.Service<
             Date.now() - last.at >= PROMPT_CACHE_MS;
 
           runtime.lastPromptFrom = role;
-          setLive(runtime, { status: statusWhileRunning(runtime) });
+          setLive(runtime, { status: statusWhileRunning(runtime.live) });
 
           if (returnsToLongThread) {
             runtime.lastRequest = null;
@@ -2579,7 +2637,17 @@ export class BotSessions extends Context.Service<
           return Effect.void;
         }
 
-        return record(runtimeFor(bot.id), bot.id, "settings", notes.join(" · "));
+        // Both UpdateBot and the update_bot tool publish statusChanges right after this call.
+        return record(
+          runtimeFor(bot.id),
+          bot.id,
+          "settings",
+          notes.join(" · "),
+          [],
+          [],
+          undefined,
+          false,
+        ).pipe(Effect.asVoid);
       };
 
       const deleteBot = (bot: StoredBot): Effect.Effect<void> =>
@@ -2703,8 +2771,10 @@ export class BotSessions extends Context.Service<
 
             runtime.finishHandoff?.();
             runtime.finishHandoff = null;
-            setLive(runtime, { handoff: null });
-            setLive(runtime, { status: statusWhileRunning(runtime) });
+            setLive(runtime, {
+              handoff: null,
+              status: statusWhileRunning({ ...runtime.live, handoff: null }),
+            });
           }),
 
         findLogins: (bot, url) =>

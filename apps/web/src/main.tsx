@@ -1,3 +1,4 @@
+import { makeVisibilityResubscriber } from "@clots/client-runtime";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -32,11 +33,23 @@ startBotNotifications(
 keepWorkingThreadsCurrent();
 startDiagnostics();
 
-// A stream can stop without an error while the window is away, for example when the computer sleeps.
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    client.resubscribe();
+// A stream can stop without an error during a long sleep, while brief tab switches on a live socket keep existing streams running.
+const visibility = makeVisibilityResubscriber({
+  onVisible: (hiddenMs) => {
+    client.ensureConnected(hiddenMs);
     client.wake();
+  },
+});
+
+if (document.visibilityState === "hidden") {
+  visibility.onHidden();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    visibility.onHidden();
+  } else if (document.visibilityState === "visible") {
+    visibility.onVisible();
   }
 });
 

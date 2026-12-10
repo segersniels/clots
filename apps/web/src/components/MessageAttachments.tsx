@@ -24,19 +24,17 @@ import { servers } from "../client.ts";
 
 /**
  * Shows an image of a message. A click opens it large inside the app, so the desktop app does not
- * send it to a browser. An image that the operator just sent shows its local `previewUrl` until the
- * server's copy at `url` has loaded, so it does not blink.
+ * send it to a browser. An image that the operator just sent keeps rendering its local `previewUrl`
+ * directly without re-downloading the uploaded copy from the server.
  */
 export function ImageAttachment({
   url,
   previewUrl,
   name,
-  onLoaded,
 }: {
   url: string | undefined;
   previewUrl?: string | undefined;
   name: string;
-  onLoaded?: () => void;
 }) {
   const shownUrl = previewUrl ?? url;
 
@@ -50,13 +48,10 @@ export function ImageAttachment({
         <img
           src={shownUrl}
           alt={name}
+          loading="lazy"
           decoding="async"
           className="h-56 w-auto min-w-24 max-w-full rounded-2xl border bg-muted object-contain"
         />
-        {/* The hidden copy loads the server's image behind the preview. */}
-        {previewUrl !== undefined && url !== undefined && (
-          <img src={url} alt="" hidden onLoad={onLoaded} />
-        )}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
@@ -68,6 +63,7 @@ export function ImageAttachment({
           <img
             src={shownUrl}
             alt={name}
+            decoding="async"
             className="max-h-[calc(100dvh-4rem)] max-w-full rounded-2xl object-contain"
           />
         </DialogClose>
@@ -86,12 +82,10 @@ export function MessageAttachments({
   message,
   previews = [],
   sending = false,
-  onPreviewLoaded,
 }: {
   message: Message;
   previews?: ReadonlyArray<string | undefined>;
   sending?: boolean;
-  onPreviewLoaded?: (fileIndex: number) => void;
 }) {
   if (message.attachments.length === 0) {
     return null;
@@ -118,7 +112,6 @@ export function MessageAttachments({
               url={url}
               previewUrl={previews[index]}
               name={attachment.name}
-              onLoaded={() => onPreviewLoaded?.(index)}
             />
           );
         }

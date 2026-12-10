@@ -1,4 +1,4 @@
-import type { PullRequest } from "@clots/contracts";
+import type { PullRequestSummary } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Check } from "lucide-react-native";
@@ -34,7 +34,7 @@ const REVIEW_TEXTS = {
  * Tells whether the operator can review the pull request. GitHub does not take a review of one's
  * own pull request, and a merged or closed one has nothing left to review.
  */
-export const reviewAllowed = (pullRequest: PullRequest) =>
+export const reviewAllowed = (pullRequest: PullRequestSummary) =>
   pullRequest.state === "open" && !pullRequest.viewerIsAuthor;
 
 /**

@@ -152,7 +152,7 @@ func main() {
 		}()
 	}
 
-	tlsListener := tls.NewListener(listener, &tls.Config{GetCertificate: client.GetCertificate})
+	tlsListener := tls.NewListener(listener, newTLSConfig(client.GetCertificate))
 	serveErrCh := make(chan error, 1)
 	go func() {
 		serveErrCh <- httpsServer.Serve(tlsListener)
@@ -174,11 +174,37 @@ func main() {
 	}
 }
 
+// newTLSConfig enables HTTP/2 negotiation on the Tailscale HTTPS listener for header compression
+// and multiplexing. WebSockets stay on HTTP/1.1 because the Go HTTP/2 server does not advertise
+// SETTINGS_ENABLE_CONNECT_PROTOCOL (RFC 8441) by default, so a browser opens a separate HTTP/1.1
+// connection for each upgrade, and "http/1.1" must stay in NextProtos for that connection.
+// GODEBUG=http2xconnect=1 turns the setting on, and httputil.ReverseProxy does not upgrade an
+// HTTP/2 extended CONNECT, so keep it off.
+func newTLSConfig(getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *tls.Config {
+	return &tls.Config{
+		GetCertificate: getCertificate,
+		NextProtos:     []string{"h2", "http/1.1"},
+	}
+}
+
+// newProxyTransport clones http.DefaultTransport with DisableCompression so loopback requests
+// without Accept-Encoding do not trigger redundant gzip and gunzip between server and sidecar.
+// Caller-supplied Accept-Encoding and upstream Content-Encoding headers still pass through.
+func newProxyTransport() *http.Transport {
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport := base.Clone()
+		transport.DisableCompression = true
+		return transport
+	}
+	return &http.Transport{DisableCompression: true}
+}
+
 // newReverseProxy builds the loopback reverse proxy. Using Rewrite instead of the deprecated
 // NewSingleHostReverseProxy strips spoofed X-Forwarded-* headers while preserving the Host header
 // that the clots server's OriginCheck validates.
 func newReverseProxy(upstream *url.URL) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
+		Transport: newProxyTransport(),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(upstream)
 			pr.Out.Host = pr.In.Host

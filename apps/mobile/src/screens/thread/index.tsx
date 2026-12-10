@@ -180,10 +180,14 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
    * open. A bot that the operator marks unread keeps the mark, because its status does not change.
    */
   useMountEffect(() => {
-    void client.readBot(bot.id);
-
     const openBot = () => client.bots.get().find((candidate) => candidate.id === bot.id);
-    let previousStatus = openBot()?.status;
+    const initial = openBot() ?? bot;
+    // Only mark read when the bot is actually unread so opening a read thread does not broadcast WatchBots.
+    if (initial.unread) {
+      void client.readBot(bot.id);
+    }
+
+    let previousStatus: BotSummary["status"] | undefined = initial.status;
 
     return client.bots.subscribe(() => {
       const current = openBot();

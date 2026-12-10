@@ -36,35 +36,67 @@ interface GitHubRelease {
   readonly assets: ReadonlyArray<{ readonly name: string; readonly browser_download_url: string }>;
 }
 
-let lastCheck: { readonly at: number; readonly release: Release | undefined } | undefined;
+let lastCheck:
+  { readonly at: number; readonly release: Release; readonly etag: string | undefined } | undefined;
 
 /** The check that runs now, which every caller that asks during it shares. */
 let runningCheck: Promise<Release | undefined> | undefined;
 
+/** Clears the cached GitHub release metadata and ETag. */
+export const clearReleaseCache = () => {
+  lastCheck = undefined;
+  runningCheck = undefined;
+};
+
 /** Asks GitHub for the latest release. Returns `undefined` when GitHub does not answer. */
 const checkLatestRelease = async (): Promise<Release | undefined> => {
-  const release = await fetch(LATEST_RELEASE_URL, {
-    headers: { "User-Agent": "clots", Accept: "application/vnd.github+json" },
-  })
-    .then((response) => (response.ok ? (response.json() as Promise<GitHubRelease>) : undefined))
-    .then((found) =>
-      found === undefined
-        ? undefined
-        : {
-            version: found.tag_name.replace(/^v/, ""),
-            url: found.html_url,
-            bundleUrl: found.assets.find((asset) => asset.name === `${BUNDLE_NAME}.tar.gz`)
-              ?.browser_download_url,
-          },
-    )
-    .catch(() => undefined);
+  const previous = lastCheck;
+  const headers: Record<string, string> = {
+    "User-Agent": "clots",
+    Accept: "application/vnd.github+json",
+  };
 
-  // A failed check is not kept, so the next ask tries GitHub again.
-  if (release !== undefined) {
-    lastCheck = { at: Date.now(), release };
+  if (previous?.etag !== undefined) {
+    headers["If-None-Match"] = previous.etag;
   }
 
-  return release;
+  try {
+    const response = await fetch(LATEST_RELEASE_URL, { headers });
+
+    // A 304 response carries no body and does not count against GitHub's unauthenticated rate limit.
+    if (response.status === 304 && previous !== undefined) {
+      lastCheck = {
+        at: Date.now(),
+        release: previous.release,
+        etag: response.headers.get("etag") ?? previous.etag,
+      };
+
+      return previous.release;
+    }
+
+    // A failed check is not kept, so the next ask tries GitHub again.
+    if (!response.ok) {
+      return undefined;
+    }
+
+    const found = (await response.json()) as GitHubRelease;
+    const release: Release = {
+      version: found.tag_name.replace(/^v/, ""),
+      url: found.html_url,
+      bundleUrl: found.assets.find((asset) => asset.name === `${BUNDLE_NAME}.tar.gz`)
+        ?.browser_download_url,
+    };
+
+    lastCheck = {
+      at: Date.now(),
+      release,
+      etag: response.headers.get("etag") ?? undefined,
+    };
+
+    return release;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Finds the latest release, with at most one call to GitHub per check interval. */

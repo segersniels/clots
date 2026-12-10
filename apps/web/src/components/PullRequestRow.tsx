@@ -8,7 +8,7 @@ import {
   isSamePullRequest,
   openPullRequest,
   useOpenPullRequest,
-  usePullRequest,
+  usePullRequestSummary,
 } from "../pull-requests.ts";
 import { Collapse } from "./Collapse.tsx";
 import { Markdown } from "./Markdown.tsx";
@@ -29,7 +29,7 @@ import { Avatar } from "./PullRequestThread.tsx";
  * files and the review buttons in place. A click on the rest opens the pull request in the right pane.
  */
 export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: PullRequestRef }) {
-  const state = usePullRequest(botId, pullRef);
+  const state = usePullRequestSummary(botId, pullRef);
   const [hideTests] = useHideTests();
   const [expanded, setExpanded] = useState(false);
   const openPull = useOpenPullRequest();
@@ -39,7 +39,7 @@ export function PullRequestRow({ botId, pullRef }: { botId: BotId; pullRef: Pull
     return null;
   }
 
-  const { pull } = state;
+  const pull = state.summary;
   const { files, additions, deletions } = shownFiles(pull, hideTests);
 
   const inPane =

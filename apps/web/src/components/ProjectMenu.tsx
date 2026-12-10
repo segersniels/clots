@@ -18,7 +18,7 @@ import {
   PencilIcon,
   UserRoundPlusIcon,
 } from "lucide-react";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import {
   AlertDialog,
@@ -42,7 +42,11 @@ import { Button } from "@/components/ui/button";
 import { openPreferences } from "@/lib/preferences-page.ts";
 
 import { client, servers, useStore } from "../client.ts";
-import { NewBotDialog } from "./CreateDialog.tsx";
+
+/** Loaded on first open so bot creation UI stays out of initial sidebar load. */
+const NewBotDialog = lazy(() =>
+  import("./CreateDialog.tsx").then((module) => ({ default: module.NewBotDialog })),
+);
 
 /** Keeps the item icons quieter than the labels, as in the other menus. */
 const ICON = "text-muted-foreground";
@@ -134,6 +138,12 @@ export function ProjectMenu({
   const [deleteFrom, setDeleteFrom] = useState<string | null>(null);
   const deleteTarget = deleteFrom ?? memberServers[0] ?? "";
   const [creatingBot, setCreatingBot] = useState(false);
+  // Stays mounted after first open so the dialog's closing transition runs cleanly.
+  const [creatingBotLoaded, setCreatingBotLoaded] = useState(false);
+  if (creatingBot && !creatingBotLoaded) {
+    setCreatingBotLoaded(true);
+  }
+
   // The menu closes after the dialog opens, so it must leave the focus in the dialog's name field.
   const openingDialog = useRef(false);
 
@@ -204,7 +214,11 @@ export function ProjectMenu({
         </ContextMenuContent>
       </ContextMenu>
 
-      <NewBotDialog open={creatingBot} onOpenChange={setCreatingBot} projectId={project.id} />
+      {creatingBotLoaded && (
+        <Suspense fallback={null}>
+          <NewBotDialog open={creatingBot} onOpenChange={setCreatingBot} projectId={project.id} />
+        </Suspense>
+      )}
 
       <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
         <AlertDialogContent size="sm">

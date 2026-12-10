@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { ClotsConfig } from "../config.ts";
 import { MigrationsLayer } from "../persistence/Migrations.ts";
-import { BotRepository } from "./BotRepository.ts";
+import { BotRepository, searchSnippet } from "./BotRepository.ts";
 
 const newScout = { name: "Scout", instructions: "", color: "blue", shape: "drop" } as const;
 const newAtlas = { ...newScout, name: "Atlas" };
@@ -167,6 +167,51 @@ test("the message search finds word starts in conversation messages only, and fo
   expect(afterDelete.map((hit) => [hit.text, hit.sequence])).toEqual([
     ["Engine warnings are gone.", 1],
   ]);
+});
+
+test("the message search returns compact snippets around the match instead of multi-KB messages", async () => {
+  const filler = "background log line without the searched word\n".repeat(200);
+  const multiLine = `${filler}## **Deploy** the release artifact today\n${filler}`;
+  const singleLine = `${"word ".repeat(800)}needle in a giant single-line payload ${"tail ".repeat(800)}`;
+
+  const [multiHits, singleHits] = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const scout = yield* bots.create(newScout);
+
+      yield* bots.appendMessage(scout.id, "assistant", multiLine);
+      yield* bots.appendMessage(scout.id, "assistant", singleLine);
+
+      return [
+        yield* bots.searchMessages("deploy", 10),
+        yield* bots.searchMessages("needle", 10),
+      ] as const;
+    }),
+  );
+
+  expect(multiHits).toHaveLength(1);
+  expect(multiHits[0]!.text).toBe("## **Deploy** the release artifact today");
+  expect(multiHits[0]!.text.length).toBeLessThanOrEqual(280);
+
+  expect(singleHits).toHaveLength(1);
+  expect(singleHits[0]!.text).toContain("needle in a giant single-line payload");
+  expect(singleHits[0]!.text.startsWith("…")).toBe(true);
+  expect(singleHits[0]!.text.endsWith("…")).toBe(true);
+  expect(singleHits[0]!.text.length).toBeLessThanOrEqual(280);
+
+  // Keep enough context before the match so client-side matchLine does not produce a double ellipsis.
+  expect(searchSnippet(singleLine, "needle").indexOf("needle")).toBeGreaterThan(36);
+});
+
+test("a search snippet prefers the line with the first word of the query, which the client highlights", () => {
+  const filler = "background log line without the searched words\n".repeat(10);
+  const text = `${filler}alpha planning session\nbeta shipped the fix`;
+
+  expect(searchSnippet(text, "beta alpha")).toBe("beta shipped the fix");
+
+  // A long line keeps the first word in view, although another word comes earlier.
+  const longLine = `alpha ${"word ".repeat(100)}beta shipped the fix`;
+  expect(searchSnippet(`${longLine}\ngamma`, "beta gamma")).toContain("beta shipped the fix");
 });
 
 test("a trace keeps its steps, and the bot list shows the last message before it", async () => {

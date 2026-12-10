@@ -4,6 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { findAttachmentFile, removeAbandonedUploads, saveAttachment } from "./Attachments.ts";
 import { BotRepository } from "./BotRepository.ts";
+import { fileContentType, withConditionalNotModified } from "./ConditionalResponse.ts";
 
 const notFound = HttpServerResponse.empty({ status: 404 });
 
@@ -86,7 +87,7 @@ const readBoundedBody = <E>(
 const GetAttachmentRoute = HttpRouter.add(
   "GET",
   `${ATTACHMENTS_PATH}/:botId/:attachmentId`,
-  Effect.gen(function* () {
+  Effect.fn(function* (request) {
     const bots = yield* BotRepository;
     const { botId, attachmentId } = yield* HttpRouter.params;
 
@@ -106,8 +107,12 @@ const GetAttachmentRoute = HttpRouter.add(
 
     // An attachment id names one file that never changes, so the browser keeps it and a remount shows it at once.
     return yield* HttpServerResponse.file(filePath, {
+      contentType: fileContentType(filePath),
       headers: { "cache-control": "private, max-age=31536000, immutable" },
-    }).pipe(Effect.orElseSucceed(() => notFound));
+    }).pipe(
+      Effect.map((response) => withConditionalNotModified(request, response)),
+      Effect.orElseSucceed(() => notFound),
+    );
   }),
 );
 

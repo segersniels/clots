@@ -1,4 +1,4 @@
-import type { GitHubPerson, PullRequest } from "@clots/contracts";
+import type { GitHubPerson, PullRequestSummary } from "@clots/contracts";
 import { Image } from "expo-image";
 import { CircleCheck, CircleX } from "lucide-react-native";
 import { View, type ViewStyle } from "react-native";
@@ -18,7 +18,7 @@ const CHECKS_LABELS = {
  * Shows the checks of a pull request as one icon, as on desktop: a green tick, a red cross or a
  * spinner. A merged pull request shows a "Merged" pill instead, because its checks no longer matter.
  */
-export function ChecksIcon({ pullRequest }: { pullRequest: PullRequest }) {
+export function ChecksIcon({ pullRequest }: { pullRequest: PullRequestSummary }) {
   const success = useCssVariable("--success");
   const destructive = useCssVariable("--destructive");
   const mutedForeground = useCssVariable("--muted-foreground");
