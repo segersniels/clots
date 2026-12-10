@@ -89,6 +89,9 @@ export const fileContentType = (path: string) => Bun.file(path).type;
  * Evaluates `If-None-Match` and `If-Modified-Since` against `response`'s `ETag` and `Last-Modified`.
  * Returns `304 Not Modified` when the client's cached representation is still current, or `response`
  * unchanged otherwise. Follows RFC 9110 §13.1.3 by ignoring `If-Modified-Since` when `If-None-Match` is present.
+ *
+ * This module copies `matchesIfNoneMatch`, `isModifiedSince` and `notModifiedHeaders` from Effect's
+ * `effect/src/http/HttpStaticServer.ts`, because Effect does not export them. Keep the two in sync.
  */
 export const withConditionalNotModified = (
   request: HttpServerRequest.HttpServerRequest,
