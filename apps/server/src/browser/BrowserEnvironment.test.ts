@@ -66,5 +66,5 @@ test("browser environment caps stream dimensions to logical viewport pixels", ()
   expect(env.AGENT_BROWSER_STREAM_PORT).toBe("9333");
   expect(env.AGENT_BROWSER_STREAM_QUALITY).toBe("65");
   expect(env.AGENT_BROWSER_STREAM_MAX_WIDTH).toBe(String(SCREEN_SIZE.width));
-  expect(env.AGENT_BROWSER_STREAM_MAX_HEIGHT).toBe(String(SCREEN_SIZE.width));
+  expect(env.AGENT_BROWSER_STREAM_MAX_HEIGHT).toBe(String(SCREEN_SIZE.height));
 });
