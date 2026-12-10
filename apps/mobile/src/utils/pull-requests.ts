@@ -1,13 +1,12 @@
 import "expo-sqlite/localStorage/install";
 
-import { makeStore, type Servers } from "@clots/client-runtime";
+import {
+  makePullRequestCache,
+  makeStore,
+  type PullRequestCache,
+  type Servers,
+} from "@clots/client-runtime";
 import type { BotId, PullRequest, PullRequestRef } from "@clots/contracts";
-
-/** What the phone knows of a pull request: the last copy from GitHub, and why the last load failed. */
-export interface PullRequestState {
-  readonly pullRequest: PullRequest | null;
-  readonly error: string | null;
-}
 
 /**
  * Names a pull request in a route and in the cache, such as `segersniels/clots/5219`. It has no `#`,
@@ -23,41 +22,44 @@ export const pullRequestRefOf = (key: string): PullRequestRef => {
 };
 
 /**
- * The pull requests that the phone loaded in this run. The row in the thread and the sheet share
- * one copy, so the sheet opens at once with what the row shows, and a review shows on both.
+ * Holds one pull request cache per `Servers` instance. Summaries and full copies share a freshness
+ * TTL so FlatList item unmount/remount on scroll does not re-fetch freshly loaded pull requests.
  */
-const loaded = new Map<string, ReturnType<typeof makeStore<PullRequestState>>>();
+const caches = new WeakMap<Servers, PullRequestCache>();
 
-/** Loads the pull request again from GitHub, through the server of the bot that named it. */
-const load = (client: Servers, botId: BotId, ref: PullRequestRef) => {
-  const store = pullRequestStore(client, botId, ref);
-
-  void client.getPullRequest(botId, ref).then(
-    (pullRequest) => store.set(() => ({ pullRequest, error: null })),
-    (cause: { message?: string }) =>
-      store.set((current) => ({ ...current, error: cause.message ?? "GitHub did not answer." })),
-  );
-};
-
-/**
- * Gives the store of a pull request. The first view that reads it loads it, and each view that
- * opens later loads it again, so the checks and the threads stay current.
- */
-export function pullRequestStore(client: Servers, botId: BotId, ref: PullRequestRef) {
-  const key = pullRequestKey(ref);
-  const known = loaded.get(key);
+const cacheOf = (client: Servers) => {
+  const known = caches.get(client);
   if (known !== undefined) {
     return known;
   }
 
-  const store = makeStore<PullRequestState>({ pullRequest: null, error: null }, () => {
-    load(client, botId, ref);
-
-    return () => {};
+  const cache = makePullRequestCache(client, {
+    fallbackErrorMessage: "GitHub did not answer.",
   });
-  loaded.set(key, store);
+  caches.set(client, cache);
 
-  return store;
+  return cache;
+};
+
+/**
+ * Gives the lightweight summary store for inline pull request rows in a thread. Never fetches
+ * unified diff patches, and avoids re-fetching while fresh across FlatList scroll remounts.
+ */
+export function pullRequestSummaryStore(client: Servers, botId: BotId, ref: PullRequestRef) {
+  return cacheOf(client).summaryStore(botId, ref);
+}
+
+/**
+ * Gives the full pull request store (with diff patches, threads, conversation and reviewers) for
+ * the review sheet screens. Syncs updated summaries back to inline thread rows.
+ */
+export function pullRequestStore(client: Servers, botId: BotId, ref: PullRequestRef) {
+  return cacheOf(client).fullStore(botId, ref);
+}
+
+/** Forces a fresh fetch of the full pull request, bypassing the TTL cache. */
+export function refreshPullRequest(client: Servers, botId: BotId, ref: PullRequestRef) {
+  return cacheOf(client).loadFull(botId, ref, { force: true });
 }
 
 /**
@@ -73,9 +75,27 @@ export async function changePullRequest(
   const pullRequest = await send().catch((cause: { message?: string }) => {
     throw new Error(cause.message ?? "GitHub did not take the change.");
   });
-  pullRequestStore(client, botId, ref).set(() => ({ pullRequest, error: null }));
+  // Ensure the record exists so applying updates both full and summary stores.
+  const cache = cacheOf(client);
+  cache.fullStore(botId, ref);
+  cache.applyFull(ref, pullRequest);
 
   return pullRequest;
+}
+
+/** Optimistically toggles a file's viewed state and sends the lightweight mutation to GitHub. */
+export async function markPullRequestFileViewed(
+  client: Servers,
+  botId: BotId,
+  ref: PullRequestRef,
+  path: string,
+  viewed: boolean,
+) {
+  return cacheOf(client)
+    .markFileViewed(botId, ref, path, viewed)
+    .catch((cause: { message?: string }) => {
+      throw new Error(cause.message ?? "GitHub did not take the change.");
+    });
 }
 
 const HIDE_TESTS_KEY = "clots.pull-request-hide-tests";

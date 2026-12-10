@@ -1,7 +1,7 @@
 import type { BotId, PullRequestRef } from "@clots/contracts";
 import type { MouseEvent, ReactNode } from "react";
 
-import { openPullRequest, usePullRequest } from "../pull-requests.ts";
+import { openPullRequest, usePullRequestSummary } from "../pull-requests.ts";
 
 /**
  * Opens a link to a pull request in the right pane. A click with a modifier key opens it on GitHub
@@ -21,7 +21,7 @@ export function PullRequestLink({
   file?: string | null;
   children: ReactNode;
 }) {
-  const state = usePullRequest(botId, pullRef);
+  const state = usePullRequestSummary(botId, pullRef);
 
   const open = (event: MouseEvent) => {
     const wantsGitHub = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;

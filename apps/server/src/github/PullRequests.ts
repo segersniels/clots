@@ -4,10 +4,33 @@ import {
   type PullRequest,
   type PullRequestConversationItem,
   type PullRequestFile,
+  type PullRequestFileSummary,
   type PullRequestRef,
   type PullRequestReviewComment,
   type PullRequestReviewer,
+  type PullRequestSummary,
 } from "@clots/contracts";
+
+/**
+ * Reads only the metadata and file stats that inline pull request cards and links show, without
+ * fetching unified diff patches, review threads, comments or reviewers. One call reads one page of
+ * 100 files, and `$after` continues at the next page.
+ */
+export const PULL_REQUEST_SUMMARY_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  viewer { login }
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      url title body state headRefName additions deletions createdAt
+      author { login avatarUrl }
+      viewerLatestReview { state }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      files(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { path additions deletions }
+      }
+    }
+  }
+}`;
 
 /**
  * Reads what the review viewer shows in one call. The patches are not in GraphQL, so they come from
@@ -55,6 +78,34 @@ interface GraphQLComment {
   readonly body: string;
   readonly createdAt: string;
   readonly author: GraphQLPerson | null;
+}
+
+/** The answer of `PULL_REQUEST_SUMMARY_QUERY`, as far as inline cards read it. */
+export interface PullRequestSummaryData {
+  readonly viewer: { readonly login: string };
+  readonly repository: {
+    readonly pullRequest: {
+      readonly url: string;
+      readonly title: string;
+      readonly body: string;
+      readonly state: "OPEN" | "CLOSED" | "MERGED";
+      readonly headRefName: string;
+      readonly additions: number;
+      readonly deletions: number;
+      readonly createdAt: string;
+      readonly author: GraphQLPerson | null;
+      readonly viewerLatestReview: { readonly state: string } | null;
+      readonly commits: {
+        readonly nodes: ReadonlyArray<{
+          readonly commit: { readonly statusCheckRollup: { readonly state: string } | null };
+        }>;
+      };
+      readonly files: {
+        readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
+        readonly nodes: ReadonlyArray<PullRequestFileSummary>;
+      };
+    };
+  };
 }
 
 /** The answer of `PULL_REQUEST_QUERY`, as far as the viewer reads it. */
@@ -237,6 +288,36 @@ const toReviewers = (pull: PullRequestData["repository"]["pullRequest"]): PullRe
   return [...reviewers.values()];
 };
 
+/** Builds the lightweight pull request summary that inline cards and links show. */
+export const toPullRequestSummary = (
+  ref: PullRequestRef,
+  data: PullRequestSummaryData,
+): PullRequestSummary => {
+  const pull = data.repository.pullRequest;
+  const author = toPerson(pull.author);
+
+  return {
+    ref,
+    url: pull.url,
+    title: pull.title,
+    body: pull.body,
+    branch: pull.headRefName,
+    state: STATES[pull.state],
+    checks: toChecks(pull.commits.nodes[0]?.commit.statusCheckRollup?.state),
+    additions: pull.additions,
+    deletions: pull.deletions,
+    author,
+    createdAt: Date.parse(pull.createdAt),
+    viewerIsAuthor: author.login === data.viewer.login,
+    viewerReview: VIEWER_REVIEWS[pull.viewerLatestReview?.state ?? ""] ?? null,
+    files: pull.files.nodes.map(({ path, additions, deletions }) => ({
+      path,
+      additions,
+      deletions,
+    })),
+  };
+};
+
 /** Builds the pull request that the clients show from GitHub's two answers. */
 export const toPullRequest = (
   ref: PullRequestRef,
@@ -368,6 +449,44 @@ const refVariables = (ref: PullRequestRef) => ({
   repo: ref.repo,
   number: ref.number,
 });
+
+/**
+ * Reads every page of the files of a summary, and gives the first answer with all the files. The
+ * inline card counts the files and their lines, so a pull request with more than 100 files must
+ * not stop at the first page.
+ */
+export const readPullRequestSummaryPages = async (
+  readPage: (after: string | null) => Promise<PullRequestSummaryData>,
+): Promise<PullRequestSummaryData> => {
+  const first = await readPage(null);
+  const files = [...first.repository.pullRequest.files.nodes];
+  let pageInfo = first.repository.pullRequest.files.pageInfo;
+
+  while (pageInfo.hasNextPage && pageInfo.endCursor !== null) {
+    const next = await readPage(pageInfo.endCursor);
+    files.push(...next.repository.pullRequest.files.nodes);
+    pageInfo = next.repository.pullRequest.files.pageInfo;
+  }
+
+  return {
+    ...first,
+    repository: {
+      pullRequest: { ...first.repository.pullRequest, files: { pageInfo, nodes: files } },
+    },
+  };
+};
+
+/** Reads only the metadata and file stats of a pull request, without patches or threads. */
+export const getPullRequestSummary = async (ref: PullRequestRef) =>
+  toPullRequestSummary(
+    ref,
+    await readPullRequestSummaryPages((after) =>
+      graphql<PullRequestSummaryData>(PULL_REQUEST_SUMMARY_QUERY, {
+        ...refVariables(ref),
+        ...(after === null ? {} : { after }),
+      }),
+    ),
+  );
 
 /** Reads a pull request with its files, threads and conversation. */
 export const getPullRequest = async (ref: PullRequestRef) => {
@@ -533,13 +652,23 @@ export const submitReview = async (
   return getPullRequest(ref);
 };
 
-export const setFileViewed = async (ref: PullRequestRef, path: string, viewed: boolean) => {
+/**
+ * Marks one file of a pull request as viewed or not viewed on GitHub without re-fetching the pull
+ * request and its diff patches.
+ */
+export const markFileViewed = async (ref: PullRequestRef, path: string, viewed: boolean) => {
   const mutation = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
 
   await graphql(
     `mutation($pullRequestId: ID!, $path: String!) { ${mutation}(input: { pullRequestId: $pullRequestId, path: $path }) { clientMutationId } }`,
     { pullRequestId: await pullRequestId(ref), path },
   );
+
+  return { path, viewed };
+};
+
+export const setFileViewed = async (ref: PullRequestRef, path: string, viewed: boolean) => {
+  await markFileViewed(ref, path, viewed);
 
   return getPullRequest(ref);
 };

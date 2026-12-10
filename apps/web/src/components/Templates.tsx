@@ -8,7 +8,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import type { BotTemplate } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
-import { ROW } from "./SearchDialog.tsx";
+import { ROW } from "./search-row.ts";
 
 /** How long the page waits before its character hops, so the hop starts once the page has slid in. */
 const HOP_DELAY_MS = 120;

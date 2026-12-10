@@ -32,14 +32,20 @@ import { LoginBar } from "./LoginBar.tsx";
 /** Is `true` when the operator uses a Mac, where the Command key does what Control does on Linux. */
 const OPERATOR_ON_MAC = navigator.userAgent.includes("Mac");
 
-/** The frame rate of the small preview. The server asks for the same rate when the stream opens. */
-const PREVIEW_FPS = 10;
+/** The frame rate of the small sidebar preview. A low rate keeps preview bandwidth small. */
+const PREVIEW_FPS = 3;
 
 /** The frame rate while the operator controls the page, so that scrolling and typing look smooth. */
 const TAKE_OVER_FPS = 30;
 
-/** The wait before the pane looks again for a browser that the bot has not started yet. */
-const RECONNECT_DELAY_MS = 3000;
+/** The first wait before the pane looks again for a browser that the bot has not started yet. */
+const RECONNECT_MIN_DELAY_MS = 3000;
+
+/** The longest wait between reconnect tries when no browser is running. */
+const RECONNECT_MAX_DELAY_MS = 30_000;
+
+/** The minimum interval between mouse move messages in take-over mode (~30 Hz). */
+const MOUSE_MOVE_INTERVAL_MS = 33;
 
 /** The storage key prefix of the last shape of each bot's page, so the take-over window opens at the right size. */
 const SCREEN_RATIO_KEY = "clots.screenRatio.";
@@ -83,45 +89,110 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
   // Frames in the bot's own page size can arrive while the take-over resets it, and must not change the window.
   const resettingViewport = useRef(false);
 
-  /** Asks the stream for the frame rate that fits: smooth while the operator controls the page. */
-  const sendFrameRate = (opened: WebSocket, controlled: boolean) =>
+  /** Asks the stream for the rate, sharp picture policy, and pause state that fit the current view. */
+  const sendConfig = (opened: WebSocket, controlled: boolean, paused: boolean) =>
     opened.send(
-      JSON.stringify({ type: "config", maxFps: controlled ? TAKE_OVER_FPS : PREVIEW_FPS }),
+      JSON.stringify({
+        type: "config",
+        maxFps: controlled ? TAKE_OVER_FPS : PREVIEW_FPS,
+        sharp: controlled,
+        paused,
+      }),
     );
 
   // The socket opens again after a drop, and the new one must ask for the same frame rate.
   const takeOverNow = useRef(takeOver);
   const screen = useRef<HTMLImageElement>(null);
+  const pendingMouseMove = useRef<{ x: number; y: number } | null>(null);
+  const mouseMoveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastMouseMoveSentAt = useRef(0);
+
+  /** Drops any queued pointer move so clicks and take-over exit do not trail stale motion. */
+  const clearPendingMouseMove = () => {
+    pendingMouseMove.current = null;
+    clearTimeout(mouseMoveTimer.current);
+    mouseMoveTimer.current = undefined;
+  };
 
   // The parent keys the pane by the bot, so one stream serves the pane's whole life.
   useMountEffect(() => {
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = RECONNECT_MIN_DELAY_MS;
+    let waitingForVisible = false;
     // The ack of the last frame that came while the window was hidden. Without it, the browser sends no more frames.
     let heldAck: number | undefined;
 
     const ack = (opened: WebSocket, seq: number) =>
       opened.send(JSON.stringify({ type: "ack", seq }));
 
-    /** Asks for the current page when the window shows again, by sending the ack it held back. */
-    const sendHeldAck = () => {
-      const opened = socket.current;
-      if (document.visibilityState === "hidden" || heldAck === undefined || opened === null) {
+    const scheduleReconnect = () => {
+      if (closed) {
         return;
       }
 
-      if (opened.readyState === WebSocket.OPEN) {
-        ack(opened, heldAck);
+      clearTimeout(retry);
+      retry = undefined;
+
+      // Do not poll `/browser/:botId` while the tab is hidden; resume as soon as it returns.
+      if (document.visibilityState === "hidden") {
+        waitingForVisible = true;
+
+        return;
       }
 
-      heldAck = undefined;
+      const delay = retryDelay;
+      retryDelay = Math.min(retryDelay * 2, RECONNECT_MAX_DELAY_MS);
+      retry = setTimeout(connect, delay);
+    };
+
+    /** Pauses sharp captures and retries while the tab is hidden, and resumes immediately on return. */
+    const onVisibilityChange = () => {
+      const opened = socket.current;
+      const hidden = document.visibilityState === "hidden";
+
+      if (hidden) {
+        if (retry !== undefined) {
+          clearTimeout(retry);
+          retry = undefined;
+          waitingForVisible = true;
+        }
+
+        if (opened?.readyState === WebSocket.OPEN) {
+          opened.send(JSON.stringify({ type: "config", paused: true }));
+        }
+
+        return;
+      }
+
+      if (waitingForVisible) {
+        waitingForVisible = false;
+        retryDelay = RECONNECT_MIN_DELAY_MS;
+        connect();
+
+        return;
+      }
+
+      if (opened?.readyState === WebSocket.OPEN) {
+        opened.send(JSON.stringify({ type: "config", paused: false }));
+
+        if (heldAck !== undefined) {
+          ack(opened, heldAck);
+          heldAck = undefined;
+        }
+      }
     };
 
     const connect = () => {
       heldAck = undefined;
       // A bot of another server streams from its own server.
       const origin = servers.originOf(botId) || window.location.origin;
-      const url = `${origin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${botId}`;
+      const controlled = takeOverNow.current;
+      const query = new URLSearchParams({
+        maxFps: String(controlled ? TAKE_OVER_FPS : PREVIEW_FPS),
+        sharp: controlled ? "1" : "0",
+      });
+      const url = `${origin.replace(/^http/, "ws")}${BROWSER_STREAM_PATH}/${botId}?${query}`;
       const opened = new WebSocket(url);
       opened.binaryType = "arraybuffer";
       socket.current = opened;
@@ -129,9 +200,14 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
       // A frame arrives as two messages: its details as text, then its picture as bytes.
       let details: { seq?: number; metadata: { deviceWidth: number } } | undefined;
       let previous: string | undefined;
-      opened.addEventListener("open", () => sendFrameRate(opened, takeOverNow.current));
+      opened.addEventListener("open", () =>
+        sendConfig(opened, takeOverNow.current, document.visibilityState === "hidden"),
+      );
 
       opened.addEventListener("message", (event) => {
+        // Reset backoff only after a live browser actually answers, since the proxy upgrades even without one.
+        retryDelay = RECONNECT_MIN_DELAY_MS;
+
         if (event.data instanceof ArrayBuffer) {
           // Each picture belongs to the details right before it. A picture without details is dropped.
           const pictureDetails = details;
@@ -200,23 +276,34 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
       });
 
       opened.addEventListener("close", () => {
+        if (socket.current !== opened) {
+          return;
+        }
+
+        socket.current = null;
+        heldAck = undefined;
         setFrame(null);
         setTabs([]);
         setAddress("");
         setNavigations(new Set());
         setStopping(false);
-        if (!closed) {
-          retry = setTimeout(connect, RECONNECT_DELAY_MS);
-        }
+        scheduleReconnect();
       });
     };
-    connect();
-    document.addEventListener("visibilitychange", sendHeldAck);
+
+    if (document.visibilityState === "hidden") {
+      waitingForVisible = true;
+    } else {
+      connect();
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       closed = true;
       clearTimeout(retry);
-      document.removeEventListener("visibilitychange", sendHeldAck);
+      clearPendingMouseMove();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       socket.current?.close();
     };
   });
@@ -226,9 +313,13 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
     setTakeOver(next);
     takeOverNow.current = next;
 
+    if (!next) {
+      clearPendingMouseMove();
+    }
+
     const opened = socket.current;
     if (opened?.readyState === WebSocket.OPEN) {
-      sendFrameRate(opened, next);
+      sendConfig(opened, next, document.visibilityState === "hidden");
     }
   };
 
@@ -273,22 +364,70 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
   };
 
   const send = (message: object) => {
-    if (takeOver && socket.current?.readyState === WebSocket.OPEN) {
+    if (takeOverNow.current && socket.current?.readyState === WebSocket.OPEN) {
       socket.current.send(JSON.stringify(message));
     }
   };
 
-  const sendMouse = (eventType: string, event: MouseEvent<HTMLImageElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-
+  /** Sends one pointer move event and records when it went out for coalescing. */
+  const sendMouseMove = (point: { x: number; y: number }) => {
+    lastMouseMoveSentAt.current = performance.now();
     send({
       type: "input_mouse",
-      eventType,
-      x: Math.round(((event.clientX - bounds.left) / bounds.width) * pageWidth),
-      y: Math.round(((event.clientY - bounds.top) / bounds.height) * (pageWidth / frameRatio)),
+      eventType: "mouseMoved",
+      x: point.x,
+      y: point.y,
       button: "left",
       clickCount: 1,
     });
+  };
+
+  const sendMouse = (eventType: string, event: MouseEvent<HTMLImageElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = Math.round(((event.clientX - bounds.left) / bounds.width) * pageWidth);
+    const y = Math.round(((event.clientY - bounds.top) / bounds.height) * (pageWidth / frameRatio));
+
+    if (eventType !== "mouseMoved") {
+      clearPendingMouseMove();
+      send({
+        type: "input_mouse",
+        eventType,
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+
+      return;
+    }
+
+    if (!takeOverNow.current) {
+      return;
+    }
+
+    // Coalesce raw pointer moves to ~30 Hz so high-refresh displays do not flood the socket.
+    const elapsed = performance.now() - lastMouseMoveSentAt.current;
+    if (elapsed >= MOUSE_MOVE_INTERVAL_MS && mouseMoveTimer.current === undefined) {
+      sendMouseMove({ x, y });
+
+      return;
+    }
+
+    pendingMouseMove.current = { x, y };
+    if (mouseMoveTimer.current === undefined) {
+      mouseMoveTimer.current = setTimeout(
+        () => {
+          mouseMoveTimer.current = undefined;
+          const latest = pendingMouseMove.current;
+          pendingMouseMove.current = null;
+
+          if (latest !== null) {
+            sendMouseMove(latest);
+          }
+        },
+        Math.max(0, MOUSE_MOVE_INTERVAL_MS - elapsed),
+      );
+    }
   };
 
   /** Scrolls the page under the pointer, as the wheel or the trackpad does in a browser. */

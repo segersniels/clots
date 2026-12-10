@@ -1,4 +1,8 @@
-import { makeStore } from "@clots/client-runtime";
+import {
+  makePullRequestCache,
+  makeStore,
+  type PullRequestLoadOptions,
+} from "@clots/client-runtime";
 import type {
   BotId,
   PullRequest,
@@ -7,15 +11,6 @@ import type {
 } from "@clots/contracts";
 
 import { client, useStore } from "./client.ts";
-
-/** What a view knows of a pull request: nothing yet, the pull request, or why it could not load. */
-type PullRequestState =
-  | { readonly status: "loading" }
-  | { readonly status: "loaded"; readonly pull: PullRequest }
-  | { readonly status: "failed"; readonly message: string };
-
-/** Holds one store per pull request, so the row and the window of a pull request show the same state. */
-const stores = new Map<string, ReturnType<typeof makeStore<PullRequestState>>>();
 
 const keyOf = (ref: PullRequestRef) => `${ref.owner}/${ref.repo}#${ref.number}`;
 
@@ -28,35 +23,28 @@ const messageOf = (error: unknown) =>
     ? error.message
     : "This server can not read pull requests yet.";
 
-/** Asks the bot's server for the pull request again, and keeps the shown one while the answer comes. */
-export const loadPullRequest = (botId: BotId, ref: PullRequestRef) => {
-  const store = storeOf(botId, ref);
+/**
+ * Coordinates pull request summaries (for inline cards and links) and full pull requests (loaded
+ * lazily when the right pane opens) with a freshness window across remounts.
+ */
+const cache = makePullRequestCache(client, {
+  fallbackErrorMessage: "This server can not read pull requests yet.",
+});
 
-  void client.getPullRequest(botId, ref).then(
-    (pull) => store.set(() => ({ status: "loaded", pull })),
-    (error: unknown) =>
-      store.set((current) =>
-        current.status === "loaded" ? current : { status: "failed", message: messageOf(error) },
-      ),
-  );
-};
+/** Asks the bot's server for the full pull request, keeping the shown one while the answer comes. */
+export const loadPullRequest = (
+  botId: BotId,
+  ref: PullRequestRef,
+  options?: PullRequestLoadOptions,
+) => cache.loadFull(botId, ref, options);
 
-const storeOf = (botId: BotId, ref: PullRequestRef) => {
-  const key = keyOf(ref);
-  const existing = stores.get(key);
-  if (existing !== undefined) {
-    return existing;
-  }
+/** Follows the lightweight summary of a pull request for inline cards and links without fetching diffs. */
+export const usePullRequestSummary = (botId: BotId, ref: PullRequestRef) =>
+  useStore(cache.summaryStore(botId, ref));
 
-  const store = makeStore<PullRequestState>({ status: "loading" });
-  stores.set(key, store);
-  loadPullRequest(botId, ref);
-
-  return store;
-};
-
-/** Follows a pull request that a bot named. The first view of it loads it. */
-export const usePullRequest = (botId: BotId, ref: PullRequestRef) => useStore(storeOf(botId, ref));
+/** Follows the full pull request (diffs, threads and conversation) for the right pane. */
+export const usePullRequest = (botId: BotId, ref: PullRequestRef) =>
+  useStore(cache.fullStore(botId, ref));
 
 /**
  * Runs a write on GitHub and shows the pull request that it answers with. A failed write rejects with
@@ -64,9 +52,20 @@ export const usePullRequest = (botId: BotId, ref: PullRequestRef) => useStore(st
  */
 export const writePullRequest = (ref: PullRequestRef, write: Promise<PullRequest>) =>
   write.then(
-    (pull) => stores.get(keyOf(ref))?.set(() => ({ status: "loaded", pull })),
+    (pull) => cache.applyFull(ref, pull),
     (error: unknown) => Promise.reject(new Error(messageOf(error))),
   );
+
+/** Optimistically toggles a file's viewed flag and sends the lightweight mutation to GitHub. */
+export const markPullRequestFileViewed = (
+  botId: BotId,
+  ref: PullRequestRef,
+  path: string,
+  viewed: boolean,
+) =>
+  cache
+    .markFileViewed(botId, ref, path, viewed)
+    .catch((error: unknown) => Promise.reject(new Error(messageOf(error))));
 
 /** A comment on lines of the diff that waits for the operator's next review. */
 export type PendingComment = PullRequestReviewComment & { readonly id: string };

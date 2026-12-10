@@ -2,7 +2,7 @@ import { RPC_PATH, ClotsRpcs } from "@clots/contracts";
 import { BunHttpServer } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Duration, Effect, Layer } from "effect";
-import { HttpRouter, HttpStaticServer } from "effect/http";
+import { HttpMiddleware, HttpRouter, HttpStaticServer } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -56,6 +56,40 @@ const RpcLayer = RpcServer.layer(ClotsRpcs).pipe(
   Layer.provide(RpcSerialization.layerJson),
 );
 
+/** Cache lifetime for Vite's content-hashed files under `/assets/`. */
+const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+
+/**
+ * Compresses eligible HTTP responses using the client's `Accept-Encoding` preference.
+ * Prefers `zstd` and `br` over `gzip` and `deflate`, adds `Vary: Accept-Encoding`, and skips
+ * WebSocket upgrades, `206` ranges, `304` responses, and already-compressed media.
+ */
+export const CompressionLayer = HttpRouter.middleware(
+  HttpMiddleware.compression({ algorithms: ["zstd", "br", "gzip", "deflate"] }),
+  { global: true },
+);
+
+/**
+ * Serves the built web client from `webRoot`.
+ * Vite content-hashes files under `/assets/`, so browsers can keep them without revalidating.
+ * Everything else (`index.html`, SPA fallback, `icon.svg`, `manifest.webmanifest`) stays
+ * `no-cache` so clients pick up a new build right away instead of running an old one.
+ */
+export const makeWebLayer = (webRoot: string) =>
+  Layer.mergeAll(
+    HttpStaticServer.layer({
+      root: join(webRoot, "assets"),
+      prefix: "/assets",
+      index: undefined,
+      cacheControl: IMMUTABLE_CACHE_CONTROL,
+    }),
+    HttpStaticServer.layer({
+      root: webRoot,
+      spa: true,
+      cacheControl: "no-cache",
+    }),
+  );
+
 /** Serves the built web client. The server also runs without a build, for example behind `vite dev`. */
 const WebLayer = Layer.unwrap(
   Effect.gen(function* () {
@@ -64,8 +98,7 @@ const WebLayer = Layer.unwrap(
       return Layer.empty;
     }
 
-    // Without this header, a browser decides alone how long the page stays fresh, and a client can run an old build for hours after an update.
-    return HttpStaticServer.layer({ root: webRoot, spa: true, cacheControl: "no-cache" });
+    return makeWebLayer(webRoot);
   }),
 );
 
@@ -95,6 +128,7 @@ export const ServerLayer = Layer.unwrap(
         BotFileRouteLayer,
         ServerRouteLayer,
         WebLayer,
+        CompressionLayer,
         OriginCheckLayer,
       ),
       { disableLogger: true },

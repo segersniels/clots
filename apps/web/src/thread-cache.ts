@@ -9,25 +9,50 @@ const CACHED_MESSAGES = 50;
 /** The most characters that the cache of one thread takes, so the threads do not fill the storage. */
 const THREAD_CACHE_LIMIT = 200_000;
 
-/** Reads the messages that the thread showed before the app closed. A missing cache or a blocked storage gives `null`. */
-export function readCachedThread(botId: BotId): ReadonlyArray<Message> | null {
+/** The cached messages of one thread, and the time at which they were current with the server. */
+export interface CachedThread {
+  readonly messages: ReadonlyArray<Message>;
+  readonly savedAt: number;
+}
+
+/** Reads the messages that the thread showed before the app closed. A missing, invalid or blocked storage gives `null`. */
+export function readCachedThread(botId: BotId): CachedThread | null {
   try {
     const cached = localStorage.getItem(THREAD_CACHE_KEY + botId);
+    if (cached === null) {
+      return null;
+    }
 
-    return cached === null ? null : (JSON.parse(cached) as ReadonlyArray<Message>);
+    const parsed: unknown = JSON.parse(cached);
+
+    // An earlier version stored only the messages. Their age is unknown, so they show but the thread does not resume from them.
+    if (Array.isArray(parsed)) {
+      return { messages: parsed as ReadonlyArray<Message>, savedAt: 0 };
+    }
+
+    const cache = parsed as Partial<CachedThread> | null;
+    if (!Array.isArray(cache?.messages) || typeof cache.savedAt !== "number") {
+      return null;
+    }
+
+    return { messages: cache.messages, savedAt: cache.savedAt };
   } catch {
     return null;
   }
 }
 
-/** Keeps the last page of a thread for the next start. Long messages make it keep fewer. A full or blocked storage only loses the cache. */
+/**
+ * Keeps the last page of a synced thread for the next start, with the time of the save. Long
+ * messages make it keep fewer. A full or blocked storage only loses the cache.
+ */
 export function saveCachedThread(botId: BotId, messages: ReadonlyArray<Message>) {
+  const savedAt = Date.now();
   let kept = messages.slice(-CACHED_MESSAGES);
-  let text = JSON.stringify(kept);
+  let text = JSON.stringify({ messages: kept, savedAt } satisfies CachedThread);
 
   while (text.length > THREAD_CACHE_LIMIT && kept.length > 1) {
     kept = kept.slice(Math.ceil(kept.length / 2));
-    text = JSON.stringify(kept);
+    text = JSON.stringify({ messages: kept, savedAt } satisfies CachedThread);
   }
 
   try {

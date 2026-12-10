@@ -23,10 +23,16 @@ export const PullRequestComment = Schema.Struct({
 });
 export type PullRequestComment = typeof PullRequestComment.Type;
 
-export const PullRequestFile = Schema.Struct({
+/** A file changed by a pull request, without its diff patch or viewed state. */
+export const PullRequestFileSummary = Schema.Struct({
   path: Schema.String,
   additions: Schema.Number,
   deletions: Schema.Number,
+});
+export type PullRequestFileSummary = typeof PullRequestFileSummary.Type;
+
+export const PullRequestFile = Schema.Struct({
+  ...PullRequestFileSummary.fields,
   /** The unified diff of the file. GitHub sends none for a binary or a very large file. */
   patch: Schema.NullOr(Schema.String),
   /** The operator marked the file as viewed on GitHub. */
@@ -94,7 +100,11 @@ export const PullRequestReviewComment = Schema.Struct({
 });
 export type PullRequestReviewComment = typeof PullRequestReviewComment.Type;
 
-export const PullRequest = Schema.Struct({
+/**
+ * The metadata and file stats of a pull request shown by inline cards and links, without unified
+ * diff patches, review threads, conversation comments or reviewers.
+ */
+export const PullRequestSummary = Schema.Struct({
   ref: PullRequestRef,
   url: Schema.String,
   title: Schema.String,
@@ -114,6 +124,13 @@ export const PullRequest = Schema.Struct({
   viewerIsAuthor: Schema.Boolean,
   /** The latest review of the operator that approved or requested changes. */
   viewerReview: Schema.NullOr(Schema.Literals(["approved", "changes_requested"])),
+  /** The changed files with their paths and line counts, without patches. */
+  files: Schema.Array(PullRequestFileSummary),
+});
+export type PullRequestSummary = typeof PullRequestSummary.Type;
+
+export const PullRequest = Schema.Struct({
+  ...PullRequestSummary.fields,
   files: Schema.Array(PullRequestFile),
   threads: Schema.Array(PullRequestThread),
   /** The comments and reviews with a body, oldest first. */

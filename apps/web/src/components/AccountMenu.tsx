@@ -11,7 +11,7 @@ import {
   SunIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { client, isDesktopLocal, servers, useStore } from "@/client.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -28,14 +28,18 @@ import {
   type UsageLevel,
 } from "@clots/client-runtime";
 import { Collapse } from "./Collapse.tsx";
-import { PreferencesDialog } from "./Preferences.tsx";
+
+/** Loaded on first open so settings screens and QR code generation stay out of the initial bundle. */
+const PreferencesDialog = lazy(() =>
+  import("./Preferences.tsx").then((module) => ({ default: module.PreferencesDialog })),
+);
 
 /** The look of a row in the account menu: the plan row and Preferences. */
 const MENU_ROW =
   "flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-left outline-none transition-[background-color,box-shadow] duration-150 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/40";
 
-/** How often the client asks for the usage. The server asks Claude Code at most once a minute. */
-const CHECK_INTERVAL_MS = 60_000;
+/** How often the client refreshes account usage in the background while visible. Opening the menu also refreshes at once. */
+const CHECK_INTERVAL_MS = 5 * 60_000;
 
 /**
  * Lists the servers that onboarding adds. The desktop app opens its own page with an `?addServer=`
@@ -70,7 +74,7 @@ const THEMES: ReadonlyArray<{ value: Theme; label: string; icon: LucideIcon }> =
 const shortLabel = (window: UsageWindow) =>
   window.kind === "session" ? "this session" : meterLabel(window).replace(/^This/, "this");
 
-/** Asks the server for its account and usage when it mounts, and again each minute while `poll` is set. */
+/** Asks the server for its account and usage when it mounts, and again every 5 minutes while `poll` is set and the tab is visible. */
 function AccountRequest({
   poll,
   onAccount,
@@ -80,15 +84,47 @@ function AccountRequest({
 }) {
   useMountEffect(() => {
     const request = () => void client.getAccount().then(onAccount, () => undefined);
-    request();
 
     if (!poll) {
+      request();
+
       return;
     }
 
-    const timer = setInterval(request, CHECK_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastFetchedAt = 0;
 
-    return () => clearInterval(timer);
+    const stop = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+
+    const schedule = () => {
+      stop();
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
+      const remaining = Math.max(0, CHECK_INTERVAL_MS - (Date.now() - lastFetchedAt));
+      timer = setTimeout(fetchNow, remaining);
+    };
+
+    const fetchNow = () => {
+      lastFetchedAt = Date.now();
+      request();
+      schedule();
+    };
+
+    if (document.visibilityState !== "hidden") {
+      fetchNow();
+    }
+
+    document.addEventListener("visibilitychange", schedule);
+
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", schedule);
+    };
   });
 
   return null;
@@ -286,6 +322,12 @@ export function AccountMenu({
 }) {
   const [account, setAccount] = useState<Account>();
   const preferences = useStore(preferencesPlace);
+  // Stays mounted after the first open so closing transitions play cleanly without reloading.
+  const [preferencesLoaded, setPreferencesLoaded] = useState(preferences.open);
+  if (preferences.open && !preferencesLoaded) {
+    setPreferencesLoaded(true);
+  }
+
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [addressToRetry, setAddressToRetry] = useState<string>();
   const [serverMode, setServerMode] = useState<"local" | "remote">();
@@ -422,21 +464,25 @@ export function AccountMenu({
           </button>
         </PopoverContent>
       </Popover>
-      <PreferencesDialog
-        open={preferences.open}
-        onOpenChange={(open) => {
-          if (!open) {
-            closePreferences();
-          }
+      {preferencesLoaded && (
+        <Suspense fallback={null}>
+          <PreferencesDialog
+            open={preferences.open}
+            onOpenChange={(open) => {
+              if (!open) {
+                closePreferences();
+              }
 
-          setAddServerOpen(false);
-          setAddressToRetry(undefined);
-        }}
-        serverMode={serverMode}
-        onRunOnThisMachine={runOnThisMachine}
-        addServerOpen={addServerOpen}
-        {...(addressToRetry === undefined ? {} : { addressToRetry })}
-      />
+              setAddServerOpen(false);
+              setAddressToRetry(undefined);
+            }}
+            serverMode={serverMode}
+            onRunOnThisMachine={runOnThisMachine}
+            addServerOpen={addServerOpen}
+            {...(addressToRetry === undefined ? {} : { addressToRetry })}
+          />
+        </Suspense>
+      )}
       {/* The spinner fades in after a moment, so a fast reconnect shows nothing. The fade stays with reduced motion, so the delay does too. */}
       {connecting && (
         <span className="inline-flex animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]">

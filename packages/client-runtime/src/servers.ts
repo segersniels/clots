@@ -1098,6 +1098,7 @@ export const makeServers = (options: {
     unlink: (key, url) => clientOf(key).unlinkServer(url),
 
     thread: (botId) => forBot(botId).thread(botId),
+    seedThread: (botId, cached, cachedAt) => forBot(botId).seedThread(botId, cached, cachedAt),
     loadOlderMessages: (botId) => forBot(botId).loadOlderMessages(botId),
     readMessages: (botId, place, limit) => forBot(botId).readMessages(botId, place, limit),
     viewBot: (botId, focused) => forBot(botId).viewBot(botId, focused),
@@ -1305,6 +1306,7 @@ export const makeServers = (options: {
     deleteSchedule: (id) => clientOf(scheduleServers.get(id) ?? primaryKey).deleteSchedule(id),
 
     getUpdateInfo: () => primary.getUpdateInfo(),
+    getPullRequestSummary: (botId, ref) => forBot(botId).getPullRequestSummary(botId, ref),
     getPullRequest: (botId, ref) => forBot(botId).getPullRequest(botId, ref),
     replyToPullRequestThread: (botId, ref, threadId, body) =>
       forBot(botId).replyToPullRequestThread(botId, ref, threadId, body),
@@ -1322,6 +1324,8 @@ export const makeServers = (options: {
       forBot(botId).requestPullRequestReviewer(botId, ref, login),
     setPullRequestFileViewed: (botId, ref, path, viewed) =>
       forBot(botId).setPullRequestFileViewed(botId, ref, path, viewed),
+    markPullRequestFileViewed: (botId, ref, path, viewed) =>
+      forBot(botId).markPullRequestFileViewed(botId, ref, path, viewed),
     getAccount: () => primary.getAccount(),
     setRemoteAccess: (enabled) => primary.setRemoteAccess(enabled),
 
@@ -1378,6 +1382,17 @@ export const makeServers = (options: {
       for (const client of clients.values()) {
         client.resubscribe();
       }
+    },
+
+    ensureConnected: (hiddenMs = 0) => {
+      let restarted = false;
+      for (const client of clients.values()) {
+        if (client.ensureConnected(hiddenMs)) {
+          restarted = true;
+        }
+      }
+
+      return restarted;
     },
 
     updateServer: () => primary.updateServer(),

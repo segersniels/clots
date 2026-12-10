@@ -36,7 +36,7 @@ const makeServices = (filename = ":memory:", home = mkdtempSync(join(tmpdir(), "
         ProjectRepository.layer,
         ScheduleRepository.layer,
         PushDevices.layer,
-        Layer.mock(Sidecar, {}),
+        Layer.mock(Sidecar, { status: Effect.succeed({ state: "off" as const }) }),
         Layer.mock(Peers, { ownName: "test", bots: () => [], links: () => [] }),
       ),
     ),
@@ -468,4 +468,20 @@ test("WatchSchedules ignores other bots, notifies runner clones, and suppresses 
   expect(result.scoutSeen).toEqual([[], ["Scout brief"], ["Scout brief"]]);
   // Runner clone got initial [], then ["Scout brief"] once assigned as runner.
   expect(result.runnerSeen).toEqual([[], ["Scout brief"]]);
+});
+
+test("WatchServer advertises pullRequestSummaries support", async () => {
+  const info = await Effect.runPromise(
+    Effect.gen(function* () {
+      const rpc = yield* RpcTest.makeClient(ClotsRpcs);
+      const first = yield* Stream.runHead(Stream.take(rpc.WatchServer(), 1));
+
+      return first;
+    }).pipe(Effect.scoped, Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices())))),
+  );
+
+  expect(info._tag).toBe("Some");
+  if (info._tag === "Some") {
+    expect(info.value.pullRequestSummaries).toBe(true);
+  }
 });

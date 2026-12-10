@@ -14,6 +14,8 @@ export function usePullRequest() {
   const client = useStore(server)!.client;
   const pullRequestRef = pullRequestRefOf(key);
   const state = useStore(pullRequestStore(client, botId, pullRequestRef));
+  const pullRequest = state.status === "loaded" ? state.pull : null;
+  const error = state.status === "failed" ? state.message : null;
 
-  return { client, botId, key, pullRequestRef, ...state };
+  return { client, botId, key, pullRequestRef, pullRequest, error };
 }

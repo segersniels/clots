@@ -1,5 +1,13 @@
 import { botsToNotify, type BotId, type BotSummary } from "@clots/contracts";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+
+import { sendBotNotification } from "./PushNotifications.ts";
+
+const realFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
 
 const bot = (id: string, status: BotSummary["status"], turnEndedAt?: number) =>
   ({ id: id as BotId, status, turnEndedAt }) as BotSummary;
@@ -26,4 +34,68 @@ test("a bot notifies once when it starts to wait for the operator", () => {
 test("a new bot and a server restart notify nobody", () => {
   expect(notified([], [bot("a", "idle", 1), bot("b", "waiting")])).toEqual([]);
   expect(notified([bot("a", "idle", 1)], [bot("a", "idle")])).toEqual([]);
+});
+
+test("sends one shared message payload for multiple devices and returns unregistered tokens", async () => {
+  let sentBody: unknown;
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    sentBody = JSON.parse(String(init?.body));
+
+    return Response.json({
+      data: [{ status: "ok" }, { status: "error", details: { error: "DeviceNotRegistered" } }],
+    });
+  }) as typeof fetch;
+
+  const summary = {
+    id: "bot-1" as BotId,
+    name: "Inbox",
+    statusLine: "Finished triaging mail",
+  } as BotSummary;
+
+  const gone = await sendBotNotification(["token-1", "token-2"], summary, 3);
+
+  expect(sentBody).toEqual([
+    {
+      to: ["token-1", "token-2"],
+      title: "Inbox",
+      body: "Finished triaging mail",
+      sound: "default",
+      badge: 3,
+      data: { botId: "bot-1" },
+      collapseId: "bot-1",
+      tag: "bot-1",
+    },
+  ]);
+  expect(gone).toEqual(["token-2"]);
+});
+
+test("keeps a single string recipient when notifying one device", async () => {
+  let sentBody: unknown;
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    sentBody = JSON.parse(String(init?.body));
+
+    return Response.json({ data: [{ status: "ok" }] });
+  }) as typeof fetch;
+
+  const summary = {
+    id: "bot-1" as BotId,
+    name: "Inbox",
+    statusLine: "Waiting for approval",
+  } as BotSummary;
+
+  const gone = await sendBotNotification(["token-1"], summary, 1);
+
+  expect(sentBody).toEqual([
+    {
+      to: "token-1",
+      title: "Inbox",
+      body: "Waiting for approval",
+      sound: "default",
+      badge: 1,
+      data: { botId: "bot-1" },
+      collapseId: "bot-1",
+      tag: "bot-1",
+    },
+  ]);
+  expect(gone).toEqual([]);
 });

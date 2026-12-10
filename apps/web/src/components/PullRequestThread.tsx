@@ -32,7 +32,15 @@ export function Avatar({ person, size = 18 }: { person: GitHubPerson; size?: 16 
     );
   }
 
-  return <img src={person.avatarUrl} alt="" className={`${sizeClass} shrink-0 rounded-full`} />;
+  return (
+    <img
+      src={person.avatarUrl}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={`${sizeClass} shrink-0 rounded-full`}
+    />
+  );
 }
 
 /** Shows who wrote a comment and how long ago, as in the threads and the conversation. */

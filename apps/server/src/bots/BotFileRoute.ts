@@ -6,6 +6,7 @@ import { isAbsolute, relative } from "node:path";
 
 import { browserProfile } from "../browser/BrowserEnvironment.ts";
 import { BotRepository } from "./BotRepository.ts";
+import { fileContentType, withConditionalNotModified } from "./ConditionalResponse.ts";
 
 const notFound = HttpServerResponse.empty({ status: 404 });
 
@@ -77,14 +78,19 @@ export const BotFileRouteLayer = HttpRouter.add(
         return notFound;
       }
 
-      const size = statSync(path).size;
+      const contentType = fileContentType(path);
       const range = BYTE_RANGE.exec(request.headers.range ?? "");
 
       if (range === null) {
-        return yield* HttpServerResponse.file(path, {
-          headers: { "accept-ranges": "bytes", "cache-control": "no-cache" },
+        const response = yield* HttpServerResponse.file(path, {
+          contentType,
+          headers: { "accept-ranges": "bytes", "cache-control": "private, no-cache" },
         });
+
+        return withConditionalNotModified(request, response);
       }
+
+      const size = statSync(path).size;
 
       // A range without a start, such as `bytes=-500`, asks for the last bytes of the file.
       const [, startText = "", endText = ""] = range;
@@ -101,11 +107,12 @@ export const BotFileRouteLayer = HttpRouter.add(
 
       return yield* HttpServerResponse.file(path, {
         status: 206,
+        contentType,
         offset: start,
         bytesToRead: end - start + 1,
         headers: {
           "accept-ranges": "bytes",
-          "cache-control": "no-cache",
+          "cache-control": "private, no-cache",
           "content-range": `bytes ${start}-${end}/${size}`,
         },
       });
