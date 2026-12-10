@@ -175,7 +175,11 @@ func main() {
 }
 
 // newTLSConfig enables HTTP/2 negotiation on the Tailscale HTTPS listener for header compression
-// and multiplexing while keeping HTTP/1.1 available for WebSocket upgrades.
+// and multiplexing. WebSockets stay on HTTP/1.1 because the Go HTTP/2 server does not advertise
+// SETTINGS_ENABLE_CONNECT_PROTOCOL (RFC 8441) by default, so a browser opens a separate HTTP/1.1
+// connection for each upgrade, and "http/1.1" must stay in NextProtos for that connection.
+// GODEBUG=http2xconnect=1 turns the setting on, and httputil.ReverseProxy does not upgrade an
+// HTTP/2 extended CONNECT, so keep it off.
 func newTLSConfig(getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *tls.Config {
 	return &tls.Config{
 		GetCertificate: getCertificate,
