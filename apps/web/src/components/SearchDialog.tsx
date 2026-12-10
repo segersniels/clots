@@ -33,7 +33,8 @@ import {
   THREAD_SEARCH_DELAY_MS,
 } from "@clots/client-runtime";
 
-import { ROW, type SearchCommands } from "./search-shortcuts.ts";
+import { ROW } from "./search-row.ts";
+import type { SearchCommands } from "./search-shortcuts.ts";
 
 /** The shortcuts use Command on a Mac and Control elsewhere. */
 const ON_MAC = navigator.userAgent.includes("Mac");
