@@ -2,7 +2,7 @@ import { ATTACHMENTS_PATH, MAX_UPLOAD_BYTES, type BotId } from "@clots/contracts
 import { Effect, Layer, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { findAttachmentFile, saveAttachment } from "./Attachments.ts";
+import { findAttachmentFile, removeAbandonedUploads, saveAttachment } from "./Attachments.ts";
 import { BotRepository } from "./BotRepository.ts";
 
 const notFound = HttpServerResponse.empty({ status: 404 });
@@ -162,6 +162,7 @@ const UploadAttachmentRoute = HttpRouter.add(
     const saved = saveAttachment(bot.workingDirectory, bodyResult.bytes, name, mediaType, {
       writeMeta: true,
     });
+    removeAbandonedUploads(bot.workingDirectory);
 
     return HttpServerResponse.jsonUnsafe(saved.attachment, { status: 201, headers });
   }),

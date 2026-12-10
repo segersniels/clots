@@ -58,7 +58,7 @@ import { z } from "zod";
 
 import { ClotsConfig } from "../config.ts";
 import { HOST_TIME_ZONE, nextRunAt, ScheduleRepository } from "../schedules/ScheduleRepository.ts";
-import { resolveUploadedAttachments, saveUploads } from "./Attachments.ts";
+import { claimUploadedAttachments, saveUploads } from "./Attachments.ts";
 import { BotRepository, type BotChanges, type StoredBot } from "./BotRepository.ts";
 import {
   botTempDirectory,
@@ -2382,9 +2382,9 @@ export class BotSessions extends Context.Service<
       ) =>
         Effect.gen(function* () {
           const runtime = runtimeFor(bot.id);
-          // Pre-uploaded attachments stay untouched on disk; legacy inline uploads are written now.
+          // This message claims its pre-uploaded files; legacy inline uploads are written now.
           const saved = [
-            ...resolveUploadedAttachments(bot.workingDirectory, attachmentIds),
+            ...claimUploadedAttachments(bot.workingDirectory, attachmentIds),
             ...saveUploads(bot.workingDirectory, uploads),
           ];
           const recorded = yield* record(
@@ -2399,11 +2399,9 @@ export class BotSessions extends Context.Service<
 
           // The client sends a message again when it lost the answer, but the bot must get it only once.
           if (!recorded) {
+            // A resend uploads its files again, so these files are copies that no message links.
             for (const file of saved) {
-              // Remove only newly written inline copies; pre-uploaded files belong to the already-recorded message.
-              if (file.ephemeral) {
-                rmSync(file.path);
-              }
+              rmSync(file.path);
             }
 
             return;

@@ -10,8 +10,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,8 +29,8 @@ import { ScheduleRepository } from "../schedules/ScheduleRepository.ts";
 import { Sidecar } from "../sidecar/Sidecar.ts";
 import { AttachmentRouteLayer } from "./AttachmentRoute.ts";
 import {
+  claimUploadedAttachments,
   resolveUploadedAttachment,
-  resolveUploadedAttachments,
   saveAttachment,
 } from "./Attachments.ts";
 import { BotRepository, type StoredBot } from "./BotRepository.ts";
@@ -163,6 +165,44 @@ test("POST /attachments/:botId strips path traversal segments from the name", as
     expect(resolved!.path.startsWith(join(scout.workingDirectory, "attachments"))).toBe(true);
     expect(readFileSync(resolved!.path)).toEqual(Buffer.from(bytes));
   });
+});
+
+test("POST /attachments/:botId removes an upload that no message claimed for a day", async () => {
+  const home = mkdtempSync(join(tmpdir(), "clots-attach-abandoned-"));
+  const scout = makeBot(home, "scout");
+  const metaDirectory = join(scout.workingDirectory, "attachments", ".meta");
+  const options = { writeMeta: true };
+  const abandoned = saveAttachment(
+    scout.workingDirectory,
+    new Uint8Array([1]),
+    "old.bin",
+    "",
+    options,
+  );
+  const pending = saveAttachment(
+    scout.workingDirectory,
+    new Uint8Array([2]),
+    "new.bin",
+    "",
+    options,
+  );
+  const linked = saveAttachment(scout.workingDirectory, new Uint8Array([3]), "linked.bin", "");
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  utimesSync(join(metaDirectory, `${abandoned.attachment.id}.json`), twoDaysAgo, twoDaysAgo);
+
+  await withAttachmentServer([scout], async (address) => {
+    const upload = await fetch(`${address}${ATTACHMENTS_PATH}/${scout.id}?name=next.bin`, {
+      method: "POST",
+      body: new Uint8Array([4]),
+    });
+    expect(upload.status).toBe(201);
+  });
+
+  expect(existsSync(abandoned.path)).toBe(false);
+  expect(existsSync(join(metaDirectory, `${abandoned.attachment.id}.json`))).toBe(false);
+  expect(existsSync(pending.path)).toBe(true);
+  expect(existsSync(join(metaDirectory, `${pending.attachment.id}.json`))).toBe(true);
+  expect(existsSync(linked.path)).toBe(true);
 });
 
 test("POST /attachments/:botId returns 404 for an unknown bot", async () => {
@@ -318,7 +358,7 @@ test("resolveUploadedAttachment blocks path traversal, tampered metadata, and cr
   ).toBeUndefined();
   expect(resolveUploadedAttachment(scout.workingDirectory, tamperedId)).toBeUndefined();
 
-  const valid = resolveUploadedAttachments(scout.workingDirectory, [
+  const valid = claimUploadedAttachments(scout.workingDirectory, [
     scoutFile.attachment.id,
     scoutFile.attachment.id,
     atlasFile.attachment.id,
@@ -406,12 +446,30 @@ test("SendMessage links pre-uploaded attachmentIds without rewriting bytes and W
         attachmentIds: [scoutSaved.attachment.id],
       });
 
+      // The Composer uploads the files again when it sends a failed message again with the same id.
+      const uploadedAgain = saveAttachment(
+        scout.workingDirectory,
+        new Uint8Array([10, 20, 30, 40]),
+        "photo.bin",
+        "application/octet-stream",
+        { writeMeta: true },
+      );
+      yield* rpc.SendMessage({
+        botId: scout.id,
+        messageId,
+        text: "See attached",
+        attachments: [],
+        attachmentIds: [uploadedAgain.attachment.id],
+      });
+
       const messages = yield* bots.messagesAfter(scout.id, 0);
 
       return {
         binaryUploads: serverInfo._tag === "Some" ? serverInfo.value.binaryUploads : undefined,
         messages,
         stillExists: existsSync(scoutSaved.path),
+        resendCopyExists: existsSync(uploadedAgain.path),
+        leftMeta: readdirSync(join(scout.workingDirectory, "attachments", ".meta")),
         sameInode: statSync(scoutSaved.path).ino === beforeInode,
         expectedAttachment: scoutSaved.attachment,
       };
@@ -422,5 +480,7 @@ test("SendMessage links pre-uploaded attachmentIds without rewriting bytes and W
   expect(result.messages).toHaveLength(1);
   expect(result.messages[0]!.attachments).toEqual([result.expectedAttachment]);
   expect(result.stillExists).toBe(true);
+  expect(result.resendCopyExists).toBe(false);
+  expect(result.leftMeta).toEqual([]);
   expect(result.sameInode).toBe(true);
 });

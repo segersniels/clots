@@ -1,5 +1,5 @@
 import { MAX_UPLOAD_BYTES, type Attachment, type Upload } from "@clots/contracts";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 /** Matches the UUID format used for stored attachment ids. */
@@ -8,6 +8,9 @@ export const ATTACHMENT_ID_PATTERN =
 
 /** The folder inside a bot's `attachments/` directory that stores metadata for pre-uploaded files. */
 const META_DIRECTORY = ".meta";
+
+/** How long an upload waits for the message that links it. After that time, no message comes. */
+const ABANDONED_UPLOAD_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Default name when a client sends an empty or invalid filename. */
 const FALLBACK_NAME = "file";
@@ -30,8 +33,6 @@ export interface SavedAttachment {
   readonly attachment: Attachment;
   /** Present when the file came from an inline base64 upload, avoiding a disk re-read for inline images. */
   readonly base64?: string;
-  /** True when created during `SendMessage` rather than uploaded ahead of time. */
-  readonly ephemeral: boolean;
 }
 
 /** Strips directory parts and replaces empty or dot names so a client cannot inject paths into the display name. */
@@ -65,6 +66,7 @@ export const cleanMediaType = (mediaType: string | undefined) => {
 /**
  * Writes raw attachment bytes into the bot's `attachments/` directory and optionally records a
  * metadata sidecar in `attachments/.meta/<id>.json` so `SendMessage` can later link the upload by id.
+ * The sidecar exists only while no message links the upload.
  */
 export const saveAttachment = (
   workingDirectory: string,
@@ -74,7 +76,6 @@ export const saveAttachment = (
   options: {
     readonly writeMeta?: boolean;
     readonly base64?: string;
-    readonly ephemeral?: boolean;
   } = {},
 ): SavedAttachment => {
   const id = crypto.randomUUID();
@@ -104,7 +105,6 @@ export const saveAttachment = (
     path,
     attachment,
     ...(options.base64 === undefined ? {} : { base64: options.base64 }),
-    ephemeral: options.ephemeral ?? false,
   };
 };
 
@@ -119,7 +119,7 @@ export const saveUploads = (
       Buffer.from(upload.data, "base64"),
       upload.name,
       upload.mediaType,
-      { base64: upload.data, ephemeral: true },
+      { base64: upload.data },
     ),
   );
 
@@ -171,15 +171,18 @@ export const resolveUploadedAttachment = (
         mediaType: cleanMediaType(parsed.mediaType),
         size: stats.size,
       },
-      ephemeral: false,
     };
   } catch {
     return undefined;
   }
 };
 
-/** Resolves all valid pre-uploaded attachment ids for a bot, ignoring duplicates and invalid or foreign ids. */
-export const resolveUploadedAttachments = (
+/**
+ * Claims all valid pre-uploaded attachment ids of a bot for one message, ignoring duplicates and
+ * invalid or foreign ids. A claim removes the metadata sidecar, so no later message can link or
+ * remove the same file.
+ */
+export const claimUploadedAttachments = (
   workingDirectory: string,
   attachmentIds: ReadonlyArray<string>,
 ): ReadonlyArray<SavedAttachment> => {
@@ -193,12 +196,37 @@ export const resolveUploadedAttachments = (
 
     seen.add(id);
     const attachment = resolveUploadedAttachment(workingDirectory, id);
-    if (attachment !== undefined) {
-      resolved.push(attachment);
+    if (attachment === undefined) {
+      continue;
     }
+
+    rmSync(join(workingDirectory, "attachments", META_DIRECTORY, `${id}.json`));
+    resolved.push(attachment);
   }
 
   return resolved;
+};
+
+/**
+ * Removes the uploads of a bot that no message claimed in time. The operator gave up on the send,
+ * or the send failed after the upload, so no message will link these files.
+ */
+export const removeAbandonedUploads = (workingDirectory: string) => {
+  const metaDirectory = join(workingDirectory, "attachments", META_DIRECTORY);
+
+  for (const metaName of readdirSync(metaDirectory)) {
+    const metaPath = join(metaDirectory, metaName);
+    if (Date.now() - statSync(metaPath).mtimeMs < ABANDONED_UPLOAD_AGE_MS) {
+      continue;
+    }
+
+    const abandoned = resolveUploadedAttachment(workingDirectory, basename(metaName, ".json"));
+    if (abandoned !== undefined) {
+      rmSync(abandoned.path);
+    }
+
+    rmSync(metaPath);
+  }
 };
 
 /** Finds the stored file path for a bot's attachment id so `GET /attachments/:botId/:attachmentId` can serve it. */
