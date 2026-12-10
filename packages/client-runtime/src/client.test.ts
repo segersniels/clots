@@ -4,7 +4,7 @@ import { Layer } from "effect";
 import { Socket } from "effect/socket";
 
 import { makeClotsClient } from "./client.ts";
-import { emptyThread } from "./thread.ts";
+import { emptyThread, SEED_MAX_AGE_MS } from "./thread.ts";
 import { makeVisibilityResubscriber, RESUBSCRIBE_AFTER_HIDDEN_MS } from "./visibility.ts";
 
 const message = (botId: BotId, sequence: number, text: string): Message => ({
@@ -134,6 +134,30 @@ const waitUntil = async (predicate: () => boolean, timeoutMs = 1500) => {
   }
 };
 
+test("seedThread rejects a cache that is too old, so SubscribeThread asks for one page", async () => {
+  const botId = "bot-1" as BotId;
+  const socket = makeFakeSocketLayer();
+  const client = makeClotsClient("http://localhost:4587", { webSocket: socket.layer });
+
+  try {
+    const cached = [message(botId, 10, "cached one"), message(botId, 11, "cached two")];
+    expect(client.seedThread(botId, cached, Date.now() - SEED_MAX_AGE_MS - 1000)).toBe(false);
+
+    const store = client.thread(botId);
+    expect(store.get().lastSequence).toBe(0);
+
+    const unsubscribe = store.subscribe(() => {});
+
+    await waitUntil(() => socket.requests.some((request) => request.tag === "SubscribeThread"));
+    const subscribe = socket.requests.find((request) => request.tag === "SubscribeThread")!;
+    expect(subscribe.payload).toEqual({ botId, afterSequence: 0 });
+
+    unsubscribe();
+  } finally {
+    await client.dispose();
+  }
+});
+
 test("seedThread sets lastSequence, sends afterSequence > 0 on SubscribeThread, and merges subsequent messages", async () => {
   const botId = "bot-1" as BotId;
   const socket = makeFakeSocketLayer();
@@ -141,7 +165,7 @@ test("seedThread sets lastSequence, sends afterSequence > 0 on SubscribeThread, 
 
   try {
     const cached = [message(botId, 10, "cached one"), message(botId, 11, "cached two")];
-    expect(client.seedThread(botId, cached)).toBe(true);
+    expect(client.seedThread(botId, cached, Date.now())).toBe(true);
 
     const store = client.thread(botId);
     expect(store.get().messages).toEqual(cached);
@@ -151,7 +175,7 @@ test("seedThread sets lastSequence, sends afterSequence > 0 on SubscribeThread, 
     const unsubscribe = store.subscribe(() => {});
 
     // Seeding while subscribed or already seeded is rejected.
-    expect(client.seedThread(botId, [message(botId, 20, "ignored")])).toBe(false);
+    expect(client.seedThread(botId, [message(botId, 20, "ignored")], Date.now())).toBe(false);
 
     await waitUntil(() => socket.requests.some((request) => request.tag === "SubscribeThread"));
     const subscribe = socket.requests.find((request) => request.tag === "SubscribeThread")!;

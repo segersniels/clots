@@ -899,11 +899,11 @@ test("ensureConnected forwards hiddenMs to every server client and seedThread ta
   const servers = titusWithMbp({ info: info("mbp"), bots: [bot("m1", null)], connected: false });
 
   servers.ensureConnected(5_000);
-  servers.seedThread("m1" as BotId, []);
+  servers.seedThread("m1" as BotId, [], 1_000);
 
   expect(calls).toEqual([
     "titus ensureConnected [5000]",
     "mbp ensureConnected [5000]",
-    'mbp seedThread ["m1",[]]',
+    'mbp seedThread ["m1",[],1000]',
   ]);
 });

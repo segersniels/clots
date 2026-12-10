@@ -1098,7 +1098,7 @@ export const makeServers = (options: {
     unlink: (key, url) => clientOf(key).unlinkServer(url),
 
     thread: (botId) => forBot(botId).thread(botId),
-    seedThread: (botId, cached) => forBot(botId).seedThread(botId, cached),
+    seedThread: (botId, cached, cachedAt) => forBot(botId).seedThread(botId, cached, cachedAt),
     loadOlderMessages: (botId) => forBot(botId).loadOlderMessages(botId),
     readMessages: (botId, place, limit) => forBot(botId).readMessages(botId, place, limit),
     viewBot: (botId, focused) => forBot(botId).viewBot(botId, focused),

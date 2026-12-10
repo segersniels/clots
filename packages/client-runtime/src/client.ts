@@ -66,9 +66,11 @@ export interface ClotsClient {
   thread(botId: BotId): Store<ThreadState>;
   /**
    * Seeds an unsynced, unsubscribed thread store with cached messages so its first `SubscribeThread`
-   * resumes from `lastSequence` instead of re-downloading the latest page. Returns `true` when applied.
+   * resumes from `lastSequence` instead of re-downloading the latest page. `cachedAt` is the time at
+   * which the cache was current with the server. A cache older than `SEED_MAX_AGE_MS` is not applied,
+   * because the server sends each message after the resume point without a limit. Returns `true` when applied.
    */
-  seedThread(botId: BotId, cached: ReadonlyArray<Message>): boolean;
+  seedThread(botId: BotId, cached: ReadonlyArray<Message>, cachedAt: number): boolean;
   /** Loads the page of messages before the oldest one that the thread holds. It resolves when the thread has them. */
   loadOlderMessages(botId: BotId): Promise<void>;
   /**
@@ -436,7 +438,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     }
   };
 
-  const seedThread = (botId: BotId, cached: ReadonlyArray<Message>): boolean => {
+  const seedThread = (botId: BotId, cached: ReadonlyArray<Message>, cachedAt: number): boolean => {
     const store = threadStore(botId);
     // Avoid racing an active subscription or notifying mounted listeners mid-render.
     if (store.isActive()) {
@@ -444,7 +446,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     }
 
     const current = store.get();
-    const seeded = seedThreadState(current, botId, cached);
+    const seeded = seedThreadState(current, botId, cached, cachedAt, Date.now());
     if (seeded === current) {
       return false;
     }

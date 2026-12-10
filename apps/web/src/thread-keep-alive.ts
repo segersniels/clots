@@ -40,8 +40,8 @@ export const keepWorkingThreadsCurrent = () => {
 
       // Seed from cache before subscribing so background working threads also resume from lastSequence after reload.
       const cached = readCachedThread(bot.id);
-      if (cached !== null && cached.length > 0) {
-        client.seedThread(bot.id, cached);
+      if (cached !== null) {
+        client.seedThread(bot.id, cached.messages, cached.savedAt);
       }
 
       // The thread store changes on its own stream, so each change checks again whether the turn is over.

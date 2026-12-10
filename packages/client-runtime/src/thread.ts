@@ -26,6 +26,13 @@ export const emptyThread: ThreadState = {
 };
 
 /**
+ * How old a cache can be for a thread to resume from it. The server sends each message after the
+ * resume point without a limit, so an old cache of a busy bot would download much more than the one
+ * page that a thread without messages gets.
+ */
+export const SEED_MAX_AGE_MS = 60 * 60_000;
+
+/**
  * Checks whether a cached entry has the shape of a stored message of `botId` with a valid positive
  * sequence greater than `previousSequence`. Rejects corrupted or cross-bot cache entries.
  */
@@ -60,13 +67,22 @@ const isValidCachedMessage = (
  * Seeds an unsynced thread store from cached messages so the first `SubscribeThread` resumes from
  * `lastSequence` instead of re-downloading the latest page. Leaves already-synced or non-empty
  * threads untouched, and rejects caches without strictly ascending valid positive sequences.
+ * `cachedAt` is the time at which the cache was current with the server. A cache older than
+ * `SEED_MAX_AGE_MS` at `now` is rejected, so the thread loads one page as a thread without a cache does.
  */
 export const seedThreadState = (
   state: ThreadState,
   botId: BotId,
   cached: ReadonlyArray<Message>,
+  cachedAt: number,
+  now: number,
 ): ThreadState => {
   if (state.synced || state.lastSequence > 0 || state.messages.length > 0) {
+    return state;
+  }
+
+  // A resume from an old cache has no limit on the messages that the server sends back.
+  if (!(now - cachedAt <= SEED_MAX_AGE_MS)) {
     return state;
   }
 
