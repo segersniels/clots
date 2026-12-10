@@ -1,10 +1,15 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { lazy, Suspense } from "react";
 
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 import { client, useStore } from "../client.ts";
 import { BotList } from "../components/BotList.tsx";
-import { NoBots } from "../components/CreateDialog.tsx";
+
+/** Loaded only when no bots exist yet, keeping creation dialogs out of the initial bundle. */
+const NoBots = lazy(() =>
+  import("../components/CreateDialog.tsx").then((module) => ({ default: module.NoBots })),
+);
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -26,7 +31,9 @@ function Home() {
 
   return (
     <div className="window-drag flex h-full items-center justify-center">
-      <NoBots />
+      <Suspense fallback={null}>
+        <NoBots />
+      </Suspense>
     </div>
   );
 }
