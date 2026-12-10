@@ -12,10 +12,11 @@ import {
 } from "@clots/contracts";
 
 /**
- * Reads only the metadata and file stats that inline pull request cards and links show, in one
- * GraphQL call and without fetching unified diff patches, review threads, comments or reviewers.
+ * Reads only the metadata and file stats that inline pull request cards and links show, without
+ * fetching unified diff patches, review threads, comments or reviewers. One call reads one page of
+ * 100 files, and `$after` continues at the next page.
  */
-export const PULL_REQUEST_SUMMARY_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+export const PULL_REQUEST_SUMMARY_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   viewer { login }
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -23,7 +24,10 @@ export const PULL_REQUEST_SUMMARY_QUERY = `query($owner: String!, $repo: String!
       author { login avatarUrl }
       viewerLatestReview { state }
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-      files(first: 100) { nodes { path additions deletions } }
+      files(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { path additions deletions }
+      }
     }
   }
 }`;
@@ -97,6 +101,7 @@ export interface PullRequestSummaryData {
         }>;
       };
       readonly files: {
+        readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
         readonly nodes: ReadonlyArray<PullRequestFileSummary>;
       };
     };
@@ -445,11 +450,42 @@ const refVariables = (ref: PullRequestRef) => ({
   number: ref.number,
 });
 
+/**
+ * Reads every page of the files of a summary, and gives the first answer with all the files. The
+ * inline card counts the files and their lines, so a pull request with more than 100 files must
+ * not stop at the first page.
+ */
+export const readPullRequestSummaryPages = async (
+  readPage: (after: string | null) => Promise<PullRequestSummaryData>,
+): Promise<PullRequestSummaryData> => {
+  const first = await readPage(null);
+  const files = [...first.repository.pullRequest.files.nodes];
+  let pageInfo = first.repository.pullRequest.files.pageInfo;
+
+  while (pageInfo.hasNextPage && pageInfo.endCursor !== null) {
+    const next = await readPage(pageInfo.endCursor);
+    files.push(...next.repository.pullRequest.files.nodes);
+    pageInfo = next.repository.pullRequest.files.pageInfo;
+  }
+
+  return {
+    ...first,
+    repository: {
+      pullRequest: { ...first.repository.pullRequest, files: { pageInfo, nodes: files } },
+    },
+  };
+};
+
 /** Reads only the metadata and file stats of a pull request, without patches or threads. */
 export const getPullRequestSummary = async (ref: PullRequestRef) =>
   toPullRequestSummary(
     ref,
-    await graphql<PullRequestSummaryData>(PULL_REQUEST_SUMMARY_QUERY, refVariables(ref)),
+    await readPullRequestSummaryPages((after) =>
+      graphql<PullRequestSummaryData>(PULL_REQUEST_SUMMARY_QUERY, {
+        ...refVariables(ref),
+        ...(after === null ? {} : { after }),
+      }),
+    ),
   );
 
 /** Reads a pull request with its files, threads and conversation. */

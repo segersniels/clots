@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   PULL_REQUEST_SUMMARY_QUERY,
+  readPullRequestSummaryPages,
   reviewSubmission,
   toPullRequest,
   toPullRequestSummary,
@@ -266,6 +267,7 @@ test("builds a lightweight pull request summary without patches, threads or conv
         viewerLatestReview: { state: "APPROVED" },
         commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
         files: {
+          pageInfo: { hasNextPage: false, endCursor: null },
           nodes: [
             { path: "src/a.ts", additions: 80, deletions: 25 },
             { path: "src/a.test.ts", additions: 40, deletions: 20 },
@@ -343,6 +345,7 @@ test("pull request summary wire payload is dramatically smaller than a full pull
         viewerLatestReview: null,
         commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] },
         files: {
+          pageInfo: { hasNextPage: false, endCursor: null },
           nodes: manyFiles.map(({ path, additions, deletions }) => ({
             path,
             additions,
@@ -357,4 +360,52 @@ test("pull request summary wire payload is dramatically smaller than a full pull
   const summaryBytes = JSON.stringify(summary).length;
 
   expect(summaryBytes).toBeLessThan(fullBytes * 0.05);
+});
+
+test("reads every page of the files of a summary, so a large pull request shows its real file count", async () => {
+  const page = (
+    paths: ReadonlyArray<string>,
+    endCursor: string | null,
+  ): PullRequestSummaryData => ({
+    viewer: { login: "me" },
+    repository: {
+      pullRequest: {
+        url: "https://github.com/o/r/pull/7",
+        title: "Fix it",
+        body: "",
+        state: "OPEN",
+        headRefName: "fix",
+        additions: 250,
+        deletions: 0,
+        createdAt: "2026-12-04T09:00:00Z",
+        author: mara,
+        viewerLatestReview: null,
+        commits: { nodes: [] },
+        files: {
+          pageInfo: { hasNextPage: endCursor !== null, endCursor },
+          nodes: paths.map((path) => ({ path, additions: 1, deletions: 0 })),
+        },
+      },
+    },
+  });
+  const paths = Array.from({ length: 250 }, (_, index) => `src/file-${index}.ts`);
+  const pages = new Map<string | null, PullRequestSummaryData>([
+    [null, page(paths.slice(0, 100), "c100")],
+    ["c100", page(paths.slice(100, 200), "c200")],
+    ["c200", page(paths.slice(200), null)],
+  ]);
+  const cursors: Array<string | null> = [];
+
+  const summary = toPullRequestSummary(
+    ref,
+    await readPullRequestSummaryPages(async (after) => {
+      cursors.push(after);
+
+      return pages.get(after)!;
+    }),
+  );
+
+  expect(cursors).toEqual([null, "c100", "c200"]);
+  expect(summary.files.map((file) => file.path)).toEqual(paths);
+  expect(PULL_REQUEST_SUMMARY_QUERY).toContain("files(first: 100, after: $after)");
 });
