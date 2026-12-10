@@ -22,19 +22,20 @@ import {
 } from "../pull-requests.ts";
 import { Chat } from "../components/Chat.tsx";
 
-/** Loaded only when the operator opens a pull request, keeping diff and review UI out of initial chat load. */
-const PullRequestPane = lazy(() =>
+/** Loads the pull request pane, with its diff and review UI, apart from the initial chat load. */
+const loadPullRequestPane = () =>
   import("../components/PullRequestPane.tsx").then((module) => ({
     default: module.PullRequestPane,
-  })),
-);
+  }));
 
-/** Loaded only when the details pane mounts, keeping browser, skills, routines, and model selectors out of initial chat load. */
-const BotDetailsPane = lazy(() =>
+/** Loads the details pane, with its browser, skills, routines and model selectors, apart from the initial chat load. */
+const loadBotDetailsPane = () =>
   import("../components/BotDetailsPane.tsx").then((module) => ({
     default: module.BotDetailsPane,
-  })),
-);
+  }));
+
+const PullRequestPane = lazy(loadPullRequestPane);
+const BotDetailsPane = lazy(loadBotDetailsPane);
 
 export const Route = createFileRoute("/bots/$botId")({
   component: BotPage,
@@ -156,6 +157,16 @@ function LeaveMissingBot() {
 
 function BotPage() {
   const botId = Route.useParams().botId as BotId;
+
+  // The pane chunks load after the chat shows. Without them, the first open of a pane slides in an empty column.
+  useMountEffect(() => {
+    const afterPaint = setTimeout(() => {
+      void loadPullRequestPane();
+      void loadBotDetailsPane();
+    }, 0);
+
+    return () => clearTimeout(afterPaint);
+  });
 
   // To open a bot is to read it. The key reads each bot that opens.
   return (
