@@ -41,15 +41,12 @@ export const AttachmentRouteLayer = HttpRouter.add(
     const path = join(directory, file);
 
     // An attachment id names one file that never changes, so the browser keeps it and a remount shows it at once.
-    const response = yield* HttpServerResponse.file(path, {
+    return yield* HttpServerResponse.file(path, {
       contentType: fileContentType(path),
       headers: { "cache-control": "private, max-age=31536000, immutable" },
-    }).pipe(Effect.orElseSucceed(() => undefined));
-
-    if (response === undefined) {
-      return notFound;
-    }
-
-    return withConditionalNotModified(request, response);
+    }).pipe(
+      Effect.map((response) => withConditionalNotModified(request, response)),
+      Effect.orElseSucceed(() => notFound),
+    );
   }),
 );
