@@ -35,7 +35,6 @@ export const startDiagnostics = () => {
   const clientName = crypto.randomUUID().slice(0, 8);
   let longTasks = 0;
   let longTaskMs = 0;
-  let reportedUserAgent = false;
   let timer: ReturnType<typeof setInterval> | undefined;
 
   // Only Chromium reports long tasks. Another browser reports zero.
@@ -62,26 +61,18 @@ export const startDiagnostics = () => {
       return;
     }
 
-    // A lost server gets no report. The next period reports again. Only the first delivered report sends userAgent; later reports send an empty string to stay wire-compatible with Schema.String.
-    const delivered = await client
+    // A lost server gets no report. The next period reports again.
+    await client
       .reportDiagnostics({
         client: clientName,
-        userAgent: reportedUserAgent ? "" : navigator.userAgent,
+        userAgent: navigator.userAgent,
         hidden: false,
         ...client.readStreamCounts(),
         longTasks,
         longTaskMs,
         framesPerSecond,
       })
-      .then(
-        () => true,
-        () => false,
-      );
-
-    if (delivered) {
-      reportedUserAgent = true;
-    }
-
+      .catch(() => {});
     longTasks = 0;
     longTaskMs = 0;
   };
