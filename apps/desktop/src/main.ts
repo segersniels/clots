@@ -19,8 +19,10 @@ import {
   cancelLogin,
   installedVersion,
   installServer,
+  allowServerStart,
   LOCAL_SERVER_URL,
   loginClaude,
+  operatorServerRuns,
   quitServer,
   runChecks,
   runServer,
@@ -36,6 +38,11 @@ import {
 // The app menu shows the name in About, Hide and Quit. The data folder stays where versions named after the package kept it.
 app.setPath("userData", app.getPath("userData"));
 app.setName("Clots");
+
+// A second copy would stop the server of the first copy. It shows the open window instead and exits.
+if (!app.requestSingleInstanceLock()) {
+  process.exit(0);
+}
 
 /** Resolves a file of the app. The bundler replaces `__dirname`, so the app path is the anchor. */
 const appFile = (path: string) => join(app.getAppPath(), path);
@@ -219,6 +226,11 @@ const showStart = async () => {
     return showServer(config.serverUrl);
   }
 
+  // A server that the operator runs, such as one from `clots up`, keeps its own install and updates.
+  if (await operatorServerRuns()) {
+    return showServer(config.serverUrl);
+  }
+
   const installed = await installedVersion();
 
   if (installed !== undefined && isNewerVersion(app.getVersion(), installed)) {
@@ -295,14 +307,18 @@ const connect = async (input: string, mode: Config["mode"]): Promise<ConnectResu
   return { ok: true };
 };
 
-ipcMain.handle("app:reveal-window", () => {
+/** Brings the window to the front, for a notification click or a second launch of the app. */
+const revealWindow = () => {
   if (window?.isMinimized()) {
     window.restore();
   }
 
   window?.show();
   app.focus({ steal: true });
-});
+};
+
+ipcMain.handle("app:reveal-window", () => revealWindow());
+app.on("second-instance", () => revealWindow());
 
 ipcMain.handle("app:set-badge-count", (_event, count: number) => void app.setBadgeCount(count));
 
@@ -380,14 +396,55 @@ ipcMain.handle("app:forget-server", () => {
   return showSetup();
 });
 
+/** Set once the app's own server has exited, so the quit that waited for it goes through. */
+let serverStopped = false;
+
+/** Stops the app's own server once, also when the operator quits again while it stops. */
+let serverStop: Promise<void> | undefined;
+
+/** Stops the app's own server and hides the windows meanwhile, so the quit looks instant. */
+const stopServerBeforeQuit = () => {
+  for (const openWindow of BrowserWindow.getAllWindows()) {
+    openWindow.hide();
+  }
+
+  // A server that fails to stop must not keep the app from quitting with its windows hidden.
+  serverStop ??= quitServer()
+    .catch(() => undefined)
+    .then(() => {
+      serverStopped = true;
+    });
+
+  return serverStop;
+};
+
+/** Brings the app back after an update that did not install: the lock, the window and the server. */
+const resumeAfterFailedUpdate = () => {
+  quitting = false;
+  serverStop = undefined;
+  serverStopped = false;
+  app.requestSingleInstanceLock();
+  allowServerStart();
+  revealWindow();
+  void showStart();
+};
+
 ipcMain.handle("app:update-state", () => updateState());
 ipcMain.handle("app:check-for-updates", () => checkForUpdates());
 ipcMain.handle("app:download-update", () => downloadUpdate());
 
-ipcMain.handle("app:install-update", () => {
+ipcMain.handle("app:install-update", async () => {
+  if (updateState().status !== "ready") {
+    return;
+  }
+
   // The window hides on close instead of closing, which would stop the quit that installs the update.
   quitting = true;
-  installUpdate();
+  // The server stops first, so the updater's own quit does not wait in before-quit.
+  await stopServerBeforeQuit();
+  // The AppImage updater starts the new version before this one exits, and the lock would stop it.
+  app.releaseSingleInstanceLock();
+  installUpdate(resumeAfterFailedUpdate);
 });
 
 handleSetup("setup:checks", () => runChecks());
@@ -471,10 +528,16 @@ void app.whenReady().then(() => {
   });
 });
 
-app.on("before-quit", () => {
+// The app's own server exits before the app does, so the next start never finds it still shutting down.
+app.on("before-quit", (event) => {
   quitting = true;
 
-  quitServer();
+  if (serverStopped) {
+    return;
+  }
+
+  event.preventDefault();
+  void stopServerBeforeQuit().then(() => app.quit());
 });
 
 app.on("window-all-closed", () => {

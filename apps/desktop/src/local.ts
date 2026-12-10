@@ -12,6 +12,12 @@ export const LOCAL_SERVER_URL = "http://127.0.0.1:4587";
 /** The installed `clots` binary. `clots install` puts it there. */
 const INSTALLED_CLOTS = join(homedir(), ".local/share/clots/clots");
 
+/** The background service that `clots up` installs. Its server belongs to the operator, also while it restarts. */
+const OPERATOR_SERVICE_FILE =
+  process.platform === "darwin"
+    ? join(homedir(), "Library/LaunchAgents/foo.clots.server.plist")
+    : join(homedir(), ".config/systemd/user/clots.service");
+
 /** How long the app waits for the download of Chrome for the bots. */
 const BROWSER_TIMEOUT_MS = 10 * 60_000;
 
@@ -115,24 +121,12 @@ const untilServerAnswers = async () => {
       throw new Error("The server stopped right after it started.");
     }
 
-    if (Date.now() > deadline) {
-      throw new Error(`The server did not answer at ${LOCAL_SERVER_URL}.`);
+    if (Date.now() > deadline && existsSync(OPERATOR_SERVICE_FILE)) {
+      throw new Error("The clots background service does not answer. Start it with `clots up`.");
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-};
-
-/**
- * Waits until no server answers. A server that shuts down still holds the port for a moment, and
- * the next server could not start, while the old one would pass the health check.
- */
-const untilPortIsFree = async () => {
-  const deadline = Date.now() + HEALTH_TIMEOUT_MS;
-
-  while (await serverAnswers()) {
     if (Date.now() > deadline) {
-      throw new Error(`Another server still answers at ${LOCAL_SERVER_URL}.`);
+      throw new Error(`The server did not answer at ${LOCAL_SERVER_URL}.`);
     }
 
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -186,33 +180,29 @@ const isRunning = (pid: number) => {
   }
 };
 
-/**
- * Stops the app's server, also one that an earlier start left behind after a crash, and waits
- * until it exits. A server that does not stop in time gets killed.
- */
-export const stopOwnedServer = async () => {
-  ownedServer = undefined;
-  const pid = Number(
-    existsSync(ownedServerPidFile()) ? readFileSync(ownedServerPidFile(), "utf8") : Number.NaN,
-  );
-  rmSync(ownedServerPidFile(), { force: true });
-
-  if (!Number.isInteger(pid)) {
-    return;
+/** Sends a signal to a server that can exit at any moment. A server that is gone needs no signal. */
+const signalServer = (pid: number, signal: NodeJS.Signals) => {
+  try {
+    process.kill(pid, signal);
+  } catch {
+    // The server exited meanwhile.
   }
+};
 
+/** Stops the server with this process id and waits until it exits. A server that does not stop in time gets killed. */
+const stopServerProcess = async (pid: number) => {
   // The operating system reuses process ids, so check that this one is still the server.
   const command = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
   if (!command.stdout.trim().startsWith(`${INSTALLED_CLOTS} serve`)) {
     return;
   }
 
-  process.kill(pid, "SIGTERM");
+  signalServer(pid, "SIGTERM");
   const deadline = Date.now() + STOP_TIMEOUT_MS;
 
   while (isRunning(pid)) {
     if (Date.now() > deadline) {
-      process.kill(pid, "SIGKILL");
+      signalServer(pid, "SIGKILL");
 
       return;
     }
@@ -221,20 +211,68 @@ export const stopOwnedServer = async () => {
   }
 };
 
-/** Stops the app's server for good when the app quits. The server shuts down on its own, so the quit does not wait for it. */
+/**
+ * Stops the app's server, also one that an earlier start left behind after a crash or a quit.
+ * The process id file stays until the server exits: an app that starts meanwhile, such as after an
+ * update, then waits for that server and does not take it for a server of the operator.
+ */
+export const stopOwnedServer = async () => {
+  ownedServer = undefined;
+  const pid = Number(
+    existsSync(ownedServerPidFile()) ? readFileSync(ownedServerPidFile(), "utf8") : Number.NaN,
+  );
+
+  if (Number.isInteger(pid)) {
+    await stopServerProcess(pid);
+  }
+
+  rmSync(ownedServerPidFile(), { force: true });
+};
+
+/** Stops the app's server for good when the app quits, and waits until it exits. A server of the operator stays. */
 export const quitServer = () => {
   quitting = true;
-  void stopOwnedServer();
+
+  return stopOwnedServer();
 };
 
 /**
- * Starts the server as a process of the app. A version from before removes its background
- * service first, which would keep the server running after a quit and hold the port.
+ * Checks whether the server on the local port belongs to the operator. The service of `clots up`
+ * counts also while it restarts, so the app never starts a second server next to it. Call it only
+ * when the app's own server does not run.
+ */
+const isOperatorServer = async () => existsSync(OPERATOR_SERVICE_FILE) || serverAnswers();
+
+/** Lets the app start its server again after a quit that did not happen, such as a failed update. */
+export const allowServerStart = () => {
+  quitting = false;
+};
+
+/**
+ * Checks whether a server that the app did not start runs on this machine, such as one from
+ * `clots up`. A server that an earlier start of the app left behind stops first, so it does not count.
+ */
+export const operatorServerRuns = async () => {
+  if (ownedServer !== undefined && ownedServer.exitCode === null) {
+    return false;
+  }
+
+  await stopOwnedServer();
+
+  return isOperatorServer();
+};
+
+/**
+ * Starts the server as a process of the app. A server that already runs on this machine, such as
+ * one from `clots up`, stays and the app uses it.
  */
 const startServer = async () => {
-  await run(INSTALLED_CLOTS, ["stop", "--force"]);
   await stopOwnedServer();
-  await untilPortIsFree();
+
+  if (await isOperatorServer()) {
+    return;
+  }
+
   spawnOwnedServer();
 };
 
@@ -311,14 +349,17 @@ export const installServer = async (
   };
 
   try {
-    onStep("install");
-    await runLogged(bundledClots(), ["install"]);
+    // A server from `clots up` keeps its own install, so the app only waits for it to answer.
+    if (!existsSync(OPERATOR_SERVICE_FILE)) {
+      onStep("install");
+      await runLogged(bundledClots(), ["install"]);
 
-    // The download of Chrome can take minutes on a slow network, so it is a step of its own.
-    onStep("browser");
-    await runLogged(INSTALLED_CLOTS, ["browser"], BROWSER_TIMEOUT_MS);
+      // The download of Chrome can take minutes on a slow network, so it is a step of its own.
+      onStep("browser");
+      await runLogged(INSTALLED_CLOTS, ["browser"], BROWSER_TIMEOUT_MS);
+    }
 
-    // A server from an earlier install still runs the old version, and it holds the port.
+    // The app's server from an earlier start still runs the old version, so it starts again. A server that the operator runs stays.
     onStep("start");
     await startServer();
 

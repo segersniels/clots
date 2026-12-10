@@ -98,9 +98,8 @@ export const downloadUpdate = () => {
   void autoUpdater.downloadUpdate().catch(() => undefined);
 };
 
-/** Quits the app and opens the downloaded version. */
-export const installUpdate = () => {
-  if (state.status === "ready") {
-    autoUpdater.quitAndInstall();
-  }
+/** Quits the app and opens the downloaded version. `onFail` runs when the install stops with an error and the app does not quit. */
+export const installUpdate = (onFail: () => void) => {
+  autoUpdater.once("error", onFail);
+  autoUpdater.quitAndInstall();
 };
