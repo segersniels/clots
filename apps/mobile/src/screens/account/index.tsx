@@ -1,7 +1,7 @@
+import { makeStore, type Store } from "@clots/client-runtime";
 import type { Account as ClaudeAccount } from "@clots/contracts";
 import { useRouter } from "expo-router";
 import { ChevronRight, Contrast, Settings } from "lucide-react-native";
-import { useState } from "react";
 import { View } from "react-native";
 
 import { SheetRow, SheetRowLabel, SheetRows } from "@/components/ui/sheet";
@@ -9,6 +9,7 @@ import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
+import { appFocused } from "@/utils/app-focus";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
@@ -16,42 +17,91 @@ import { ServerUpdate } from "./server-update";
 import { ThemeToggle } from "./theme-toggle";
 import { PlanRow } from "./usage";
 
-/** How often the client asks for the usage. The server asks Claude Code at most once a minute. */
-const CHECK_INTERVAL_MS = 60_000;
+/** How often the phone refreshes account usage in the background while active. Opening the sheet also refreshes at once. */
+const CHECK_INTERVAL_MS = 5 * 60_000;
 
-/** Keeps the Claude account of the server with the usage of its plan. */
-export function useAccount(client: Server["client"]) {
-  const [account, setAccount] = useState<ClaudeAccount>();
+interface AccountEntry {
+  readonly store: Store<ClaudeAccount | undefined>;
+  /** Requests fresh account data immediately when connected and resets the background timer. */
+  refresh(): void;
+}
 
-  // The client asks again each minute while it is connected. Without a connection, the last numbers stay.
-  useMountEffect(() => {
-    let connected = false;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const request = () => void client.getAccount().then(setAccount, () => undefined);
+const accountEntries = new WeakMap<Server["client"], AccountEntry>();
 
-    const follow = () => {
-      const now = client.connection.get() === "connected";
-      if (now === connected) {
-        return;
-      }
+/**
+ * Shares one account store and foreground refresh timer per server client across screens, avoiding
+ * duplicate timers when the bot list and account sheet are mounted together and pausing polls while
+ * the app is backgrounded or disconnected.
+ */
+const accountEntryFor = (client: Server["client"]): AccountEntry => {
+  const existing = accountEntries.get(client);
+  if (existing !== undefined) {
+    return existing;
+  }
 
-      connected = now;
-      clearInterval(timer);
-      if (!connected) {
-        return;
-      }
+  let lastFetchedAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let schedule: (() => void) | undefined;
 
-      request();
-      timer = setInterval(request, CHECK_INTERVAL_MS);
+  const store = makeStore<ClaudeAccount | undefined>(undefined, () => {
+    const stopTimer = () => {
+      clearTimeout(timer);
+      timer = undefined;
     };
 
-    follow();
-    const stop = client.connection.subscribe(follow);
+    schedule = () => {
+      stopTimer();
+      if (client.connection.get() !== "connected" || !appFocused.get()) {
+        return;
+      }
+
+      const remaining = Math.max(0, CHECK_INTERVAL_MS - (Date.now() - lastFetchedAt));
+      timer = setTimeout(requestNow, remaining);
+    };
+
+    const stopConnection = client.connection.subscribe(schedule);
+    const stopFocus = appFocused.subscribe(schedule);
+    schedule();
 
     return () => {
-      stop();
-      clearInterval(timer);
+      stopTimer();
+      stopConnection();
+      stopFocus();
+      schedule = undefined;
     };
+  });
+
+  const requestNow = () => {
+    if (client.connection.get() !== "connected") {
+      return;
+    }
+
+    lastFetchedAt = Date.now();
+    void client.getAccount().then(
+      (account) => store.set(() => account),
+      () => undefined,
+    );
+    schedule?.();
+  };
+
+  const entry: AccountEntry = { store, refresh: requestNow };
+  accountEntries.set(client, entry);
+
+  return entry;
+};
+
+/** Keeps the Claude account of the server with the usage of its plan, shared across mounted screens. */
+export function useAccount(
+  client: Server["client"],
+  options?: { readonly refreshOnMount?: boolean },
+) {
+  const entry = accountEntryFor(client);
+  const account = useStore(entry.store);
+
+  useMountEffect(() => {
+    if (options?.refreshOnMount) {
+      entry.refresh();
+    }
   });
 
   return account;
@@ -63,7 +113,7 @@ export function useAccount(client: Server["client"]) {
  * the update of each server that has one.
  */
 export function Account({ server: { client } }: { server: Server }) {
-  const account = useAccount(client);
+  const account = useAccount(client, { refreshOnMount: true });
   const connection = useStore(client.connection);
   const servers = useStore(client.list);
   const router = useRouter();

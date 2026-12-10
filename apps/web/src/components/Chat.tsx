@@ -615,9 +615,24 @@ export function Chat({
 }) {
   // The open conversation is read, even while the window is in the background, so the bot does not turn unread.
   useMountEffect(() => client.viewBot(botId, windowFocused));
+  /**
+   * After the app starts again, the thread resumes from its cached messages. A cache that is too old
+   * to resume from stays here instead, and shows until the server sends the latest page.
+   */
+  const [cached] = useState(() => {
+    const store = client.thread(botId);
+    if (store.get().synced || store.get().lastSequence > 0) {
+      return null;
+    }
+
+    const cache = readCachedThread(botId);
+    if (cache === null || client.seedThread(botId, cache.messages, cache.savedAt)) {
+      return null;
+    }
+
+    return cache.messages;
+  });
   const thread = useStore(client.thread(botId));
-  // After the app starts again, the thread shows its last messages from before, until the server sends the history.
-  const [cached] = useState(() => (thread.synced ? null : readCachedThread(botId)));
   const messages = thread.synced || cached === null ? thread.messages : cached;
   const sentHere = useStore(sentMessages).filter((sent) => sent.botId === botId);
   const unconfirmed = unconfirmedMessages(sentHere, messages);
@@ -626,7 +641,9 @@ export function Chat({
   const shownMessages = [...messages, ...unconfirmed.map(toThreadMessage)];
   // The messages that the thread shows first stay still. Only later ones that arrive live ease in.
   const [shownThrough, setShownThrough] = useState(
-    thread.synced ? thread.lastSequence : (cached?.at(-1)?.sequence ?? null),
+    thread.synced
+      ? thread.lastSequence
+      : (cached?.at(-1)?.sequence ?? (thread.lastSequence || null)),
   );
 
   if (shownThrough === null && thread.synced) {
@@ -634,7 +651,7 @@ export function Chat({
   }
 
   // Only a thread with nothing to show yet fades in. A thread in memory or in the cache is there at once.
-  const [loadsLate] = useState(!thread.synced && cached === null);
+  const [loadsLate] = useState(!thread.synced && cached === null && thread.messages.length === 0);
   const { live } = thread;
   const composer = useRef<{ focus(): void }>(null);
   // A thread without messages asks for the instructions. The first message fades it out.
@@ -848,7 +865,7 @@ export function Chat({
          * viewport's own mask is the fade at the bottom, which shows while the thread is not at its end.
          */}
         <MessageScroller
-          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null || offlineShown ? "" : "opacity-0"}`}
+          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null || thread.messages.length > 0 || offlineShown ? "" : "opacity-0"}`}
         >
           {searchWindow === null && (
             <OlderMessagesLoader

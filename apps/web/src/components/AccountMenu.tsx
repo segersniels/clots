@@ -34,8 +34,8 @@ import { PreferencesDialog } from "./Preferences.tsx";
 const MENU_ROW =
   "flex min-h-9 items-center gap-2.5 rounded-[10px] px-2.5 text-left outline-none transition-[background-color,box-shadow] duration-150 focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-ring/40";
 
-/** How often the client asks for the usage. The server asks Claude Code at most once a minute. */
-const CHECK_INTERVAL_MS = 60_000;
+/** How often the client refreshes account usage in the background while visible. Opening the menu also refreshes at once. */
+const CHECK_INTERVAL_MS = 5 * 60_000;
 
 /**
  * Lists the servers that onboarding adds. The desktop app opens its own page with an `?addServer=`
@@ -70,7 +70,7 @@ const THEMES: ReadonlyArray<{ value: Theme; label: string; icon: LucideIcon }> =
 const shortLabel = (window: UsageWindow) =>
   window.kind === "session" ? "this session" : meterLabel(window).replace(/^This/, "this");
 
-/** Asks the server for its account and usage when it mounts, and again each minute while `poll` is set. */
+/** Asks the server for its account and usage when it mounts, and again every 5 minutes while `poll` is set and the tab is visible. */
 function AccountRequest({
   poll,
   onAccount,
@@ -80,15 +80,47 @@ function AccountRequest({
 }) {
   useMountEffect(() => {
     const request = () => void client.getAccount().then(onAccount, () => undefined);
-    request();
 
     if (!poll) {
+      request();
+
       return;
     }
 
-    const timer = setInterval(request, CHECK_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastFetchedAt = 0;
 
-    return () => clearInterval(timer);
+    const stop = () => {
+      clearTimeout(timer);
+      timer = undefined;
+    };
+
+    const schedule = () => {
+      stop();
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
+      const remaining = Math.max(0, CHECK_INTERVAL_MS - (Date.now() - lastFetchedAt));
+      timer = setTimeout(fetchNow, remaining);
+    };
+
+    const fetchNow = () => {
+      lastFetchedAt = Date.now();
+      request();
+      schedule();
+    };
+
+    if (document.visibilityState !== "hidden") {
+      fetchNow();
+    }
+
+    document.addEventListener("visibilitychange", schedule);
+
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", schedule);
+    };
   });
 
   return null;

@@ -1,7 +1,13 @@
 import type { BotId, Message } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { applyThreadEvent, emptyThread, unconfirmedMessages } from "./thread.ts";
+import {
+  applyThreadEvent,
+  emptyThread,
+  SEED_MAX_AGE_MS,
+  seedThreadState,
+  unconfirmedMessages,
+} from "./thread.ts";
 
 const message = (sequence: number, role: Message["role"], text: string): Message => ({
   id: `m${sequence}`,
@@ -68,4 +74,72 @@ test("a stored message with the same text as a sent one does not confirm it", ()
   const sent = [{ id: "s1", text: "first" }];
 
   expect(unconfirmedMessages(sent, [message(2, "user", "first")])).toEqual(sent);
+});
+
+test("seedThreadState populates messages and lastSequence on an unsynced thread without marking it synced", () => {
+  const cached = [message(4, "user", "hi"), message(5, "assistant", "hello")];
+  const seeded = seedThreadState(emptyThread, "bot" as BotId, cached, 0, 0);
+
+  expect(seeded.messages).toEqual(cached);
+  expect(seeded.lastSequence).toBe(5);
+  expect(seeded.synced).toBe(false);
+});
+
+test("seedThreadState ignores already-synced or non-empty threads", () => {
+  const cached = [message(1, "user", "cached")];
+  const synced = applyThreadEvent(emptyThread, { _tag: "Live", state: emptyThread.live });
+  const withMessage = applyThreadEvent(emptyThread, {
+    _tag: "Message",
+    message: message(2, "user", "live"),
+  });
+
+  expect(seedThreadState(synced, "bot" as BotId, cached, 0, 0)).toBe(synced);
+  expect(seedThreadState(withMessage, "bot" as BotId, cached, 0, 0)).toBe(withMessage);
+});
+
+test("seedThreadState rejects invalid, non-ascending, or cross-bot cached messages", () => {
+  const botId = "bot" as BotId;
+
+  expect(seedThreadState(emptyThread, botId, [], 0, 0)).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(0, "user", "zero")], 0, 0)).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(-1, "user", "neg")], 0, 0)).toBe(emptyThread);
+  expect(seedThreadState(emptyThread, botId, [message(1.5, "user", "float")], 0, 0)).toBe(
+    emptyThread,
+  );
+  expect(
+    seedThreadState(
+      emptyThread,
+      botId,
+      [message(2, "user", "a"), message(2, "assistant", "dup")],
+      0,
+      0,
+    ),
+  ).toBe(emptyThread);
+  expect(
+    seedThreadState(
+      emptyThread,
+      botId,
+      [message(3, "user", "a"), message(2, "assistant", "desc")],
+      0,
+      0,
+    ),
+  ).toBe(emptyThread);
+  expect(
+    seedThreadState(emptyThread, "other-bot" as BotId, [message(1, "user", "wrong bot")], 0, 0),
+  ).toBe(emptyThread);
+});
+
+test("seedThreadState rejects a cache that is too old to resume from", () => {
+  const botId = "bot" as BotId;
+  const cached = [message(4, "user", "hi"), message(5, "assistant", "hello")];
+  const cachedAt = 1_000_000;
+
+  expect(
+    seedThreadState(emptyThread, botId, cached, cachedAt, cachedAt + SEED_MAX_AGE_MS).lastSequence,
+  ).toBe(5);
+  expect(
+    seedThreadState(emptyThread, botId, cached, cachedAt, cachedAt + SEED_MAX_AGE_MS + 1),
+  ).toBe(emptyThread);
+  // A cache without a known time is never current.
+  expect(seedThreadState(emptyThread, botId, cached, Number.NaN, cachedAt)).toBe(emptyThread);
 });

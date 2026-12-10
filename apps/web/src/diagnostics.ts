@@ -1,7 +1,7 @@
 import { client } from "./client.ts";
 
-/** The time between two reports to the diagnostics log of the server. */
-const REPORT_INTERVAL_MS = 10_000;
+/** The time between two reports to the diagnostics log of the server while the page is visible. */
+const REPORT_INTERVAL_MS = 60_000;
 
 /** How long the frame count runs at the end of each period. A constant count would itself keep the page busy. */
 const FRAME_SAMPLE_MS = 1000;
@@ -27,35 +27,46 @@ const measureFramesPerSecond = () =>
   });
 
 /**
- * Reports the load of this page to the diagnostics log of the server every few seconds: the open
- * server streams, the values that arrived, the long main-thread tasks and the frame rate. A slow
- * app then leaves a record that names the cause.
+ * Reports the load of this page to the diagnostics log of the server once a minute while visible:
+ * the open server streams, the values that arrived, the long main-thread tasks and the frame rate.
+ * Hidden tabs pause reporting so they send no idle traffic.
  */
 export const startDiagnostics = () => {
   const clientName = crypto.randomUUID().slice(0, 8);
   let longTasks = 0;
   let longTaskMs = 0;
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   // Only Chromium reports long tasks. Another browser reports zero.
+  let observer: PerformanceObserver | undefined;
   if (PerformanceObserver.supportedEntryTypes.includes("longtask")) {
-    new PerformanceObserver((list) => {
+    observer = new PerformanceObserver((list) => {
       for (const task of list.getEntries()) {
         longTasks++;
         longTaskMs += Math.round(task.duration);
       }
-    }).observe({ entryTypes: ["longtask"] });
+    });
+    observer.observe({ entryTypes: ["longtask"] });
   }
 
+  const isHidden = () => document.visibilityState === "hidden";
+
   const report = async () => {
-    const hidden = document.visibilityState === "hidden";
-    const framesPerSecond = hidden ? null : await measureFramesPerSecond();
+    if (isHidden()) {
+      return;
+    }
+
+    const framesPerSecond = await measureFramesPerSecond();
+    if (isHidden()) {
+      return;
+    }
 
     // A lost server gets no report. The next period reports again.
     await client
       .reportDiagnostics({
         client: clientName,
         userAgent: navigator.userAgent,
-        hidden,
+        hidden: false,
         ...client.readStreamCounts(),
         longTasks,
         longTaskMs,
@@ -66,5 +77,27 @@ export const startDiagnostics = () => {
     longTaskMs = 0;
   };
 
-  setInterval(() => void report(), REPORT_INTERVAL_MS);
+  const stopTimer = () => {
+    clearInterval(timer);
+    timer = undefined;
+  };
+
+  const syncVisibility = () => {
+    if (document.visibilityState === "hidden") {
+      stopTimer();
+
+      return;
+    }
+
+    timer ??= setInterval(() => void report(), REPORT_INTERVAL_MS);
+  };
+
+  syncVisibility();
+  document.addEventListener("visibilitychange", syncVisibility);
+
+  return () => {
+    stopTimer();
+    document.removeEventListener("visibilitychange", syncVisibility);
+    observer?.disconnect();
+  };
 };

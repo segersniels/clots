@@ -76,16 +76,24 @@ const SLIDE_TRANSITIONS = ["translate", "opacity"];
 function ReadOpenBot({ botId }: { botId: BotId }) {
   useMountEffect(() => {
     saveLastBot(botId);
-    void client.readBot(botId);
 
     const openBot = () => client.bots.get().find((candidate) => candidate.id === botId);
-    let previousStatus = openBot()?.status;
+    const initial = openBot();
+    // Only mark read when the bot is actually unread so switching bots does not broadcast WatchBots.
+    if (initial?.unread === true) {
+      void client.readBot(botId);
+    }
+
+    let seen = initial !== undefined;
+    let previousStatus = initial?.status;
 
     return client.bots.subscribe(() => {
       const bot = openBot();
+      const justArrived = !seen && bot !== undefined;
+      seen = seen || bot !== undefined;
       const turnEnded = previousStatus !== "idle" && bot?.status === "idle";
       previousStatus = bot?.status;
-      if (turnEnded && bot?.unread === true) {
+      if ((justArrived || turnEnded) && bot?.unread === true) {
         void client.readBot(botId);
       }
     });
