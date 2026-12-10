@@ -8,12 +8,6 @@ import {
 } from "@clots/client-runtime";
 import type { BotId, PullRequest, PullRequestRef } from "@clots/contracts";
 
-/** What the phone knows of a pull request: the last copy from GitHub, and why the last load failed. */
-export interface PullRequestState {
-  readonly pullRequest: PullRequest | null;
-  readonly error: string | null;
-}
-
 /**
  * Names a pull request in a route and in the cache, such as `segersniels/clots/5219`. It has no `#`,
  * which a link would read as the start of a fragment.
@@ -66,11 +60,6 @@ export function pullRequestStore(client: Servers, botId: BotId, ref: PullRequest
 /** Forces a fresh fetch of the full pull request, bypassing the TTL cache. */
 export function refreshPullRequest(client: Servers, botId: BotId, ref: PullRequestRef) {
   return cacheOf(client).loadFull(botId, ref, { force: true });
-}
-
-/** Forces a fresh fetch of the pull request summary, bypassing the TTL cache. */
-export function refreshPullRequestSummary(client: Servers, botId: BotId, ref: PullRequestRef) {
-  return cacheOf(client).loadSummary(botId, ref, { force: true });
 }
 
 /**
