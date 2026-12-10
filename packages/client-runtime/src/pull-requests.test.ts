@@ -502,3 +502,55 @@ test("markFileViewed updates viewed state optimistically without refetching full
 
   stop();
 });
+
+test("markFileViewed keeps the answer of a full fetch that still runs, with the toggle on top", async () => {
+  let answerRefresh: (pull: PullRequest) => void = () => {};
+  let fullCalls = 0;
+
+  const source: PullRequestSource = {
+    getPullRequestSummary: async () => sampleSummary(),
+    getPullRequest: () => {
+      fullCalls += 1;
+      if (fullCalls !== 2) {
+        return Promise.resolve(samplePull());
+      }
+
+      return new Promise<PullRequest>((resolve) => {
+        answerRefresh = resolve;
+      });
+    },
+    markPullRequestFileViewed: async (_botId, _ref, path, viewed) => ({ path, viewed }),
+  };
+
+  const cache = makePullRequestCache(source);
+  const fullStore = cache.fullStore(SAMPLE_BOT, SAMPLE_REF);
+  const stop = fullStore.subscribe(() => {});
+  await flush();
+
+  // The pane opens again and forces a fetch. The operator marks a file before GitHub answers.
+  const refresh = cache.loadFull(SAMPLE_BOT, SAMPLE_REF, { force: true });
+  await cache.markFileViewed(SAMPLE_BOT, SAMPLE_REF, "src/a.ts", true);
+
+  // GitHub read the files before it took the change, so its answer has the old flag and a new title.
+  answerRefresh({ ...samplePull(), title: "Fresh title" });
+  await refresh;
+
+  const refreshed = fullStore.get();
+  expect(refreshed.status).toBe("loaded");
+  if (refreshed.status === "loaded") {
+    expect(refreshed.pull.title).toBe("Fresh title");
+    expect(refreshed.pull.files.find((file) => file.path === "src/a.ts")?.viewed).toBe(true);
+  }
+
+  // The next fetch has no toggle to keep, so GitHub's own flag shows again.
+  await flush();
+  await cache.loadFull(SAMPLE_BOT, SAMPLE_REF, { force: true });
+  const latest = fullStore.get();
+  expect(fullCalls).toBe(3);
+  expect(latest.status).toBe("loaded");
+  if (latest.status === "loaded") {
+    expect(latest.pull.files.find((file) => file.path === "src/a.ts")?.viewed).toBe(false);
+  }
+
+  stop();
+});

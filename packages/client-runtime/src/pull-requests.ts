@@ -329,6 +329,11 @@ interface PullRequestRecord {
   fullVersion: number;
   inFlightSummary: Promise<void> | null;
   inFlightFull: Promise<void> | null;
+  /**
+   * The viewed flags that the operator set and that a running full fetch can still answer without.
+   * A full answer takes these on top, so it does not undo a toggle.
+   */
+  readonly unconfirmedViewed: Map<string, boolean>;
 }
 
 /**
@@ -425,7 +430,13 @@ export const makePullRequestCache = (
         record.fullFetchedAt = fetchedAt;
         record.summaryFetchedAt = fetchedAt;
         record.summaryVersion += 1;
-        record.fullStore.set(() => ({ status: "loaded", pull }));
+        record.fullStore.set(() => ({
+          status: "loaded",
+          pull: [...record.unconfirmedViewed].reduce(
+            (current, [path, viewed]) => setFileViewedInPullRequest(current, path, viewed),
+            pull,
+          ),
+        }));
         record.summaryStore.set(() => ({ status: "loaded", summary: summarizePullRequest(pull) }));
       },
       (error: unknown) => {
@@ -479,6 +490,7 @@ export const makePullRequestCache = (
       fullVersion: 0,
       inFlightSummary: null,
       inFlightFull: null,
+      unconfirmedViewed: new Map(),
     };
     records.set(key, record);
 
@@ -513,18 +525,34 @@ export const makePullRequestCache = (
           ? before.pull.files.find((file) => file.path === path)?.viewed
           : undefined;
 
-      if (before.status === "loaded") {
-        record.fullVersion += 1;
-        record.fullStore.set((current) =>
-          current.status === "loaded"
-            ? { status: "loaded", pull: setFileViewedInPullRequest(current.pull, path, viewed) }
-            : current,
-        );
-      }
+      const forget = () => {
+        // A later toggle of the same file owns the flag now.
+        if (record.unconfirmedViewed.get(path) === viewed) {
+          record.unconfirmedViewed.delete(path);
+        }
+      };
+
+      record.unconfirmedViewed.set(path, viewed);
+      record.fullStore.set((current) =>
+        current.status === "loaded"
+          ? { status: "loaded", pull: setFileViewedInPullRequest(current.pull, path, viewed) }
+          : current,
+      );
 
       try {
-        return await source.markPullRequestFileViewed(botId, ref, path, viewed);
+        const answer = await source.markPullRequestFileViewed(botId, ref, path, viewed);
+
+        // A full fetch that started before GitHub took the change can still answer with the old flag.
+        if (record.inFlightFull === null) {
+          forget();
+        } else {
+          void record.inFlightFull.then(forget);
+        }
+
+        return answer;
       } catch (error) {
+        forget();
+
         if (previous !== undefined) {
           record.fullStore.set((current) => {
             if (current.status !== "loaded") {
