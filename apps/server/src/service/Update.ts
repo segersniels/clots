@@ -74,6 +74,7 @@ const checkLatestRelease = async (): Promise<Release | undefined> => {
       return previous.release;
     }
 
+    // A failed check is not kept, so the next ask tries GitHub again.
     if (!response.ok) {
       return undefined;
     }
@@ -86,7 +87,6 @@ const checkLatestRelease = async (): Promise<Release | undefined> => {
         ?.browser_download_url,
     };
 
-    // A failed check is not kept, so the next ask tries GitHub again.
     lastCheck = {
       at: Date.now(),
       release,
