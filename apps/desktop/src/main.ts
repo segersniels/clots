@@ -310,11 +310,16 @@ const connect = async (input: string, mode: Config["mode"]): Promise<ConnectResu
 
 /** Brings the window to the front, for a notification click or a second launch of the app. */
 const revealWindow = () => {
-  if (window?.isMinimized()) {
+  // A second launch can come while the app quits, after its window closed for good.
+  if (window === undefined || window.isDestroyed()) {
+    return;
+  }
+
+  if (window.isMinimized()) {
     window.restore();
   }
 
-  window?.show();
+  window.show();
   app.focus({ steal: true });
 };
 
