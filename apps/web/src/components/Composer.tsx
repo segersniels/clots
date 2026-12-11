@@ -1,6 +1,7 @@
 import { formatSize, type BinaryUpload } from "@clots/client-runtime";
 import { MAX_UPLOAD_BYTES, type BotId, type BotStatus } from "@clots/contracts";
-import { ArrowUpIcon, FileTextIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, FileTextIcon, MicIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
 import {
   useImperativeHandle,
   useRef,
@@ -22,8 +23,11 @@ import {
 } from "@/components/ui/attachment";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
 import { useMessageScroller } from "@/components/ui/message-scroller";
+import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { useVoiceInput } from "@/hooks/use-voice-input";
 
 import { client } from "../client.ts";
 import { drafts, saveDraft } from "../drafts.ts";
@@ -87,6 +91,7 @@ export function Composer({
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }));
   const { scrollToEnd } = useMessageScroller();
   const server = useBotServer(botId);
+  const voice = useVoiceInput((text) => field.current?.insertText(text));
   // The server of an offline bot can not take a message, so the composer waits for it.
   const canSend = !server.offline && (draft.trim() !== "" || files.length > 0);
 
@@ -107,6 +112,7 @@ export function Composer({
   /** Takes the text that the operator types. A send changes the files before it renders, so the kept files are the current ones. */
   const changeText = (text: string) => {
     failedSendIds.delete(botId);
+    voice.dismissFailure();
     setDraft(text);
     keepDraft(text, draftFiles.get(botId) ?? []);
   };
@@ -240,7 +246,7 @@ export function Composer({
       <BackgroundTasks botId={botId} />
 
       <div className="relative rounded-[1.25rem] border border-input bg-muted/40 transition-colors duration-150 focus-within:border-ring">
-        <Collapse open={files.length > 0 || tooLarge}>
+        <Collapse open={files.length > 0 || tooLarge || voice.failure !== undefined}>
           <AttachmentGroup className="px-2 pt-2">
             {files.map((file) => (
               <Attachment
@@ -277,6 +283,11 @@ export function Composer({
               A file is larger than 10 MB and was left out.
             </p>
           )}
+          {voice.failure !== undefined && (
+            <p role="alert" className="px-3.5 pt-2 text-xs text-destructive">
+              {voice.failure}
+            </p>
+          )}
         </Collapse>
 
         {/* The wrapper draws the border, so the group itself has none. An empty draft must not gray it out. */}
@@ -305,7 +316,8 @@ export function Composer({
             onFiles={addFiles}
             autoFocus={autoFocus}
           />
-          <InputGroupAddon align="inline-end" className="py-0.5">
+          <InputGroupAddon align="inline-end" className="gap-1 py-0.5">
+            {voice.available && <VoiceButton voice={voice} disabled={server.offline} />}
             {status === "idle" ? (
               <InputGroupButton
                 type="submit"
@@ -333,5 +345,53 @@ export function Composer({
         </InputGroup>
       </div>
     </form>
+  );
+}
+
+/** The tooltip and label of the voice button in each state. */
+const VOICE_LABEL = {
+  idle: "Voice input",
+  recording: "Stop and insert the text",
+  transcribing: "Turning speech into text…",
+} as const;
+
+/** Starts and stops the voice input. It pulses while it records and spins while the Mac transcribes. */
+function VoiceButton({
+  voice,
+  disabled,
+}: {
+  voice: ReturnType<typeof useVoiceInput>;
+  disabled: boolean;
+}) {
+  const recording = voice.state === "recording";
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={VOICE_LABEL[voice.state]}
+            aria-pressed={recording}
+            disabled={disabled || voice.state === "transcribing"}
+            className={cn(
+              "size-7 rounded-full text-muted-foreground",
+              recording &&
+                "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
+            )}
+            onClick={voice.toggle}
+          />
+        }
+      >
+        {voice.state === "transcribing" ? (
+          <Spinner />
+        ) : (
+          <MicIcon className={cn(recording && "animate-pulse motion-reduce:animate-none")} />
+        )}
+      </TooltipTrigger>
+      <TooltipContent>
+        {VOICE_LABEL[voice.state]} <span className="text-muted-foreground">⌘⇧D</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }

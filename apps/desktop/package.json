@@ -6,7 +6,7 @@
   "main": "dist/main.cjs",
   "scripts": {
     "build": "bun run --cwd ../web build:setup && bun build src/main.ts src/preload.ts --target=node --format=cjs --external electron --outdir dist --entry-naming '[name].cjs'",
-    "build:native": "swiftc -O -o build/notification-status native/notification-status.swift",
+    "build:native": "swiftc -O -o build/notification-status native/notification-status.swift && swiftc -O -parse-as-library -target $(uname -m)-apple-macos26.0 -o build/clots-speech native/speech.swift",
     "start": "bun run build && electron .",
     "package:mac": "bun run --cwd ../.. build:cli && bun run build && bun run build:native && electron-builder --mac -c.mac.identity=- -c.mac.hardenedRuntime=false -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\") && open release/Clots.dmg",
     "package:linux": "bun run --cwd ../.. build:cli && bun run build && electron-builder --linux -c.extraMetadata.version=$(bun -p \"require('../../package.json').version\")",
@@ -48,10 +48,18 @@
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Clots uses the microphone for voice input in the message field.",
+        "NSSpeechRecognitionUsageDescription": "Clots turns your voice into text on this Mac."
+      },
       "extraFiles": [
         {
           "from": "build/notification-status",
           "to": "MacOS/notification-status"
+        },
+        {
+          "from": "build/clots-speech",
+          "to": "MacOS/clots-speech"
         }
       ]
     },

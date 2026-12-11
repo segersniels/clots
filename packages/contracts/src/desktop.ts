@@ -53,6 +53,14 @@ export type AppUpdateState =
   | { readonly status: "failed"; readonly version: string; readonly message: string };
 
 /**
+ * The text of a voice recording, or why the Mac did not make one. `unsupported-locale` means that
+ * Apple has no speech model for the languages of this Mac.
+ */
+export type TranscriptionResult =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly code: "unavailable" | "unsupported-locale" | "failed" };
+
+/**
  * The calls of the Clots app that every page may make, also the web client of a remote server.
  * They only touch the app's own window and its signed update, so they need no guard.
  */
@@ -91,4 +99,10 @@ export interface DesktopAppBridge {
   onRunOnThisMachine?(onRun: () => void): () => void;
   /** Forgets the server of another machine that an app without its own server shows, and asks again where the bots run. */
   forgetServer?(): Promise<void>;
+  /** Checks whether this Mac turns speech into text: the Mac app on macOS 26 or later. Other apps have no answer. */
+  speechAvailable?(): Promise<boolean>;
+  /** Gets the speech model ready while the operator speaks. The first time, macOS downloads it. */
+  prepareSpeech?(): Promise<void>;
+  /** Turns a recording into text on this Mac. `pcm` holds 16 kHz mono samples. */
+  transcribe?(pcm: Float32Array): Promise<TranscriptionResult>;
 }

@@ -27,6 +27,7 @@ import {
   runChecks,
   runServer,
 } from "./local.ts";
+import { prepareSpeech, speechAvailable, transcribe } from "./speech.ts";
 import {
   checkForUpdates,
   downloadUpdate,
@@ -323,6 +324,9 @@ app.on("second-instance", () => revealWindow());
 ipcMain.handle("app:set-badge-count", (_event, count: number) => void app.setBadgeCount(count));
 
 ipcMain.handle("app:server-mode", () => readConfig()?.mode);
+ipcMain.handle("app:speech-available", () => speechAvailable());
+ipcMain.handle("app:prepare-speech", () => prepareSpeech());
+ipcMain.handle("app:transcribe", (_event, pcm: unknown) => transcribe(pcm));
 
 /**
  * Asks the helper next to the app's executable whether macOS blocks the app's notifications.

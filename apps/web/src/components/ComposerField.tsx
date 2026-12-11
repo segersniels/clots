@@ -51,6 +51,8 @@ export interface ComposerFieldHandle {
   setText(text: string): void;
   /** Puts the caret at the end of the text. */
   focus(): void;
+  /** Types text at the caret, such as the text of a voice recording, with a space before it when needed. */
+  insertText(text: string): void;
   /** Adds a comment on lines of a pull request: its chips, then the comment, on a new line. */
   addPullRequestComment(insert: ChatInsert): void;
 }
@@ -523,6 +525,17 @@ export function ComposerField({
     clear: () => editor?.commands.clearContent(true),
     setText: (text) => editor?.commands.setContent(toContent(text, known), { emitUpdate: true }),
     focus: () => editor?.commands.focus("end"),
+    insertText: (text) => {
+      if (editor === null) {
+        return;
+      }
+
+      const { from } = editor.state.selection;
+      const before = editor.state.doc.textBetween(Math.max(0, from - 1), from, " ", " ");
+      const spaced = before === "" || /\s$/.test(before) ? text : ` ${text}`;
+
+      editor.chain().focus().insertContent({ type: "text", text: spaced }).run();
+    },
     addPullRequestComment: ({ pull, lines, comment }) => {
       if (editor === null) {
         return;

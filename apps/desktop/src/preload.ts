@@ -67,6 +67,9 @@ const appBridge: DesktopAppBridge = {
     return () => ipcRenderer.removeListener("app:run-on-this-machine-requested", listener);
   },
   forgetServer: () => ipcRenderer.invoke("app:forget-server"),
+  speechAvailable: () => ipcRenderer.invoke("app:speech-available"),
+  prepareSpeech: () => ipcRenderer.invoke("app:prepare-speech"),
+  transcribe: (pcm) => ipcRenderer.invoke("app:transcribe", pcm),
 };
 
 contextBridge.exposeInMainWorld("clotsApp", appBridge);
