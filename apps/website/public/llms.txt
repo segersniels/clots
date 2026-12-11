@@ -20,9 +20,9 @@ Clots is an independent project by Niels Segers, at https://www.clots.app and ht
 ### Requirements and platforms
 
 - Claude Code with a Claude subscription: Pro, Max, Team or Enterprise.
-- The desktop app runs on Macs with Apple Silicon.
+- The desktop app runs on Macs with Apple Silicon and on Linux as an AppImage (x64 and arm64).
 - The server runs on Linux (x64 and arm64) and on macOS with Apple Silicon.
-- You reach your bots from the Mac app, a browser or your phone, over your own Tailscale network.
+- You reach your bots from the desktop app, a browser or your phone, over your own Tailscale network.
 
 ### Install
 
@@ -31,6 +31,8 @@ The app, on a Mac with Apple Silicon:
 ```shell
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/segersniels/clots/main/scripts/install.sh | sh -s -- --app
 ```
+
+The app on Linux: download Clots-x86_64.AppImage or Clots-arm64.AppImage from https://github.com/segersniels/clots/releases/latest, make it executable with `chmod +x`, and open it. AppImages need FUSE 2.
 
 The server, on a machine that stays on:
 
