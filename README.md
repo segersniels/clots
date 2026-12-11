@@ -69,3 +69,5 @@ Each bot has a name, a clot character (it breathes when idle, rolls a droplet wh
 - [**Configuration**](./docs/config.md) — environment variables, data directory layout, and permissions
 - [**Architecture**](./docs/architecture.md) — how the server, sidecar, clients, and push relay fit together
 - [**Contributing**](./docs/contributing.md) — local development, checks, conventions, and releases
+
+<p align="center"><a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" height="16"></a></p>

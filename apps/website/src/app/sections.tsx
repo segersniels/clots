@@ -364,6 +364,19 @@ export function Sections({ download }: { download: React.ReactNode }) {
         <h2 className={BIG_HEADING}>Meet your first bot</h2>
         {download}
       </section>
+
+      {/* The directory lists clots for free only while this badge links back to it. */}
+      <a
+        href="https://www.opensourcealternatives.to"
+        className="mx-auto mt-24 block w-fit opacity-60 transition-opacity hover:opacity-100"
+      >
+        <img
+          src="https://www.opensourcealternatives.to/badge-osa.svg"
+          alt="As seen on Open Source Alternatives"
+          width={216}
+          height={16}
+        />
+      </a>
     </div>
   );
 }
