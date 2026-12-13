@@ -1,13 +1,19 @@
 import { Character, type CharacterMood } from "@clots/character";
 import type { CharacterColor, CharacterShape } from "@clots/character/traits";
-import { ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
+import Link from "next/link";
 
+import { Faq } from "@/components/faq";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+  ARROW_LINK,
+  BIG_HEADING,
+  BODY,
+  CARD,
+  CARD_TITLE,
+  CENTERED_SUB,
+  LINK_CARD,
+  SECTION_HEADING,
+} from "@/lib/styles";
 import { cn } from "@/lib/utils";
 
 import intro from "../../../../docs/assets/intro-light.png";
@@ -58,46 +64,53 @@ const STEPS: { title: string; body: string; clot: Clot }[] = [
   {
     title: "Let it work",
     clot: { shape: "tumble", color: "red", mood: "working" },
-    body: "Talk to it from the app, a browser or your phone.",
+    body: "Talk to it from the desktop app (mobile app coming soon).",
   },
 ];
 
-/** Lists what a bot can do today. Add an item only when the feature has shipped. */
-const ABILITIES: { title: string; body: string; clot: Clot }[] = [
+/** Lists what a bot can do today, linked to its feature or docs deep dive. */
+const ABILITIES: { title: string; body: string; clot: Clot; href: string }[] = [
   {
     title: "Its own browser",
     clot: { shape: "bean", color: "blue", mood: "working" },
     body: "Each bot has a browser with its own logins. Watch its screen live, and take over for a login or a captcha.",
+    href: "/features/browser",
   },
   {
     title: "Routines",
     clot: { shape: "dollop", color: "amber", mood: "idle" },
     body: "“Morning briefing, every day at 9:00.” Routines send a prompt on a schedule.",
+    href: "/features/routines",
   },
   {
     title: "Memory and skills",
     clot: { shape: "grape", color: "green", mood: "idle" },
     body: "A bot remembers what it learns and keeps its own skills. You and the bot can both edit them.",
+    href: "/features/claude-code",
   },
   {
     title: "You stay in control",
     clot: { shape: "stack", color: "purple", mood: "waiting" },
     body: "Bots pause and ask for approval before running risky actions.",
+    href: "/docs/config#permissions",
   },
   {
     title: "Teamwork",
     clot: { shape: "twin", color: "teal", mood: "working" },
     body: "Bots message each other, clone themselves to split a task, and share site logins inside a project.",
+    href: "/features/teamwork",
   },
   {
     title: "Pull request reviews",
     clot: { shape: "trio", color: "red", mood: "working" },
     body: "Open a pull request from a thread in a review window. Comment on lines, ask the bot about them, and send your review. Needs the GitHub CLI on the server.",
+    href: "/features/teamwork",
   },
   {
     title: "Bots on every machine",
     clot: { shape: "tumble", color: "brown", mood: "idle" },
     body: "Run bots on your Mac and on a server that stays on, and see all of them in one sidebar.",
+    href: "/docs/remote-access",
   },
 ];
 
@@ -129,7 +142,7 @@ const FAQ = [
   {
     question: "What does it run on?",
     answer:
-      "The app runs on Macs with Apple Silicon and on Linux. The server runs on Linux and macOS, and you reach it from a browser or your phone over Tailscale.",
+      "The desktop app runs on Macs with Apple Silicon and on Linux, with a mobile app coming soon. The server runs on Linux and macOS, and you connect to it from the app over Tailscale.",
   },
   {
     question: "Do my bots stop when my Mac sleeps?",
@@ -137,17 +150,6 @@ const FAQ = [
       "Yes, when they run on that Mac. Run the server on a machine that stays on, and they keep working.",
   },
 ];
-
-/** Tells search engines that the questions below are an FAQ, so AI answers and results can quote them. */
-const FAQ_STRUCTURED_DATA = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQ.map(({ question, answer }) => ({
-    "@type": "Question",
-    name: question,
-    acceptedAnswer: { "@type": "Answer", text: answer },
-  })),
-};
 
 /** Lists the bots in the sidebar card of "Clots is built with Clots", as our own sidebar shows them. */
 const TEAM: (Clot & { name: string; preview: string; time: string; selected?: boolean })[] = [
@@ -219,22 +221,6 @@ const FINAL_CAST: (Clot & { size: number; delay: string })[] = [
   { shape: "stack", color: "purple", mood: "idle", size: 56, delay: "-4s" },
 ];
 
-/** Styles the heading of a section. The intro and the final section use a bigger one. */
-const SECTION_HEADING = "text-[40px] leading-[1.05] font-semibold tracking-[-0.025em] text-balance";
-
-/** Styles the heading of the intro and the final section. */
-const BIG_HEADING =
-  "text-[clamp(36px,5vw,56px)] leading-[1.02] font-semibold tracking-[-0.03em] text-balance";
-
-/** Styles the text under a centered heading. */
-const CENTERED_SUB = "mx-auto mt-5 max-w-[36rem] text-lg text-pretty text-muted-foreground";
-
-/** Styles the text of a card or row. */
-const BODY = "mt-1.5 text-base leading-normal text-pretty text-muted-foreground";
-
-/** Styles the title of a card. */
-const CARD_TITLE = "text-lg leading-[1.3] font-semibold tracking-[-0.01em]";
-
 /** Renders the sections below the hero that explain what clots is and how it works. */
 export function Sections({ download }: { download: React.ReactNode }) {
   return (
@@ -246,6 +232,16 @@ export function Sections({ download }: { download: React.ReactNode }) {
           has its own job, browser and memory. They run on your machine, with your Claude
           subscription.
         </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+          <Link href="/compare/grok-bot" className={ARROW_LINK}>
+            Compare Clots with Grok Bot
+            <ArrowRight className="size-[15px]" />
+          </Link>
+          <Link href="/docs/getting-started" className={ARROW_LINK}>
+            Read the docs
+            <ArrowRight className="size-[15px]" />
+          </Link>
+        </div>
         <img
           src={intro.src}
           width={intro.width}
@@ -256,7 +252,7 @@ export function Sections({ download }: { download: React.ReactNode }) {
       </section>
 
       <Section title="Everything you set up in Claude Code, always on">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {CLAUDE_CODE_POINTS.map((point) => (
             <Tile key={point.title} {...point} />
           ))}
@@ -264,7 +260,7 @@ export function Sections({ download }: { download: React.ReactNode }) {
       </Section>
 
       <Section title="Up and running in three steps">
-        <ol className="grid grid-cols-3 gap-3">
+        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {STEPS.map((step, index) => (
             <li key={step.title} className="flex flex-col rounded-3xl bg-muted/60 p-7">
               {/* The clots grow from 52 to 72 from the first step to the last. */}
@@ -321,32 +317,14 @@ export function Sections({ download }: { download: React.ReactNode }) {
             </div>
           ))}
         </div>
+        <Link href="/templates" className={cn("mt-6", ARROW_LINK)}>
+          Explore the 7 built-in bot templates
+          <ArrowRight className="size-[15px]" />
+        </Link>
       </section>
 
       <Section title="Questions, answered">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(FAQ_STRUCTURED_DATA),
-          }}
-        />
-        {/* Closed answers stay in the page, so search engines and find in page still reach them. */}
-        <Accordion multiple hiddenUntilFound defaultValue={[FAQ[0]!.question]} className="gap-3">
-          {FAQ.map(({ question, answer }) => (
-            <AccordionItem
-              key={question}
-              value={question}
-              className="rounded-[18px] bg-muted/60 px-5 not-last:border-b-0 has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-attention"
-            >
-              <AccordionTrigger className="min-h-[60px] items-center gap-4 border-0 py-0 focus-visible:ring-0 focus-visible:after:content-none text-[17px] font-semibold tracking-[-0.01em] hover:no-underline">
-                {question}
-              </AccordionTrigger>
-              <AccordionContent className="-mt-1.5 pr-9 pb-5 text-base leading-normal text-pretty text-muted-foreground">
-                {answer}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+        <Faq items={FAQ} />
       </Section>
 
       <section className="pt-40 text-center">
@@ -364,19 +342,6 @@ export function Sections({ download }: { download: React.ReactNode }) {
         <h2 className={BIG_HEADING}>Meet your first bot</h2>
         {download}
       </section>
-
-      {/* The directory lists clots for free only while this badge links back to it. */}
-      <a
-        href="https://www.opensourcealternatives.to"
-        className="mx-auto mt-24 block w-fit opacity-60 transition-opacity hover:opacity-100"
-      >
-        <img
-          src="https://www.opensourcealternatives.to/badge-osa.svg"
-          alt="As seen on Open Source Alternatives"
-          width={216}
-          height={16}
-        />
-      </a>
     </div>
   );
 }
@@ -391,23 +356,35 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** Renders a card with a clot, a title and a short text. */
+/** Renders a card with a clot, a title and a short text. With an `href`, the whole card links to the page that explains more. */
 function Tile({
   title,
   body,
   clot,
+  href,
   className,
 }: {
   title: string;
   body: string;
   clot: Clot;
+  href?: string;
   className?: string;
 }) {
-  return (
-    <div className={cn("rounded-3xl bg-muted/60 p-7", className)}>
+  const content = (
+    <>
       <Character {...clot} size={56} />
       <h3 className={cn("mt-4", CARD_TITLE)}>{title}</h3>
       <p className={BODY}>{body}</p>
-    </div>
+    </>
+  );
+
+  if (!href) {
+    return <div className={cn(CARD, className)}>{content}</div>;
+  }
+
+  return (
+    <Link href={href} className={cn(LINK_CARD, className)}>
+      {content}
+    </Link>
   );
 }

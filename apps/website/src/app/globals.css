@@ -17,7 +17,6 @@
   --ring: #a3a3a8;
   --radius: 0.625rem;
   --attention: #2f7cf6;
-  --grid: rgb(0 0 0 / 0.035);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,7 +30,6 @@
     --border: #232325;
     --ring: #6b6b70;
     --attention: #5b9bff;
-    --grid: rgb(255 255 255 / 0.035);
     color-scheme: dark;
   }
 }
@@ -69,10 +67,5 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    background-image:
-      linear-gradient(var(--grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-    background-size: 64px 64px;
-    background-position: center;
   }
 }

@@ -4,6 +4,7 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "paths": { "@/*": ["./src/*"] },
+    "types": ["bun"],
     "plugins": [{ "name": "next" }]
   },
   "include": ["next-env.d.ts", "src", "next.config.ts", ".next/types/**/*.ts"]

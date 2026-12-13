@@ -7,11 +7,13 @@
     "build": "next build",
     "lint": "oxlint . && bun fmt --check .",
     "lint:fix": "oxlint . --fix && bun fmt .",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@clots/character": "workspace:*",
+    "@clots/client-runtime": "workspace:*",
     "allo-font": "^1.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@types/bun": "catalog:",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

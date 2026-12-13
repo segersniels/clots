@@ -22,7 +22,7 @@ Clots is an independent project by Niels Segers, at https://www.clots.app and ht
 - Claude Code with a Claude subscription: Pro, Max, Team or Enterprise.
 - The desktop app runs on Macs with Apple Silicon and on Linux as an AppImage (x64 and arm64).
 - The server runs on Linux (x64 and arm64) and on macOS with Apple Silicon.
-- You reach your bots from the desktop app, a browser or your phone, over your own Tailscale network.
+- You reach your bots from the desktop app over your own Tailscale network (mobile app coming soon).
 
 ### Install
 
@@ -49,14 +49,36 @@ clots up
 - Does Clots work with other models? No. Clots runs Claude only.
 - Do my bots stop when my Mac sleeps? Yes, when they run on that Mac. Run the server on a machine that stays on, and they keep working.
 
+## Features
+
+- [Features overview](https://www.clots.app/features): summary of what every Clots bot can do
+- [Live bot browser & takeover](https://www.clots.app/features/browser): per-bot persistent Chrome profiles, live preview, captcha/login handoff, and domain login sharing
+- [Scheduled routines & always-on server](https://www.clots.app/features/routines): recurring cron prompts in main threads or clones, 24/7 over Tailscale
+- [Multi-bot teamwork, clones & PR reviews](https://www.clots.app/features/teamwork): project messaging, parallel clones, and inline GitHub PR review window
+- [Native Claude Code, skills, memory & approvals](https://www.clots.app/features/claude-code): Claude subscription login, inherited ~/.claude setup, private skills, and auto permissions
+
+## Templates
+
+- [Built-in bot templates](https://www.clots.app/templates): seven ready-made bots (Bob, Engineer, Designer, Product manager, Marketing, Infrastructure, Ponytail) and routine starters
+
+## Comparisons
+
+- [Compare Clots](https://www.clots.app/compare): overview of how Clots compares with other always-on bot platforms
+- [Clots vs Grok Bot](https://www.clots.app/compare/grok-bot): local Claude Code bots on your Claude subscription vs xAI's hosted cloud Grok Bot
+- [Clots vs OpenAI Dots](https://www.clots.app/compare/openai-dots): self-hosted open-source Claude Code bots vs OpenAI's cloud-hosted Dots inside ChatGPT
+- [Clots vs Meta Muse](https://www.clots.app/compare/meta-muse): open-source Claude Code workspace on your hardware vs Meta's hosted consumer personal agent
+- [Clots vs OpenClaw](https://www.clots.app/compare/openclaw): dedicated Claude Code desktop app with live browser takeover vs omnichannel chat gateway
+- [Clots vs Hermes Agent](https://www.clots.app/compare/hermes): native Claude Code workspace vs model-agnostic CLI and messaging runtime
+
 ## Docs
 
-- [Getting started](https://raw.githubusercontent.com/segersniels/clots/main/docs/getting-started.md): bots, projects, chat, approvals, the browser, models and routines
-- [Installing and building](https://raw.githubusercontent.com/segersniels/clots/main/docs/install.md): requirements, the clots command and the server
-- [Desktop app](https://raw.githubusercontent.com/segersniels/clots/main/docs/desktop.md): the Mac app, its first start and updates
-- [Remote access with Tailscale](https://raw.githubusercontent.com/segersniels/clots/main/docs/remote-access.md): how to reach your bots from other devices
-- [Configuration](https://raw.githubusercontent.com/segersniels/clots/main/docs/config.md): files, settings and environment
-- [Architecture](https://raw.githubusercontent.com/segersniels/clots/main/docs/architecture.md): how the server, the sidecar and the web client work together
+- [Documentation home](https://www.clots.app/docs): quick install and guide index
+- [Getting started](https://www.clots.app/docs/getting-started): bots, projects, chat, approvals, the browser, models and routines
+- [Desktop app](https://www.clots.app/docs/desktop): the Mac and Linux app, first launch and updates
+- [Running a server](https://www.clots.app/docs/install): requirements, the clots command, systemd/launchd and building from source
+- [Remote access with Tailscale](https://www.clots.app/docs/remote-access): how to reach your bots from other devices over your private tailnet
+- [Configuration](https://www.clots.app/docs/config): environment variables, ~/.clots data layout and permissions
+- [Architecture](https://www.clots.app/docs/architecture): how the server, sidecar, clients and push relay work together
 
 ## Project
 
@@ -65,4 +87,4 @@ clots up
 
 ## Optional
 
-- [Contributing](https://raw.githubusercontent.com/segersniels/clots/main/docs/contributing.md): how to work on Clots
+- [Contributing](https://www.clots.app/docs/contributing): how to work on Clots

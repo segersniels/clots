@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 
-import intro from "../../../../docs/assets/intro-light.png";
+import { JsonLd } from "@/components/json-ld";
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { DEFAULT_DESCRIPTION, DEFAULT_OG_IMAGE, DEFAULT_TITLE, SITE_URL } from "@/lib/site";
+
 import icon from "../../../web/public/icon.svg";
-import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 /** Allo by Josh Puckett (SIL Open Font License), preloaded so the page does not flash a fallback font. */
@@ -15,20 +18,19 @@ const allo = localFont({
   variable: "--font-allo",
 });
 
-const TITLE = "clots · Always-on Claude Code bots";
-
-const DESCRIPTION =
-  "Run always-on Claude Code bots on your own machine with your Claude subscription. Each bot has its own instructions, memory, browser and routines, and keeps working while you are away. Free and open source.";
-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: TITLE,
-  description: DESCRIPTION,
+  title: {
+    default: DEFAULT_TITLE,
+    template: "%s · clots",
+  },
+  description: DEFAULT_DESCRIPTION,
   keywords: [
     "Claude Code bots",
     "Claude Code",
     "Claude subscription",
     "always-on AI bots",
+    "Grok Bot for Claude Code",
     "AI agents",
     "Claude Agent SDK",
     "open source",
@@ -39,31 +41,24 @@ export const metadata: Metadata = {
     type: "website",
     url: "/",
     siteName: "clots",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: [
-      {
-        url: intro.src,
-        width: intro.width,
-        height: intro.height,
-        alt: "The clots app with a bot at work",
-      },
-    ],
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: [intro.src],
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE.url],
   },
 };
 
-/** Tells search engines that the page is about a free macOS app, for richer results. */
+/** Tells search engines that the site represents a free macOS and Linux developer application. */
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "clots",
-  description: DESCRIPTION,
+  description: DEFAULT_DESCRIPTION,
   url: SITE_URL,
   applicationCategory: "DeveloperApplication",
   operatingSystem: "macOS, Linux",
@@ -73,12 +68,11 @@ const STRUCTURED_DATA = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={allo.variable}>
-      <body>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}
-        />
-        {children}
+      <body className="flex min-h-dvh flex-col">
+        <JsonLd data={STRUCTURED_DATA} />
+        <SiteHeader />
+        <div className="flex-1">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );
