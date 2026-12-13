@@ -66,7 +66,7 @@ export function DownloadActions({
 
   if (compact) {
     return (
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="inline-flex flex-col items-center gap-3.5">
         <Button
           nativeButton={false}
           render={<a href={download.url} />}

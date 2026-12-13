@@ -18,7 +18,7 @@ export function PageCta({
 }) {
   return (
     <section className="mt-20 rounded-3xl bg-muted/60 p-8 sm:p-10">
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-10">
         <div className="max-w-[34rem]">
           <div className="flex items-center gap-3">
             <Character shape="tumble" color="red" mood="working" size={38} />
