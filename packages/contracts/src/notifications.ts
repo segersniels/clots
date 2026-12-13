@@ -21,3 +21,9 @@ export const botsToNotify = (
 
     return turnEnded || startedWaiting;
   });
+
+/**
+ * Checks whether the badge of an app icon counts the bot: the operator marked it as unread, or it
+ * waits for the operator. A notification about a waiting bot must not leave an empty badge.
+ */
+export const countsInBadge = (bot: BotSummary): boolean => bot.unread || bot.status === "waiting";

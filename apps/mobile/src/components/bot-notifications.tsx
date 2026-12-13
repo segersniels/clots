@@ -1,6 +1,7 @@
 import "expo-sqlite/localStorage/install";
 
 import { makeStore, type ClotsClient } from "@clots/client-runtime";
+import { countsInBadge } from "@clots/contracts";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
@@ -154,7 +155,7 @@ export function BotNotifications() {
       registerPhone(client, false).catch(() => undefined);
 
       stopBadge = client.bots.subscribe(() => {
-        const unread = client.bots.get().filter((bot) => bot.unread).length;
+        const unread = client.bots.get().filter(countsInBadge).length;
         void Notifications.setBadgeCountAsync(unread);
       });
     };

@@ -1,4 +1,4 @@
-import { botsToNotify, type BotId, type BotSummary } from "@clots/contracts";
+import { botsToNotify, countsInBadge, type BotId, type BotSummary } from "@clots/contracts";
 import { afterEach, expect, test } from "bun:test";
 
 import { sendBotNotification } from "./PushNotifications.ts";
@@ -34,6 +34,15 @@ test("a bot notifies once when it starts to wait for the operator", () => {
 test("a new bot and a server restart notify nobody", () => {
   expect(notified([], [bot("a", "idle", 1), bot("b", "waiting")])).toEqual([]);
   expect(notified([bot("a", "idle", 1)], [bot("a", "idle")])).toEqual([]);
+});
+
+test("the badge counts a bot that waits for the operator, also when it is read", () => {
+  const read = (status: BotSummary["status"], unread = false) => ({ ...bot("a", status), unread });
+
+  expect(countsInBadge(read("waiting"))).toBe(true);
+  expect(countsInBadge(read("idle", true))).toBe(true);
+  expect(countsInBadge(read("working"))).toBe(false);
+  expect(countsInBadge(read("idle"))).toBe(false);
 });
 
 test("sends one shared message payload for multiple devices and returns unregistered tokens", async () => {

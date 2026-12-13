@@ -1,4 +1,10 @@
-import { botsToNotify, type BotId, type BotSummary, type DesktopAppBridge } from "@clots/contracts";
+import {
+  botsToNotify,
+  countsInBadge,
+  type BotId,
+  type BotSummary,
+  type DesktopAppBridge,
+} from "@clots/contracts";
 
 import { client } from "./client.ts";
 import { notificationsWanted } from "./lib/notification-setting.ts";
@@ -32,8 +38,8 @@ export const startBotNotifications = (
   client.bots.subscribe(() => {
     const bots = client.bots.get();
 
-    // The app icon counts the unread bots, as a chat app counts its unread chats.
-    const unread = bots.filter((bot) => bot.unread).length;
+    // The app icon counts the unread and waiting bots, as a chat app counts its unread chats.
+    const unread = bots.filter(countsInBadge).length;
     if (unread !== unreadCount) {
       void app.setBadgeCount?.(unread);
     }

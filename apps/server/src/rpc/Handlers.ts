@@ -7,6 +7,7 @@ import {
   GitHubError,
   UpdateFailed,
   botsToNotify,
+  countsInBadge,
   normalizeServerUrl,
   type ServerInfo,
   type BotId,
@@ -195,7 +196,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
         // The operator reads the conversation that they look at on any device, so it needs no push.
         const changed = botsToNotify(before, list).filter((bot) => !sessions.hasFocus(bot.id));
         before = list;
-        const unreadCount = list.filter((bot) => bot.unread).length;
+        const unreadCount = list.filter(countsInBadge).length;
 
         return Effect.forEach(changed, (bot) => notifyPhones(bot, unreadCount));
       }),

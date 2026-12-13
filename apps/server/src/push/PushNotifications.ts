@@ -39,7 +39,7 @@ export async function sendBotNotification(
         title: bot.name,
         body: bot.statusLine,
         sound: "default",
-        // The app icon counts the unread bots.
+        // The app icon counts the unread and waiting bots.
         badge: unreadCount,
         // The app opens this bot after a tap.
         data: { botId: bot.id },
