@@ -1,6 +1,6 @@
 # Remote access with Tailscale
 
-The clots server binds strictly to loopback (`127.0.0.1`). To reach your bots from your phone, laptop, or another desktop, clots runs a lightweight sidecar on your [Tailscale](https://tailscale.com) network. There is no hosted server, no clots account, and no router ports to open.
+The clots server binds strictly to loopback (`127.0.0.1`). To reach your bots from another computer (or the mobile app, coming soon), clots runs a lightweight sidecar on your [Tailscale](https://tailscale.com) network. There is no hosted server, no clots account, and no router ports to open.
 
 ## How it works
 
@@ -19,7 +19,7 @@ Run `clots up` on your server (see [Running a server](./install.md)). It prints 
 
 Your tailnet must have HTTPS certificates enabled. If they aren't enabled yet, `clots up` will let you know. Turn them on in the Tailscale admin console under **DNS → HTTPS Certificates**: <https://login.tailscale.com/admin/dns>.
 
-Once ready, `clots up` prints your server's URL and a QR code. Open that URL in a browser on any device connected to your tailnet, connect to it from the mobile app, or enter it in the [Clots desktop app](./desktop.md) under **On another machine**:
+Once ready, `clots up` prints your server's URL. Enter that address in the [Clots desktop app](./desktop.md) under **On another machine** (a mobile app is coming soon):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-remote-dark.png" />
@@ -34,7 +34,7 @@ When you set up the desktop app with **On this machine**, remote access starts o
 2. Turn on **Expose over Tailscale**.
 3. Click **Sign in**, log in to Tailscale in your browser, and approve the `clots` node (only needed the first time).
 
-Once connected, **Preferences** displays your server URL along with a QR code button for your phone. Your choice is saved in `~/.clots/remote-access` and persists across restarts and updates.
+Once connected, **Preferences** displays your server URL. Your choice is saved in `~/.clots/remote-access` and persists across restarts and updates.
 
 > [!NOTE]
 > The URL stays reachable only while the Clots app is running and your Mac is awake. Also, you can only turn remote access off from the host machine itself so a remote client cannot accidentally lock itself out.

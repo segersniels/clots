@@ -30,7 +30,7 @@ When you first open Clots, it asks where your bots should run:
 
   If a clots server already runs on this machine, for example from `clots up`, the app uses that server and does not install or start its own. Quitting the app leaves that server running, and it keeps its own updates.
 
-  Want to reach this local server from your phone or another computer? Open the account menu at the bottom of the sidebar, choose **Preferences**, and turn on **Expose over Tailscale**. See [Remote access](./remote-access.md#turn-it-on-in-the-app).
+  Want to reach this local server from another computer (or the mobile app, coming soon)? Open the account menu at the bottom of the sidebar, choose **Preferences**, and turn on **Expose over Tailscale**. See [Remote access](./remote-access.md#turn-it-on-in-the-app).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/setup-local-dark.png" />

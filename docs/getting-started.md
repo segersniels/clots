@@ -1,6 +1,6 @@
 # Getting started
 
-Open the Clots desktop app, the mobile app, or the web client (`http://127.0.0.1:4587` on the host machine, or your Tailscale URL from another device).
+Open the Clots desktop app (a mobile app is coming soon).
 
 ## Create a bot
 
@@ -54,7 +54,7 @@ Other shortcuts:
 
 ## Sidebar actions
 
-Right-click a bot in the sidebar (or long-press on mobile) to:
+Right-click a bot in the sidebar to:
 
 - **Mark as unread** / **Mark as read**: unread bots show an indicator dot.
 - **Pin** / **Unpin**: pin favorite bots to the top of the sidebar while keeping them in their project.
@@ -166,6 +166,6 @@ You can also ask a bot in chat to create, edit, pause, or delete routines for yo
 Click the circular account icon at the bottom of the sidebar to:
 
 - Check your **Claude subscription usage** (session, weekly, and per-model limits). The ring around the icon reflects whichever limit is closest to 100%.
-- Toggle **Notifications** on or off (in the Mac app and mobile app). clots notifies you when a bot finishes a reply or needs your attention, unless you already have that conversation open.
+- Toggle **Notifications** on or off in the desktop app. clots notifies you when a bot finishes a reply or needs your attention, unless you already have that conversation open.
 - Switch the **Theme** between System, Light, and Dark.
 - Open **Preferences** (when running a local server from the Mac app) to enable or disable remote access over Tailscale.

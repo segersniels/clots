@@ -76,7 +76,7 @@ clots up
    - **Linux**: systemd user unit at `~/.config/systemd/user/clots.service` (and runs `loginctl enable-linger` so it stays running after logout).
    - **macOS**: launchd agent at `~/Library/LaunchAgents/foo.clots.server.plist`.
 4. Prints a Tailscale sign-in link (with a QR code) and waits for you to approve the `clots` node.
-5. Prints your private tailnet URL (with a QR code to open on your phone).
+5. Prints your private tailnet URL to enter in the Clots desktop app.
 
 To run a local-only server without Tailscale:
 
@@ -111,7 +111,7 @@ The server binds to `http://127.0.0.1:4587` (loopback only). Other devices conne
 
 ## Updating
 
-The web client asks the server for a new release every 15 minutes. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. Active bots pick up where they left off after the restart.
+The app asks the server for a new release every 15 minutes. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. Active bots pick up where they left off after the restart.
 
 From the terminal:
 
