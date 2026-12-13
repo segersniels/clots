@@ -385,6 +385,7 @@ export function ComposerField({
   caretMargin,
   className = "max-h-40 min-h-8 min-w-0 flex-1 overflow-y-auto",
   pickerClassName,
+  onTextResize,
   ref,
 }: {
   botId: BotId;
@@ -407,6 +408,8 @@ export function ComposerField({
   caretMargin?: { readonly top: number; readonly bottom: number };
   className?: string;
   pickerClassName?: string;
+  /** Gets the size of the text each time it changes, without the padding of the field. */
+  onTextResize?: (size: DOMRectReadOnly) => void;
   ref?: Ref<ComposerFieldHandle>;
 }) {
   const skills = useStore(client.skills(botId));
@@ -702,13 +705,17 @@ export function ComposerField({
         className={pickerClassName}
       />
       <EditorContent editor={editor} className={className} />
+      {/* useEditor can swap its editor for a new one after the field mounts, so each editor gets its own run. */}
       {editor !== null && (
         <KnownReferences
-          key={knownKey}
+          key={`${editor.instanceId}:${knownKey}`}
           editor={editor}
           known={known}
           keepsCaret={readOnly || autoFocus === "start"}
         />
+      )}
+      {editor !== null && onTextResize !== undefined && (
+        <TextResize key={editor.instanceId} editor={editor} onResize={onTextResize} />
       )}
     </>
   );
@@ -725,6 +732,11 @@ function KnownReferences({
   keepsCaret: boolean;
 }) {
   useMountEffect(() => {
+    // useEditor destroys an editor that does not mount within a moment of its render, such as in a pane that loads late, and makes a new one.
+    if (editor.isDestroyed) {
+      return;
+    }
+
     // A field that opens at its start, or that only shows its text, must not move, so only the references change there.
     if (keepsCaret) {
       chipKnownReferences(editor, known);
@@ -742,6 +754,29 @@ function KnownReferences({
     if (editor.isFocused) {
       editor.commands.focus("end");
     }
+  });
+
+  return null;
+}
+
+/** Reports the size of the editor's text. The field keys it by the editor, so a new editor gets its own observer. */
+function TextResize({
+  editor,
+  onResize,
+}: {
+  editor: Editor;
+  onResize: (size: DOMRectReadOnly) => void;
+}) {
+  useMountEffect(() => {
+    // A destroyed editor has no text to measure. The editor that replaces it mounts its own observer.
+    if (editor.isDestroyed) {
+      return;
+    }
+
+    const observer = new ResizeObserver(([text]) => onResize(text!.contentRect));
+    observer.observe(editor.view.dom);
+
+    return () => observer.disconnect();
   });
 
   return null;

@@ -166,16 +166,6 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
     }
   };
 
-  /** Follows whether the text overflows the field. It reads the height without the padding, because the padding follows the result. */
-  const followOverflow = (ground: HTMLDivElement) => {
-    const observer = new ResizeObserver(([text]) =>
-      setOverflowing(text!.contentRect.height > FULL_TEXT_HEIGHT),
-    );
-    observer.observe(ground.querySelector(".ProseMirror")!);
-
-    return () => observer.disconnect();
-  };
-
   // The instructions can change in another place, such as the thread of a new bot.
   useMountEffect(() => {
     let lastSaved = bot.instructions;
@@ -221,7 +211,6 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
     <section className="flex flex-col gap-1">
       <h2 className={PANE_LABEL}>Instructions</h2>
       <div
-        ref={followOverflow}
         className={`relative ${isClone ? "rounded-xl bg-muted/60" : CHIP_FIELD_GROUND} ${flashing ? "ring-2 ring-attention/50" : ""}`}
       >
         <ComposerField
@@ -237,6 +226,8 @@ export function BotInstructions({ bot }: { bot: BotSummary }) {
           caretMargin={PANE_CARET_MARGIN}
           className={`${FADED_SCROLLER} max-h-60 ${isClone ? "" : "min-h-16"} scroll-pt-6 scroll-pb-10 scrollbar-none [&_.ProseMirror]:px-3.5 [&_.ProseMirror]:py-3 ${overflowing ? "[&_.ProseMirror]:pb-10" : ""}`}
           pickerClassName={CHIP_PICKER_CLASSES}
+          // The size leaves out the padding, because the padding follows the result.
+          onTextResize={(text) => setOverflowing(text.height > FULL_TEXT_HEIGHT)}
         />
         <Button
           variant="ghost"
