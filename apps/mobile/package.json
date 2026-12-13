@@ -6,7 +6,7 @@
     "dev": "expo start",
     "lint": "oxlint . && bun fmt --check .",
     "lint:fix": "oxlint . --fix && bun fmt .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "expo customize tsconfig.json && tsc --noEmit"
   },
   "dependencies": {
     "@clots/character": "workspace:*",
