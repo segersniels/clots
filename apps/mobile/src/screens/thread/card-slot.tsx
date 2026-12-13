@@ -8,6 +8,7 @@ import type {
   ThreadLiveState,
 } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import Animated, {
@@ -158,6 +159,7 @@ export function CardSlot({
   bot: BotSummary;
   live: ThreadLiveState;
 }) {
+  const router = useRouter();
   const approval = live.approvals[0];
   if (approval !== undefined) {
     return <Approval key={approval.id} client={client} botId={bot.id} approval={approval} />;
@@ -171,8 +173,19 @@ export function CardSlot({
           Take over {bot.name}'s screen
         </Text>
         <Text className="mt-1 text-sm text-muted-foreground">{handoff.reason}</Text>
-        <View className="mt-3">
-          <Button onPress={() => void client.resolveHandoff(bot.id, handoff.id)}>I am done</Button>
+        <View className="mt-3 flex-row gap-2">
+          <View className="flex-1">
+            <Button
+              onPress={() =>
+                router.push({ pathname: "/bots/[botId]/browser", params: { botId: bot.id } })
+              }
+            >
+              Open screen
+            </Button>
+          </View>
+          <Button variant="outline" onPress={() => void client.resolveHandoff(bot.id, handoff.id)}>
+            I am done
+          </Button>
         </View>
       </Card>
     );

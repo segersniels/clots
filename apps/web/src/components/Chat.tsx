@@ -608,6 +608,7 @@ export function Chat({
   jumpTo,
   jumpSequence,
   onJumped,
+  onOpenScreen,
 }: {
   botId: BotId;
   botName: string;
@@ -619,6 +620,8 @@ export function Chat({
   jumpSequence?: number | undefined;
   /** Reports that the thread scrolled to `jumpTo`, so the page can forget it. */
   onJumped?: () => void;
+  /** Opens the bot's screen in the take-over window. */
+  onOpenScreen: () => void;
 }) {
   // The open conversation is read, even while the window is in the background, so the bot does not turn unread.
   useMountEffect(() => client.viewBot(botId, windowFocused));
@@ -971,12 +974,15 @@ export function Chat({
                   <FromBot>
                     <p className="font-medium">Take over {botName}'s screen</p>
                     <p className="mt-1 text-sm text-muted-foreground">{live.handoff.reason}</p>
-                    <Button
-                      className="mt-4"
-                      onClick={() => client.resolveHandoff(botId, live.handoff!.id)}
-                    >
-                      I am done
-                    </Button>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button onClick={onOpenScreen}>Open screen</Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => client.resolveHandoff(botId, live.handoff!.id)}
+                      >
+                        I am done
+                      </Button>
+                    </div>
                   </FromBot>
                 </MessageScrollerItem>
               )}

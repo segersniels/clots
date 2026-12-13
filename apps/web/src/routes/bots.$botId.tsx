@@ -12,6 +12,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { takeCreatedBot } from "@/lib/created-bot";
 import { saveLastBot } from "@/lib/last-bot";
+import { screenRequest } from "@/lib/screen-request";
 import { readPaneOpen, readPaneWidth, savePaneOpen, savePaneWidth } from "@/lib/pane-width";
 
 import { client, useStore } from "../client.ts";
@@ -259,6 +260,15 @@ function BotView({ botId }: { botId: BotId }) {
     savePaneOpen(DETAILS_OPEN_KEY, open);
   };
 
+  /** Opens the details, where the bot's screen is, and asks the screen to open its take-over window. */
+  const openScreen = () => {
+    if (pane !== "details") {
+      toggleDetails();
+    }
+
+    screenRequest.set(() => botId);
+  };
+
   // The bot is gone, for example deleted on another device, so the app forgets it and goes home.
   if (bots.length > 0 && bot === undefined) {
     return <LeaveMissingBot />;
@@ -368,6 +378,7 @@ function BotView({ botId }: { botId: BotId }) {
         onJumped={() =>
           void navigate({ to: "/bots/$botId", params: { botId }, search: {}, replace: true })
         }
+        onOpenScreen={openScreen}
       />
     </section>
   );

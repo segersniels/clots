@@ -12,6 +12,7 @@ import { SquareIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
+import { screenRequest } from "@/lib/screen-request";
 
 import { client, servers, useStore } from "../client.ts";
 import {
@@ -347,6 +348,22 @@ export function BrowserPane({ botId, botName }: { botId: BotId; botName: string 
       resettingViewport.current = false;
     });
   };
+
+  // The details pane can open because of the request, so the pane also takes a request that came before it.
+  useMountEffect(() => {
+    const takeRequest = () => {
+      if (screenRequest.get() !== botId) {
+        return;
+      }
+
+      screenRequest.set(() => null);
+      void openTakeOver();
+    };
+
+    takeRequest();
+
+    return screenRequest.subscribe(takeRequest);
+  });
 
   /** Follows the shape of the page, and keeps it, so the next take-over of this bot opens at that size. */
   const followFrameShape = (image: HTMLImageElement) => {
