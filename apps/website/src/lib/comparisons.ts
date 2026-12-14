@@ -33,7 +33,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
     headline: "Looking for Grok Bot for Claude Code?",
     tldr: "Clots brings the always-on bot workflow popularized by Grok Bot to Claude Code, running on your own Mac or Linux server using the Claude subscription you already pay for, with zero hosted accounts and MIT open-source code.",
     description:
-      "Compare Clots and xAI's Grok Bot side by side: local self-hosted Claude Code bots on your Claude subscription vs hosted cloud Grok bots.",
+      "Compare Clots and Grok Bot side by side: local self-hosted Claude Code bots on your Claude subscription vs hosted cloud Grok bots.",
     keywords: [
       "Grok Bot for Claude Code",
       "Grok Bot alternative",
@@ -47,13 +47,14 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         dimension: "Models & billing",
         clots:
           "Claude only (Haiku, Sonnet, Opus, Fable) via your existing Claude Code subscription. No API keys or extra Clots fee.",
-        other: "xAI Grok models through xAI's hosted Grok Bot product and subscription.",
+        other:
+          "Grok Bot picks the model for each task, with no model picker. Needs a paid subscription.",
       },
       {
         dimension: "Where bots run",
         clots:
           "On hardware you control: your Mac, a Linux desktop, a Mac mini, or a VPS. Reached remotely over your own Tailscale network.",
-        other: "Cloud computers hosted and managed by xAI.",
+        other: "One hosted cloud computer per account, shared by all your bots.",
       },
       {
         dimension: "Code & local environment",
@@ -65,7 +66,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         dimension: "Browser automation",
         clots:
           "Dedicated persistent Chrome profile per bot with live screen preview, one-click takeover for logins/captchas, and domain login sharing.",
-        other: "Built-in cloud browser inside each bot's cloud computer.",
+        other: "Built-in browser on the shared cloud computer, with one screen per bot.",
       },
       {
         dimension: "Routines & teamwork",
@@ -77,7 +78,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         dimension: "Privacy & license",
         clots:
           "MIT open source. No hosted Clots service, no Clots accounts, and your files stay on disk in ~/.clots.",
-        other: "Proprietary hosted service managed by xAI.",
+        other: "Hosted service run by the vendor.",
       },
     ],
     chooseClots: [
@@ -86,7 +87,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
       "You prefer open-source software running on your own machine or VPS with no third-party hosted account.",
     ],
     chooseOther: [
-      "You prefer xAI's Grok models and want a zero-setup hosted cloud computer with nothing to install or maintain.",
+      "You want a hosted cloud computer with no server of your own to maintain, and you are fine with Grok Bot picking the model.",
       "You want hosted interactive dashboard Pages and a managed cloud Library out of the box.",
     ],
     faq: [
@@ -155,13 +156,13 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         clots:
           "Scheduled routines in main threads or isolated clones, project-scoped bot-to-bot messaging, up to 10 clones per bot, and inline GitHub PR reviews.",
         other:
-          "Ongoing background goals, proactive read-only research, ChatGPT memory, and connected workspace apps.",
+          "Ongoing background goals, background research, ChatGPT memory, and connected workspace apps.",
       },
       {
         dimension: "Privacy & license",
         clots:
           "MIT open source. No hosted Clots service, no Clots accounts, and all bot data stays on disk in ~/.clots.",
-        other: "Proprietary hosted service inside OpenAI's ChatGPT platform.",
+        other: "Hosted service inside ChatGPT.",
       },
     ],
     chooseClots: [
@@ -239,18 +240,18 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         dimension: "Customization & extensibility",
         clots:
           "Plain Markdown instructions, editable private SKILL.md plugins, inherited ~/.claude MCP servers and connectors, and 7 built-in team templates.",
-        other: "Customizable avatar, style, functional spaces, and Meta-supported app connectors.",
+        other: "Voice styles, functional spaces, and app connectors, including custom connectors.",
       },
       {
         dimension: "Data ownership",
         clots:
           "No Clots account and no hosted Clots backend. Conversations, memory, skills, and browser profiles stay on your machine in ~/.clots.",
-        other: "Cloud-hosted account managed by Meta Platforms.",
+        other: "Cloud-hosted service run by Meta.",
       },
     ],
     chooseClots: [
       "You want always-on Claude Code bots working directly in your local codebases, tools, and MCP servers.",
-      "You prefer open-source software that keeps your files, memory, and browser profiles on hardware you own, with no Meta account.",
+      "You prefer open-source software that keeps your files, memory, and browser profiles on hardware you own.",
       "You want multiple specialist bots collaborating inside a project, cloning tasks in parallel, and reviewing GitHub pull requests.",
     ],
     chooseOther: [
@@ -261,7 +262,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
       {
         question: "How is Clots different from Meta Muse?",
         answer:
-          "Meta Muse is a closed, cloud-hosted consumer agent from Meta built around personal errands and Meta's apps. Clots is MIT open source, runs on your own machine with your Claude Code subscription, and focuses on local files, developer workflows, persistent bot browsers, and multi-bot projects.",
+          "Meta Muse is a cloud-hosted consumer agent from Meta built around personal errands and Meta's apps. Clots is MIT open source, runs on your own machine with your Claude Code subscription, and focuses on local files, developer workflows, persistent bot browsers, and multi-bot projects.",
       },
       {
         question: "Does Clots require creating an account?",
@@ -375,7 +376,7 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         clots:
           "Mac and Linux desktop app (mobile app coming soon) with project sidebars, multi-server view, and an inline PR review window.",
         other:
-          "Terminal/CLI, messaging gateways (Telegram, Discord, Slack, Signal, Matrix, and more), and desktop bot mode.",
+          "Terminal/CLI, messaging gateways (Telegram, Discord, Slack, Signal, Matrix, and more), and a desktop app.",
       },
       {
         dimension: "Browser interaction",
@@ -394,16 +395,17 @@ export const COMPARISONS: ReadonlyArray<ComparisonPageData> = [
         dimension: "Automation & delegation",
         clots:
           "Scheduled routines (main thread or clone), project bot-to-bot messaging, and up to 10 nested clones per bot.",
-        other: "Cron/natural-language scheduled tasks and isolated subagent delegation.",
+        other: "Built-in cron scheduling and isolated subagent delegation.",
       },
       {
         dimension: "Billing model",
         clots: "Uses your existing Claude subscription login only, with no API keys.",
-        other: "Works with API keys, portals, or local model endpoints.",
+        other:
+          "API keys, local model endpoints, or subscription logins such as ChatGPT, Claude Max, and SuperGrok.",
       },
     ],
     chooseClots: [
-      "You specifically want Claude Code's exact behavior, auto permission classifier, connectors, and subscription pricing without API token bills.",
+      "You specifically want Claude Code's exact behavior, auto permission classifier, connectors, and your Claude subscription with no API keys.",
       "You want a clean visual desktop app on Mac and Linux (with a mobile app coming soon), live browser takeover, and built-in GitHub PR reviews.",
       "You want to manage both local laptop bots and remote VPS bots from one sidebar over Tailscale.",
     ],
