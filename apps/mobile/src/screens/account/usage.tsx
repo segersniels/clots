@@ -1,11 +1,5 @@
 import { COLOR_HEX } from "@clots/character/traits";
-import {
-  formatReset,
-  highestOf,
-  levelOf,
-  meterLabel,
-  type UsageLevel,
-} from "@clots/client-runtime";
+import { formatReset, weeklyOf, levelOf, meterLabel, type UsageLevel } from "@clots/client-runtime";
 import type { Account, UsageWindow } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { ChevronRight, Gauge } from "lucide-react-native";
@@ -72,7 +66,7 @@ const UNFOLD_EASING = cubicBezier(0.23, 1, 0.32, 1);
 const METERS_IN = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
 
 /**
- * Shows the plan with the use of the limit closest to its end. A press unfolds every limit under
+ * Shows the plan with the use of the weekly limit. A press unfolds every limit under
  * the row, as the account menu of the web client does.
  */
 export function PlanRow({ account }: { account: Account | undefined }) {
@@ -90,10 +84,10 @@ export function PlanRow({ account }: { account: Account | undefined }) {
   }
 
   const usage = account.usage ?? [];
-  const highest = highestOf(usage);
+  const weekly = weeklyOf(usage);
 
   // Without usage, the row has nothing to unfold.
-  if (highest === undefined) {
+  if (weekly === undefined) {
     return (
       <SheetRow>
         {icon}
@@ -114,8 +108,8 @@ export function PlanRow({ account }: { account: Account | undefined }) {
       >
         {icon}
         <SheetRowLabel>{account.plan}</SheetRowLabel>
-        <SheetRowValue className={LEVEL_TEXT[levelOf(highest)]}>
-          {`${Math.round(highest.percent)}% used`}
+        <SheetRowValue className={LEVEL_TEXT[levelOf(weekly)]}>
+          {`${Math.round(weekly.percent)}% used`}
         </SheetRowValue>
         <Animated.View
           className="-mr-1"

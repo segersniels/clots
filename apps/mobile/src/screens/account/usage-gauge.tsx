@@ -1,4 +1,4 @@
-import { highestOf, initialsOf, levelOf } from "@clots/client-runtime";
+import { weeklyOf, initialsOf, levelOf } from "@clots/client-runtime";
 import type { Account } from "@clots/contracts";
 import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
@@ -12,13 +12,13 @@ const RADIUS = 14.5;
 const LENGTH = 2 * Math.PI * RADIUS;
 
 /**
- * A circle with the account's initials, ringed by the use of the limit that is closest to its end,
+ * A circle with the account's initials, ringed by the use of the weekly limit,
  * as the web client has it on its account menu.
  */
 export function UsageGauge({ account }: { account: Account | undefined }) {
   const mutedForeground = useCssVariable("--muted-foreground");
-  const highest = highestOf(account?.usage);
-  const percent = Math.min(100, highest?.percent ?? 0);
+  const weekly = weeklyOf(account?.usage);
+  const percent = Math.min(100, weekly?.percent ?? 0);
 
   return (
     <View className="size-8">
@@ -44,7 +44,7 @@ export function UsageGauge({ account }: { account: Account | undefined }) {
             transform="rotate(-90 16 16)"
             strokeDasharray={LENGTH}
             strokeDashoffset={LENGTH * (1 - percent / 100)}
-            stroke={LEVEL_COLOR[levelOf(highest)] ?? mutedForeground}
+            stroke={LEVEL_COLOR[levelOf(weekly)] ?? mutedForeground}
           />
         )}
       </Svg>

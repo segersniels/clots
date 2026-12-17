@@ -21,7 +21,7 @@ import { currentTheme, setTheme, type Theme } from "@/lib/color-scheme.ts";
 import { closePreferences, openPreferences, preferencesPlace } from "@/lib/preferences-page.ts";
 import {
   formatReset,
-  highestOf,
+  weeklyOf,
   initialsOf,
   levelOf,
   meterLabel,
@@ -130,7 +130,7 @@ function AccountRequest({
   return null;
 }
 
-/** A circle with the account's initials, ringed by the use of the limit that is closest to its end. */
+/** A circle with the account's initials, ringed by the use of the weekly limit. */
 function UsageGauge({
   initials,
   window,
@@ -256,18 +256,18 @@ function ThemeToggle() {
   );
 }
 
-/** The plan row: the plan and the use of the limit closest to its end. A click unfolds every limit. */
+/** The plan row: the plan and the use of the weekly limit. A click unfolds every limit. */
 function UsageRow({ account }: { account: Account | undefined }) {
   const [open, setOpen] = useState(false);
   const usage = account?.usage ?? [];
-  const highest = highestOf(usage);
+  const weekly = weeklyOf(usage);
 
   return (
     <>
       <button
         type="button"
         aria-expanded={open}
-        disabled={highest === undefined}
+        disabled={weekly === undefined}
         onClick={() => setOpen(!open)}
         className={cn(MENU_ROW, "enabled:hover:bg-muted")}
       >
@@ -277,12 +277,12 @@ function UsageRow({ account }: { account: Account | undefined }) {
         ) : (
           <span className="truncate">{account.plan}</span>
         )}
-        <span className={cn("ml-auto shrink-0 tabular-nums", LEVEL_TEXT[levelOf(highest)])}>
-          {highest === undefined
+        <span className={cn("ml-auto shrink-0 tabular-nums", LEVEL_TEXT[levelOf(weekly)])}>
+          {weekly === undefined
             ? account !== undefined && "Usage unknown"
-            : `${Math.round(highest.percent)}% used`}
+            : `${Math.round(weekly.percent)}% used`}
         </span>
-        {highest !== undefined && (
+        {weekly !== undefined && (
           <ChevronRightIcon
             className={cn(
               "-mr-1 size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out motion-reduce:transition-none",
@@ -331,7 +331,7 @@ export function AccountMenu({
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [addressToRetry, setAddressToRetry] = useState<string>();
   const [serverMode, setServerMode] = useState<"local" | "remote">();
-  const highest = highestOf(account?.usage);
+  const weekly = weeklyOf(account?.usage);
 
   // Only the app that runs the server on this machine sets how other devices reach it. An app with a server of another machine only can set one up. Every app shows its servers.
   useMountEffect(() => {
@@ -409,15 +409,15 @@ export function AccountMenu({
               type="button"
               aria-label="Account"
               title={
-                highest === undefined
+                weekly === undefined
                   ? undefined
-                  : `${Math.round(highest.percent)}% used · ${shortLabel(highest)}`
+                  : `${Math.round(weekly.percent)}% used · ${shortLabel(weekly)}`
               }
               className="flex rounded-full outline-none transition-[scale,box-shadow] duration-150 ease-out focus-visible:ring-1 focus-visible:ring-ring/40 active:scale-[0.96] motion-reduce:active:scale-100"
             />
           }
         >
-          <UsageGauge initials={initialsOf(account)} window={highest} dimmed={connecting} />
+          <UsageGauge initials={initialsOf(account)} window={weekly} dimmed={connecting} />
         </PopoverTrigger>
         {/* Only a keyboard open moves focus to the first row. A pointer open leaves every row unhighlighted. */}
         <PopoverContent

@@ -32,8 +32,12 @@ export const meterLabel = (window: UsageWindow) => {
   return "This week";
 };
 
-/** Picks the window that is closest to its limit. */
-export const highestOf = (usage: ReadonlyArray<UsageWindow> | null | undefined) =>
+/**
+ * Picks the weekly window, which the usage ring shows as the Claude desktop app does. Without one,
+ * it picks the window that is closest to its limit.
+ */
+export const weeklyOf = (usage: ReadonlyArray<UsageWindow> | null | undefined) =>
+  usage?.find((window) => window.kind === "weekly") ??
   usage?.reduce<UsageWindow | undefined>(
     (highest, window) =>
       highest === undefined || window.percent > highest.percent ? window : highest,
