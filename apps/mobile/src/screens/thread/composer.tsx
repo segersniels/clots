@@ -9,11 +9,12 @@ import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
 
 import { ReferencePicker } from "@/components/reference-picker";
+import { GlassSurface } from "@/components/ui/glass-surface";
 import { NativeMenu } from "@/components/ui/native-menu";
 import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
+import { useDockStyle } from "@/hooks/use-dock-style";
 import { useReferencePicker } from "@/hooks/use-reference-picker";
 import { drafts, saveDraft } from "@/utils/drafts";
 import { ReferenceField, type ReferenceFieldHandle } from "@/components/ui/reference-field";
@@ -21,25 +22,31 @@ import { Text } from "@/components/ui/text";
 
 import { DraftFiles, type DraftFile } from "./draft-files";
 
+/** The size of the text of the message, the body size of iOS. */
+const FONT_SIZE = 17;
+
 /** The height of a line of the message. */
-const LINE_HEIGHT = 20;
+const LINE_HEIGHT = 22;
 
-/** The heights of the open field: three lines at least, and six lines before it scrolls. */
-const OPEN_FIELD = { minHeight: 60, maxHeight: 120 };
+/** The field grows to four lines, and then it scrolls its text. The native editor measures no more than four lines. */
+const MAX_FIELD_HEIGHT = LINE_HEIGHT * 4;
 
-/** Moves the surface between its closed and open height, with no motion when the operator asked for less. */
+/** Half the height of the one-row surface with its border, so the row is a pill. */
+const SURFACE_RADIUS = 23;
+
+/** Moves the surface to its new height line by line, with no motion when the operator asked for less. */
 const HEIGHT_SPRING = LinearTransition.springify()
   .dampingRatio(1)
   .duration(300)
   .reduceMotion(ReduceMotion.System);
 
 /**
- * Puts each 32 button in the middle of the closed surface. The closed surface is 44 high inside
- * its border, as high as the search field and the buttons of a header.
+ * Puts each 32 button in the middle of the one-row surface. The row is 44 high inside its border,
+ * as high as the search field and the buttons of a header.
  */
 const BUTTON_INSET = 6;
 
-/** The room that a button takes: before and after the closed field, and under the open one. */
+/** The room that a button takes: before and after the field in one row, and under the field that wraps. */
 const BUTTON_ROOM = 42;
 
 /** The files of each draft. They wait here while the app runs, because a file cannot go in the storage. */
@@ -57,8 +64,8 @@ function PickerOpen({ onChange }: { onChange: (open: boolean) => void }) {
 }
 
 /**
- * The message field of a thread. Closed, it is one row that shows one line of the draft. With the
- * keyboard up, it opens into a taller field over a bar with its buttons. The "+" button adds photos
+ * The message field of a thread. It is one row with its buttons beside the text. When the text wraps,
+ * the buttons move to a bar under it and the field grows line by line. The "+" button adds photos
  * or files, which show above the field. The send button sends the text and the files, or stops the
  * bot while the bot works and the draft is empty. A `/` or an `@` opens the picker of skills or bots
  * above it.
@@ -84,13 +91,15 @@ export function Composer({
   const [draft, setDraft] = useState(() => drafts.get().get(bot.id)?.text ?? "");
   const [files, setFiles] = useState(() => draftFiles.get(bot.id) ?? []);
   const [tooLarge, setTooLarge] = useState(false);
-  const [keyboardShown, setKeyboardShown] = useState(false);
-  const [focused, setFocused] = useState(false);
-  // Another field of the thread can have the keyboard, and then this field stays closed.
-  const open = keyboardShown && focused;
+  const [wraps, setWraps] = useState(false);
 
   /** Keeps the draft, so it is still there when the operator comes back to the bot or starts the app again. */
   const keepDraft = (text: string, kept: ReadonlyArray<DraftFile>) => {
+    // The buttons go back beside the field only when it is empty, so they do not jump at the end of a line.
+    if (text === "") {
+      setWraps(false);
+    }
+
     setDraft(text);
     setFiles(kept);
     draftFiles.set(bot.id, kept);
@@ -106,8 +115,9 @@ export function Composer({
     onChangeText: (text) => keepDraft(text, files),
   });
   const dockStyle = useDockStyle();
+  const popover = useCssVariable("--popover");
   const field = useRef<ReferenceFieldHandle>(null);
-  const mutedForeground = useCssVariable("--muted-foreground");
+  const foreground = useCssVariable("--foreground");
   const botServer = useBotServer(bot.id);
   const primaryForeground = useCssVariable("--primary-foreground");
   const text = draft.trim();
@@ -126,19 +136,11 @@ export function Composer({
     placeholder = `${botServer.name} is offline`;
   }
 
-  // The field opens and closes on the frame the keyboard starts to move, so both are one motion.
+  // The back button of Android hides the keyboard but keeps the focus.
   useMountEffect(() => {
-    const shows = KeyboardEvents.addListener("keyboardWillShow", () => setKeyboardShown(true));
-    const hides = KeyboardEvents.addListener("keyboardWillHide", () => setKeyboardShown(false));
-
-    // The back button of Android hides the keyboard but keeps the focus.
     const hidden = KeyboardEvents.addListener("keyboardDidHide", () => field.current?.blur());
 
-    return () => {
-      shows.remove();
-      hides.remove();
-      hidden.remove();
-    };
+    return () => hidden.remove();
   });
 
   const addFiles = (added: ReadonlyArray<DraftFile>) => {
@@ -221,7 +223,13 @@ export function Composer({
         <ReferencePicker picker={picker} />
       </View>
       {picker.open && <PickerOpen onChange={onPickerOpenChange} />}
-      <Animated.View layout={HEIGHT_SPRING} className={DOCK_SURFACE} style={dockStyle}>
+      {/* Without glass, the surface is the solid surface of the cards above it. */}
+      <GlassSurface
+        className=""
+        radius={SURFACE_RADIUS}
+        fallbackStyle={{ backgroundColor: popover, ...dockStyle }}
+        layout={HEIGHT_SPRING}
+      >
         {files.length > 0 && (
           <DraftFiles
             files={files}
@@ -244,13 +252,13 @@ export function Composer({
           onPress={() => field.current?.focus()}
           className="min-h-11 justify-center"
         >
-          {/* The field keeps its place in the tree in both states, so it keeps the focus and the draft. */}
+          {/* The field keeps its place in the tree in both layouts, so it keeps the focus and the draft. */}
           <View
             style={
-              open
+              wraps
                 ? {
                     paddingHorizontal: 14,
-                    paddingTop: 12,
+                    paddingTop: 11,
                     paddingBottom: 4,
                     marginBottom: BUTTON_ROOM,
                   }
@@ -262,22 +270,19 @@ export function Composer({
               value={draft}
               onChangeText={(text) => keepDraft(text, files)}
               {...picker.fieldProps}
-              onFocus={() => {
-                picker.fieldProps.onFocus();
-                setFocused(true);
-              }}
-              onBlur={() => {
-                picker.fieldProps.onBlur();
-                setFocused(false);
-              }}
               onPasteImages={(uris) => void pasteImages(uris)}
               placeholder={placeholder}
               editable={!botServer.offline}
-              fontSize={15}
+              fontSize={FONT_SIZE}
               lineHeight={LINE_HEIGHT}
-              minHeight={open ? OPEN_FIELD.minHeight : LINE_HEIGHT}
-              maxHeight={open ? OPEN_FIELD.maxHeight : LINE_HEIGHT}
-              singleLine={!open}
+              minHeight={LINE_HEIGHT}
+              maxHeight={MAX_FIELD_HEIGHT}
+              onTextHeightChange={(height) => {
+                // A second line moves the buttons under the field, so the text gets the full width.
+                if (height > LINE_HEIGHT * 1.5) {
+                  setWraps(true);
+                }
+              }}
             />
           </View>
           <View
@@ -299,9 +304,10 @@ export function Composer({
                 accessibilityLabel="Attach files"
                 accessibilityState={{ disabled: botServer.offline }}
                 hitSlop={8}
-                className="size-8 items-center justify-center rounded-full bg-muted"
+                className="size-8 items-center justify-center"
               >
-                <Plus size={18} color={mutedForeground} />
+                {/* A plain mark on the glass, as the "+" of the system's message fields. */}
+                <Plus size={24} strokeWidth={1.75} color={foreground} />
               </View>
             </NativeMenu>
           </View>
@@ -334,7 +340,7 @@ export function Composer({
             </Pressable>
           </View>
         </Pressable>
-      </Animated.View>
+      </GlassSurface>
     </View>
   );
 }

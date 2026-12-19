@@ -151,6 +151,7 @@ export function ReferenceField({
   maxHeight = Infinity,
   singleLine = false,
   editable = true,
+  onTextHeightChange,
 }: ReferenceFieldProps & {
   ref?: Ref<ReferenceFieldHandle>;
   value: string;
@@ -168,6 +169,8 @@ export function ReferenceField({
   /** Shows one line in the middle of the field, for the closed message field. */
   singleLine?: boolean;
   editable?: boolean;
+  /** Gets the height of the text, up to the four lines that the native editor measures. */
+  onTextHeightChange?: (height: number) => void;
 }) {
   const [textHeight, setTextHeight] = useState(0);
   const height = Math.min(Math.max(textHeight, minHeight), maxHeight);
@@ -292,7 +295,10 @@ export function ReferenceField({
       onComposerPasteImages={(event) => onPasteImages?.(event.nativeEvent.uris)}
       onComposerFocus={onFocus}
       onComposerBlur={onBlur}
-      onComposerContentSizeChange={(event) => setTextHeight(event.nativeEvent.height)}
+      onComposerContentSizeChange={(event) => {
+        setTextHeight(event.nativeEvent.height);
+        onTextHeightChange?.(event.nativeEvent.height);
+      }}
     />
   );
 

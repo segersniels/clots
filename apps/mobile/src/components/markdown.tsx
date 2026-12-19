@@ -51,19 +51,19 @@ interface TextKind {
 }
 
 /** The text of a paragraph. */
-const BODY_TEXT: TextKind = { size: 15, lineHeight: 22, weight: 400 };
+const BODY_TEXT: TextKind = { size: 17, lineHeight: 22, weight: 400 };
 
 /**
  * The text of the blocks that do not use the body text. The headings are smaller than in the web
  * client, because a bubble on a phone is narrow. The large ones have the tracking of the web headings.
  */
 const BLOCK_TEXT: Record<string, TextKind> = {
-  heading1: { size: 20, lineHeight: 26, weight: 600, letterSpacing: -0.3 },
-  heading2: { size: 18, lineHeight: 24, weight: 600, letterSpacing: -0.27 },
-  heading3: { size: 16, lineHeight: 22, weight: 600 },
-  heading4: { size: 15, lineHeight: 22, weight: 600 },
-  heading5: { size: 15, lineHeight: 22, weight: 600 },
-  heading6: { size: 15, lineHeight: 22, weight: 600 },
+  heading1: { size: 22, lineHeight: 28, weight: 600, letterSpacing: -0.33 },
+  heading2: { size: 20, lineHeight: 25, weight: 600, letterSpacing: -0.3 },
+  heading3: { size: 18, lineHeight: 23, weight: 600 },
+  heading4: { size: 17, lineHeight: 22, weight: 600 },
+  heading5: { size: 17, lineHeight: 22, weight: 600 },
+  heading6: { size: 17, lineHeight: 22, weight: 600 },
   th: { size: 14, lineHeight: 20, weight: 600 },
   td: { size: 14, lineHeight: 20, weight: 400 },
 };
