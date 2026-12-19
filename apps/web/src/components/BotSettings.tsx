@@ -55,21 +55,7 @@ export const CHIP_PICKER_CLASSES = "max-h-[13.5rem]";
  * the bot that it mirrors, so only its name is editable.
  */
 export function BotIdentity({ bot }: { bot: BotSummary }) {
-  const [name, setName] = useState(bot.name);
   const server = useBotServer(bot.id);
-
-  const saveName = () => {
-    const trimmed = name.trim();
-
-    // A bot always has a name, so an empty field goes back to the saved one.
-    if (trimmed === "") {
-      return setName(bot.name);
-    }
-
-    if (trimmed !== bot.name) {
-      void client.updateBot(bot.id, { name: trimmed });
-    }
-  };
 
   const character = <Character shape={bot.shape} color={bot.color} mood={bot.status} size={64} />;
 
@@ -95,18 +81,43 @@ export function BotIdentity({ bot }: { bot: BotSummary }) {
         </Popover>
       )}
 
-      <Input
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onBlur={saveName}
-        onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-        aria-label="Name"
-        className="h-8 w-auto max-w-full border-transparent bg-transparent text-center text-base font-medium shadow-none field-sizing-content hover:bg-muted md:text-base dark:bg-transparent"
-      />
+      <BotNameField bot={bot} className="h-8 text-base font-medium md:text-base" />
       {server.shown && (
         <p className="text-[0.8125rem] text-muted-foreground">{runsOnText(server)}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * Shows a bot's name as text that the operator can edit in place. It saves when the field loses
+ * focus or on Enter. `className` sets the size of the text.
+ */
+export function BotNameField({ bot, className }: { bot: BotSummary; className: string }) {
+  const [name, setName] = useState(bot.name);
+
+  const saveName = () => {
+    const trimmed = name.trim();
+
+    // A bot always has a name, so an empty field goes back to the saved one.
+    if (trimmed === "") {
+      return setName(bot.name);
+    }
+
+    if (trimmed !== bot.name) {
+      void client.updateBot(bot.id, { name: trimmed });
+    }
+  };
+
+  return (
+    <Input
+      value={name}
+      onChange={(event) => setName(event.target.value)}
+      onBlur={saveName}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      aria-label="Name"
+      className={`w-auto max-w-full border-transparent bg-transparent text-center shadow-none field-sizing-content hover:bg-muted dark:bg-transparent ${className}`}
+    />
   );
 }
 

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client } from "../client.ts";
-import { flashInstructions } from "./BotSettings.tsx";
+import { BotNameField, flashInstructions } from "./BotSettings.tsx";
 import { Collapse } from "./Collapse.tsx";
 import { ComposerField, type ComposerFieldHandle } from "./ComposerField.tsx";
 
@@ -189,7 +189,11 @@ export function EmptyThread({
       </Collapse>
 
       <Collapse open={step !== "field"}>
-        <h2 className="mb-1 text-xl font-semibold tracking-[-0.01em]">{bot.name}</h2>
+        {/* A new bot often needs a better name, so the title edits in place, as in its details. */}
+        <BotNameField
+          bot={bot}
+          className="mx-auto mb-1 h-9 text-xl font-semibold tracking-[-0.01em] md:text-xl"
+        />
         <p className="mx-auto max-w-[42ch] text-sm text-muted-foreground">
           Send {bot.name} its first message.
         </p>
