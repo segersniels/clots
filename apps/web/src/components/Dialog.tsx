@@ -86,8 +86,9 @@ export function DialogHeader({ children }: { children: ReactNode }) {
 }
 
 /**
- * Ends a dialog with Cancel and the button that submits it. `children`, such as a project select,
- * goes at the left. On a phone the footer stacks: the children, then the button that submits, then Cancel.
+ * Ends a dialog with the button that submits it. `children`, such as a project select, goes at the
+ * left. The X of the header closes the dialog, so the footer has no Cancel. On a phone the footer
+ * stacks: the children, then the button that submits.
  */
 export function DialogFooter({
   submitLabel,
@@ -106,12 +107,7 @@ export function DialogFooter({
       className={`mx-0 mb-0 ${className} flex-col rounded-none border-t-0 bg-transparent p-0 sm:flex-row`}
     >
       {children}
-      <DialogClose
-        render={<Button type="button" variant="ghost" className="order-2 sm:order-none" />}
-      >
-        Cancel
-      </DialogClose>
-      <Button type="submit" disabled={disabled} className="order-1 sm:order-none">
+      <Button type="submit" disabled={disabled}>
         {submitLabel}
       </Button>
     </FooterRow>
