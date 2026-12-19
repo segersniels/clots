@@ -38,6 +38,7 @@ export function ProjectSelect({
   className?: string;
 }) {
   const options = useProjectOptions();
+  const projectName = options.find((option) => option.value === (projectId ?? PERSONAL))?.label;
 
   return (
     <Select
@@ -47,11 +48,14 @@ export function ProjectSelect({
     >
       <SelectTrigger
         aria-label="Works in"
-        title="Works in"
+        title={projectName ?? "Works in"}
         className={`${FOOTER_SELECT_TRIGGER} ${className}`}
       >
         <FolderIcon className="text-muted-foreground" />
-        <SelectValue />
+        {/* A long project name would push the submit button out of the footer, so it truncates. */}
+        <SelectValue className="max-w-32">
+          <span className="min-w-0 truncate">{projectName}</span>
+        </SelectValue>
       </SelectTrigger>
       <SelectContent align="start">
         <SelectGroup>
