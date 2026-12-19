@@ -133,19 +133,28 @@ export function ServerSelect({
         <SelectGroup>
           {choices.map((server) => {
             const folder = folderOf === undefined ? null : folderOf(server);
+            const offline = server.state !== "connected";
+
+            // A server that cannot be picked says why, so it does not look like a heading.
+            let note = folder ?? null;
+            if (offline) {
+              note = "Offline";
+            } else if (folder === undefined) {
+              note = "No folder";
+            }
 
             return (
               <SelectItem
                 key={server.key}
                 value={server.key}
-                disabled={server.state !== "connected" || folder === undefined}
+                disabled={offline || folder === undefined}
               >
-                {server.name}
-                {typeof folder === "string" && (
-                  <span className="max-w-64 truncate font-mono text-muted-foreground">
-                    {folder}
-                  </span>
-                )}
+                <span className="flex min-w-0 flex-col">
+                  {server.name}
+                  {note !== null && (
+                    <span className="max-w-64 truncate text-xs text-muted-foreground">{note}</span>
+                  )}
+                </span>
               </SelectItem>
             );
           })}
@@ -153,10 +162,13 @@ export function ServerSelect({
         {onAddFolder !== undefined && (
           <>
             <SelectSeparator />
-            <SelectItem value={ADD_FOLDER}>
-              <FolderPlusIcon className="text-muted-foreground" />
-              Add folder…
-            </SelectItem>
+            {/* The menu has its padding on each group, so this item needs a group of its own. */}
+            <SelectGroup>
+              <SelectItem value={ADD_FOLDER}>
+                <FolderPlusIcon className="text-muted-foreground" />
+                Add folder…
+              </SelectItem>
+            </SelectGroup>
           </>
         )}
       </SelectContent>
