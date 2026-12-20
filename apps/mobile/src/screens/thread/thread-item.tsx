@@ -3,18 +3,23 @@ import {
   pullRequestsIn,
   SENDER_LABELS,
   showsTimeLabel,
-  workedForTitle,
   type KnownNames,
   type Servers,
 } from "@clots/client-runtime";
-import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
-import { useState } from "react";
+import type { BotSummary, Message as ThreadMessage, ThreadLiveState } from "@clots/contracts";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
+  FadeOut,
   Keyframe,
+  LinearTransition,
+  ReduceMotion,
+  useAnimatedStyle,
   useReducedMotion,
+  useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
   type EntryExitAnimationFunction,
@@ -23,9 +28,9 @@ import Animated, {
 import { Markdown } from "@/components/markdown";
 import { Bubble, Message } from "@/components/ui/bubble";
 
+import { Activity } from "./activity";
 import { MessageAttachments } from "./message-attachments";
 import { PullRequestRow } from "./pull-request-row";
-import { Steps } from "./steps";
 import { Text } from "@/components/ui/text";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
@@ -58,18 +63,87 @@ const REPLY_IN = new Keyframe({
   },
 }).duration(250);
 
-/** Shows a new message with less motion: it only fades in. */
-const MESSAGE_FADE_IN = FadeIn.duration(150);
+/** Shows a new message with less motion: it only fades in. A fade is not the motion that the setting turns off. */
+const MESSAGE_FADE_IN = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
 
-/** Holds the messages that already came in, so a row that the list mounts again stays still. */
+/** Holds the rows that already came in, so a row that the list mounts again stays still. */
 const cameIn = new Set<string>();
+
+/** Grows the bubble of the activity into the size of the reply, smoothly at both ends, so it does not pop. */
+export const BUBBLE_GROWS = LinearTransition.duration(300).easing(Easing.bezier(0.77, 0, 0.175, 1));
+
+/** Closes the space of an activity that left with no message, while it fades out. */
+export const ACTIVITY_SPACE_CLOSES = LinearTransition.duration(200).easing(
+  Easing.bezier(0.77, 0, 0.175, 1),
+);
+
+/**
+ * Takes the emoji and the dots away before the reply shows. The swap is a fade, which also stays with
+ * less motion, so it keeps the same order there: first out, then in.
+ */
+const ACTIVITY_OUT = FadeOut.duration(100).reduceMotion(ReduceMotion.Never);
+
+/** The time from the swap until the reply starts to show: the activity is gone 50 ms before it. */
+const REPLY_TEXT_DELAY_MS = 150;
+
+/** The time the reply takes to fade in after its delay. */
+const REPLY_TEXT_FADE_MS = 150;
+
+/** Takes away the activity of a turn that ended with no message, while the thread closes its space. */
+const ACTIVITY_LEAVES = FadeOut.duration(150).reduceMotion(ReduceMotion.Never);
+
+/**
+ * One row of the thread: a message, or the activity of the bot while it works. A reply takes the key
+ * of the activity that it replaces, so it grows out of the same bubble.
+ */
+export type ThreadRow =
+  | { key: string; message: ThreadMessage; activity?: undefined }
+  | { key: string; activity: ThreadLiveState; message?: undefined };
+
+/**
+ * Builds the rows of the thread, oldest first, with the activity of the bot at the end while it
+ * works. A reply and the activity before it both take their key from the message that they follow,
+ * so the list keeps the same row when the reply replaces the activity.
+ */
+export function threadRows(
+  messages: ReadonlyArray<ThreadMessage>,
+  live: ThreadLiveState,
+  /** The newest reply is old enough for a new activity to come under it. */
+  replySettled: boolean,
+) {
+  const rows: ThreadRow[] = [];
+  let follows = "start";
+
+  for (const message of messages) {
+    // A trace shows only its files, so one without files takes no row and no gap.
+    if (message.role === "trace" && message.attachments.length === 0) {
+      continue;
+    }
+
+    rows.push({ key: message.role === "assistant" ? `after:${follows}` : message.id, message });
+
+    // The files of a trace come before the reply of the same turn, so they do not move its key.
+    if (message.role !== "trace") {
+      follows = message.id;
+    }
+  }
+
+  // A turn usually ends right after its last reply, so a new activity waits a moment under a reply.
+  const waits = rows.at(-1)?.message?.role === "assistant" && !replySettled;
+
+  if (!waits && (live.status === "working" || live.steps.length > 0)) {
+    rows.push({ key: `after:${follows}`, activity: live });
+  }
+
+  return rows;
+}
 
 const isFromBot = (message: ThreadMessage) =>
   message.role === "assistant" || message.role === "trace";
 
-/** Draws one message of the thread: a reply, a message on the operator's side, a trace or a divider. */
+/** Draws one row of the thread: the activity, a reply, a message on the operator's side, the files of a trace or a divider. */
 export function ThreadItem({
-  message,
+  row,
   previous,
   sending,
   arrives,
@@ -77,8 +151,8 @@ export function ThreadItem({
   client,
   references,
 }: {
-  message: ThreadMessage;
-  /** The message above it, which decides the time label, the spacing and a trace's duration. */
+  row: ThreadRow;
+  /** The message above it, which decides the time label and the spacing. */
   previous: ThreadMessage | undefined;
   /** The server has not stored the message yet. */
   sending: boolean;
@@ -91,21 +165,24 @@ export function ThreadItem({
   /** The known skills and bots, which show as chips in a message on the operator's side. */
   references: { known: KnownNames; bots: ReadonlyArray<BotSummary> };
 }) {
-  const [comesIn] = useState(() => arrives && !cameIn.has(message.id));
+  const { message } = row;
+  const [comesIn] = useState(() => arrives && !cameIn.has(row.key));
+  // Only a row that started as the activity grows into its message.
+  const [grows] = useState(() => row.activity !== undefined);
   const lessMotion = useReducedMotion();
-  const showsTime = showsTimeLabel(message, previous);
-  const fromBot = isFromBot(message);
+  const showsTime = message !== undefined && showsTimeLabel(message, previous);
+  const fromBot = message === undefined || isFromBot(message);
 
   useMountEffect(() => {
     if (comesIn) {
-      cameIn.add(message.id);
+      cameIn.add(row.key);
     }
   });
   // Messages from the same side sit close together. A change of side gets more room.
   const changesSide = previous !== undefined && isFromBot(previous) !== fromBot;
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
-  if (message.role === "compact" || message.role === "settings") {
+  if (message?.role === "compact" || message?.role === "settings") {
     return (
       <View className="flex-row items-center gap-3 py-3">
         <View className="h-px flex-1 bg-border" />
@@ -115,23 +192,24 @@ export function ThreadItem({
     );
   }
 
-  if (message.role === "trace") {
+  // A trace shows only what the bot looked at, such as a design. The thread leaves out a trace without files.
+  if (message?.role === "trace") {
     return (
-      <View className="px-1 pt-2">
-        <Steps steps={message.steps} title={workedForTitle(message, previous)} running={false} />
-        {/* What the bot looked at, such as a design, shows without opening the steps. */}
+      <View className="px-1">
         <MessageAttachments message={message} origin={origin} />
       </View>
     );
   }
 
-  const senderLabel = SENDER_LABELS[message.role];
   const comingIn = fromBot ? REPLY_IN : SENT_IN;
+  const operatorMessage = fromBot ? undefined : message;
+  const senderLabel = operatorMessage && SENDER_LABELS[operatorMessage.role];
 
   return (
     <Animated.View
-      // A trace takes the place of the live steps, so only a bubble comes in with motion.
       {...(comesIn && { entering: lessMotion ? MESSAGE_FADE_IN : comingIn })}
+      // The activity of a turn that ends with no message leaves nothing behind.
+      {...(message === undefined && { exiting: ACTIVITY_LEAVES })}
       // The bubble grows from its own corner, on the side of its sender.
       style={{ transformOrigin: fromBot ? "left bottom" : "right bottom" }}
       className={changesSide && !showsTime ? "pt-3" : ""}
@@ -141,24 +219,33 @@ export function ThreadItem({
           {formatClock(message.createdAt)}
         </Text>
       )}
-      {fromBot ? (
+      {operatorMessage === undefined ? (
         <View className="gap-1.5">
           <Message>
-            <Bubble variant="muted">
-              <Markdown files={{ origin, botId: message.botId }} references={references}>
-                {message.text}
-              </Markdown>
+            <Bubble variant="muted" {...(grows && !lessMotion && { layout: BUBBLE_GROWS })}>
+              {message === undefined ? (
+                <Animated.View exiting={ACTIVITY_OUT}>
+                  <Activity live={row.activity} />
+                </Animated.View>
+              ) : (
+                <ReplyText grows={grows}>
+                  <Markdown files={{ origin, botId: message.botId }} references={references}>
+                    {message.text}
+                  </Markdown>
+                </ReplyText>
+              )}
             </Bubble>
           </Message>
           {/* A pull request that the reply links to shows under it, so the operator can review it here. */}
-          {pullRequestsIn(message.text).map((pullRequestRef) => (
-            <PullRequestRow
-              key={`${pullRequestRef.owner}/${pullRequestRef.repo}#${pullRequestRef.number}`}
-              client={client}
-              botId={message.botId}
-              pullRequestRef={pullRequestRef}
-            />
-          ))}
+          {message !== undefined &&
+            pullRequestsIn(message.text).map((pullRequestRef) => (
+              <PullRequestRow
+                key={`${pullRequestRef.owner}/${pullRequestRef.repo}#${pullRequestRef.number}`}
+                client={client}
+                botId={message.botId}
+                pullRequestRef={pullRequestRef}
+              />
+            ))}
         </View>
       ) : (
         <Message align="end" sending={sending}>
@@ -166,18 +253,20 @@ export function ThreadItem({
             <Text className="text-xs text-muted-foreground">{senderLabel}</Text>
           )}
           {/* The server has no files to open while the message is on its way. */}
-          {!sending && <MessageAttachments message={message} origin={origin} />}
+          {!sending && <MessageAttachments message={operatorMessage} origin={origin} />}
           {/* A message can be files only. */}
-          {message.text !== "" && (
-            <Bubble variant={senderLabel === undefined ? "default" : "outline"}>
+          {operatorMessage.text !== "" && (
+            <Bubble variant={operatorMessage.role === "user" ? "default" : "outline"}>
               {/* A message from another bot shows the images of its host, as a reply does. */}
               <Markdown
-                inverted={senderLabel === undefined}
+                inverted={operatorMessage.role === "user"}
                 references={references}
                 typed
-                {...(message.role === "bot" && { files: { origin, botId: message.botId } })}
+                {...(operatorMessage.role === "bot" && {
+                  files: { origin, botId: operatorMessage.botId },
+                })}
               >
-                {message.text}
+                {operatorMessage.text}
               </Markdown>
             </Bubble>
           )}
@@ -185,4 +274,44 @@ export function ThreadItem({
       )}
     </Animated.View>
   );
+}
+
+/**
+ * Shows the text of a reply. In a bubble that grows out of the activity, the text has its final width
+ * at once and the bubble clips it, so it does not wrap again. It stays hidden from its first frame
+ * until the activity is gone, so the two never show together.
+ */
+function ReplyText({ grows, children }: { grows: boolean; children: ReactNode }) {
+  const opacity = useSharedValue(grows ? 0 : 1);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+
+  useMountEffect(() => {
+    if (!grows) {
+      return;
+    }
+
+    opacity.set(
+      withDelay(
+        REPLY_TEXT_DELAY_MS,
+        withTiming(1, { duration: REPLY_TEXT_FADE_MS, reduceMotion: ReduceMotion.Never }),
+        ReduceMotion.Never,
+      ),
+    );
+  });
+
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/** How long a new reply stays the newest row before a new activity can come under it. */
+const REPLY_SETTLE_MS = 300;
+
+/** Waits until a new reply settled, then tells the thread. The thread keys it by the reply, so each reply waits once. */
+export function ReplySettle({ onSettled }: { onSettled: () => void }) {
+  useMountEffect(() => {
+    const timer = setTimeout(onSettled, REPLY_SETTLE_MS);
+
+    return () => clearTimeout(timer);
+  });
+
+  return null;
 }

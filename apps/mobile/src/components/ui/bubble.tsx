@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { View } from "react-native";
+import Animated from "react-native-reanimated";
 
 const VARIANTS = {
   default: "bg-bubble-sent",
@@ -29,20 +30,28 @@ export function Message({
   );
 }
 
-/** The bubble of the thread: the shape and the color around the content of a message. */
+/** The bubble of the thread: the shape and the color around the content of a message, as in ChatGPT. */
 export function Bubble({
   children,
   variant = "muted",
+  layout,
 }: {
   children: ReactNode;
   variant?: BubbleVariant;
+  /** Animates a change of the size of the bubble, such as the activity of the bot that grows into its reply. */
+  layout?: ComponentProps<typeof Animated.View>["layout"];
 }) {
+  // Reanimated takes no `layout` that is set to undefined.
+  const layoutProps = layout === undefined ? {} : { layout };
+
   return (
-    <View
-      className={`rounded-[18px] px-3.5 py-2 ${VARIANTS[variant]}`}
+    <Animated.View
+      {...layoutProps}
+      // A growing bubble clips its content, which already has its final size.
+      className={`overflow-hidden rounded-[22px] px-4 py-3 ${VARIANTS[variant]}`}
       style={{ borderCurve: "continuous" }}
     >
       {children}
-    </View>
+    </Animated.View>
   );
 }

@@ -42,11 +42,16 @@ import { CardSlot } from "./card-slot";
 import { Composer } from "./composer";
 import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
-import { Live } from "./live";
 import { OfflineThread } from "./offline-thread";
 import { StopLine } from "./stop-line";
 import { TASK_LINE_MS, TaskLine } from "./task-line";
-import { ThreadItem } from "./thread-item";
+import {
+  ACTIVITY_SPACE_CLOSES,
+  BUBBLE_GROWS,
+  ReplySettle,
+  ThreadItem,
+  threadRows,
+} from "./thread-item";
 import { NamePillPress, TITLE_OVERHANG } from "./thread-header";
 
 /** Closes the keyboard and takes the focus from the composer. */
@@ -67,8 +72,6 @@ const DOCK_FADE = 24;
 
 /** How far from the newest message the thread is before the button that goes back there shows. */
 const JUMP_DISTANCE = 240;
-
-const IOS = process.env.EXPO_OS === "ios";
 
 /** Shows the conversation with one bot: its messages, what it does now, and the field to answer it. */
 export function Thread({ server: { origin, client }, bot }: { server: Server; bot: BotSummary }) {
@@ -180,8 +183,37 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const offlineEmpty = botServer.offline && messages.length === 0;
   // A thread with no messages asks for the instructions of the bot, once the server sent its state.
   const empty = thread.synced && messages.length === 0;
-  // The list is inverted, so its first item is the newest message, at the bottom.
-  const newestFirst = messages.toReversed();
+  // A new activity waits a moment under the newest reply, until `ReplySettle` marks the reply settled.
+  const newestReply = messages.at(-1)?.role === "assistant" ? messages.at(-1)?.id : undefined;
+  const [settledReply, setSettledReply] = useState<string>();
+
+  // The list is inverted, so its first row is the newest one, at the bottom.
+  const newestFirst = threadRows(messages, thread.live, newestReply === settledReply).toReversed();
+  const newestRow = newestFirst[0];
+
+  // Remembers the newest activity and the row under it, so the thread knows when a turn ended with no message.
+  const [lastActivity, setLastActivity] = useState<{ key: string; follows: string | undefined }>();
+  if (newestRow?.activity !== undefined && lastActivity?.key !== newestRow.key) {
+    setLastActivity({ key: newestRow.key, follows: newestFirst[1]?.key });
+  }
+
+  const activityLeftEmpty = lastActivity !== undefined && newestRow?.key === lastActivity.follows;
+  const botSideNewest =
+    newestRow !== undefined &&
+    (newestRow.activity !== undefined || newestRow.message.role === "assistant");
+
+  /**
+   * Picks how the rows move. They close the space of an activity that left with no message, and they
+   * move with the activity and the reply that grows out of it. A sent message pushes them at once, so
+   * they do not slide over it. With less motion, they always move at once.
+   */
+  let rowsMove: typeof BUBBLE_GROWS | undefined;
+  if (activityLeftEmpty) {
+    rowsMove = ACTIVITY_SPACE_CLOSES;
+  } else if (botSideNewest) {
+    rowsMove = BUBBLE_GROWS;
+  }
+
   // The thread holds only the pages that it loaded. The first message of a thread has sequence 1.
   const hasOlder = thread.synced && (thread.messages[0]?.sequence ?? 1) > 1;
 
@@ -306,13 +338,17 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 onScroll={followScroll}
                 scrollEventThrottle={16}
                 data={newestFirst}
-                keyExtractor={(message) => message.id}
+                keyExtractor={(row) => row.key}
+                {...(rowsMove !== undefined && !lessMotion && { itemLayoutAnimation: rowsMove })}
                 renderItem={({ item, index }) => (
                   <ThreadItem
-                    message={item}
-                    previous={newestFirst[index + 1]}
-                    sending={sendingIds.has(item.id)}
-                    arrives={loadedUpTo !== null && item.sequence > loadedUpTo}
+                    row={item}
+                    previous={newestFirst[index + 1]?.message}
+                    sending={item.message !== undefined && sendingIds.has(item.message.id)}
+                    // The activity always shows a turn that runs now.
+                    arrives={
+                      loadedUpTo !== null && (item.message?.sequence ?? Infinity) > loadedUpTo
+                    }
                     // A bot of an added server serves its files from there.
                     origin={client.originOf(bot.id) || origin}
                     client={client}
@@ -321,16 +357,14 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 )}
                 ListHeaderComponent={
                   // The messages scroll under the dock, so the newest one rests above it.
-                  <Animated.View style={listInsetStyle}>
-                    <Live live={thread.live} />
-                  </Animated.View>
+                  <Animated.View style={listInsetStyle} />
                 }
                 // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
                 ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
                 onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
                 onEndReachedThreshold={0.5}
                 keyboardDismissMode="interactive"
-                contentContainerClassName="gap-1.5 px-5 py-3"
+                contentContainerClassName="gap-1 px-5 py-3"
               />
             </GestureDetector>
           )}
@@ -338,6 +372,9 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       </BlurTarget>
       {/* The messages scroll behind the header, which blurs them. */}
       <TopFade behindHeader blurTarget={messagesView} />
+      {newestReply !== undefined && (
+        <ReplySettle key={newestReply} onSettled={() => setSettledReply(newestReply)} />
+      )}
       <NamePillPress bot={bot} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
