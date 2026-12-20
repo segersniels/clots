@@ -329,8 +329,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           </GestureDetector>
         )}
       </KeyboardAvoidingView>
-      {/* The messages scroll behind the header. iOS blurs them there itself, and Android fades them out at the status bar. */}
-      {!IOS && <TopFade behindHeader />}
+      {/* The messages scroll behind the header, and they fade out at the status bar. */}
+      <TopFade behindHeader />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView

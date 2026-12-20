@@ -84,9 +84,7 @@ export default function RootLayout() {
               options={({ route }) => ({
                 title: "",
                 headerTitleAlign: "center",
-                // The messages scroll behind the header, as in the ChatGPT app. iOS blurs them softly there.
-                scrollEdgeEffects: { top: "soft" },
-                // Android only: an explicit `false` on iOS makes its header opaque and shifts the keyboard room.
+                // The messages scroll behind the header. iOS does that already, and an explicit `false` there breaks it.
                 ...(process.env.EXPO_OS === "android" && {
                   headerTransparent: true,
                   headerLeft: () => <ThreadBackButton />,
