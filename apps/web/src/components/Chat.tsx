@@ -78,11 +78,11 @@ import { knownNames, type KnownNames } from "@clots/client-runtime";
 export const BUBBLE = "rounded-[1.1rem] px-3.5 py-2 text-sm leading-normal";
 
 /**
- * The success and attention tones of the other theme, for chips on the operator's bubble, which
- * inverts the page colors. Only the chips take them, so the bubble's own attention ring keeps its blue.
+ * Keeps the operator's blue bubble readable in both themes. Its chips sit on solid white with the
+ * light theme's green and blue, and its links and inline code take the bubble's white text.
  */
 const OPERATOR_BUBBLE_TONES =
-  "[&_[data-chip]]:[--success:#4ac26b] [&_[data-chip]]:[--attention:#5b9bff] dark:[&_[data-chip]]:[--success:#1a7f37] dark:[&_[data-chip]]:[--attention:#2f7cf6]";
+  "[&_[data-chip]]:bg-white [&_[data-chip]]:[--success:#1a7f37] [&_[data-chip]]:[--attention:#2f7cf6] [&_[data-streamdown=link]:not(:has([data-chip]))]:underline [&_[data-streamdown=link]:not(:has([data-chip]))]:underline-offset-2 [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-white/20 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0";
 
 /**
  * Eases a new thread item in, so that the thread does not jump when it arrives. The transition
@@ -498,7 +498,7 @@ function OperatorMessage({
              * Streamdown colors links with the primary color, which is the color of this bubble. A code
              * block keeps the page's text color, so it gets the page's background to stay readable.
              */}
-            {/* The operator's bubble has the inverted color, so the green and blue chips take the other theme's tones. */}
+            {/* The operator's bubble is blue in both themes, so its chips, links and inline code get their own colors. */}
             <BubbleContent
               className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current ${SENDER_LABELS[message.role] === undefined ? OPERATOR_BUBBLE_TONES : ""}`}
             >

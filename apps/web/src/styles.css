@@ -79,6 +79,9 @@
   --secondary-foreground: #111111;
   --muted: #ebebeb;
   --muted-foreground: #7c7c80;
+  --bubble-sent: #4aa4f8;
+  --bubble-sent-foreground: #ffffff;
+  --bubble-received: #f3f3f3;
   --accent: #ebebeb;
   --accent-foreground: #111111;
   --destructive: oklch(0.577 0.245 27.325);
@@ -150,6 +153,9 @@ body,
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-bubble-sent: var(--bubble-sent);
+  --color-bubble-sent-foreground: var(--bubble-sent-foreground);
+  --color-bubble-received: var(--bubble-received);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -184,6 +190,7 @@ body,
   --secondary-foreground: #f4f4f5;
   --muted: #262628;
   --muted-foreground: #8e8e94;
+  --bubble-received: #212121;
   --accent: #262628;
   --accent-foreground: #f4f4f5;
   --destructive: oklch(0.704 0.191 22.216);
@@ -238,7 +245,7 @@ button:not(:disabled),
  * outside the bubble changes color.
  */
 [data-jumped] [data-slot="bubble"][data-variant="muted"] > [data-slot="bubble-content"] {
-  --jump-base: var(--muted);
+  --jump-base: var(--bubble-received);
   animation: jump-tint 1.2s var(--ease-in-out);
 }
 
