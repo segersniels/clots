@@ -11,6 +11,27 @@ export const SENDER_LABELS: Partial<Record<MessageRole, string>> = {
   bot: "Bot message",
 };
 
+/** The sender of a message from another bot, and its text without the sender. */
+export interface BotMessageParts {
+  readonly name: string;
+  /** The server of a bot on a linked server. A bot on this server has none. */
+  readonly server: string | undefined;
+  readonly text: string;
+}
+
+/**
+ * Splits a message from another bot into its sender and its text. The server writes the sender as
+ * "@Name: " or "@Name (on Server): " before the text, so that the receiving bot knows who wrote.
+ */
+export const botMessageParts = (text: string): BotMessageParts | null => {
+  const match = /^@(.+?)(?: \(on (.+?)\))?: ([\s\S]*)$/.exec(text);
+  if (match === null) {
+    return null;
+  }
+
+  return { name: match[1]!, server: match[2], text: match[3]! };
+};
+
 /** Checks whether a message shows a time label above it. `previous` is the message above it in the thread. */
 export const showsTimeLabel = (message: Message, previous: Message | undefined) =>
   previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;
