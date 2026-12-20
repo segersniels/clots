@@ -272,7 +272,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
          * On iOS the screen starts under the header, so the header takes no room from it. The dock
          * hides its safe area room behind an open keyboard, so the list gives that room back too.
          */
-        keyboardVerticalOffset={(IOS ? 0 : headerHeight) - insets.bottom}
+        keyboardVerticalOffset={-insets.bottom}
         // The class name layer does not reach this component, so its size is a style.
         style={{ flex: 1 }}
       >
@@ -280,7 +280,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <OfflineThread
             bot={bot}
             serverName={botServer.name}
-            topRoom={(IOS ? headerHeight : 0) + TITLE_OVERHANG}
+            topRoom={headerHeight + TITLE_OVERHANG}
             bottomRoom={listInset}
           />
         )}
@@ -288,7 +288,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <EmptyThread
             client={client}
             bot={bot}
-            topRoom={(IOS ? headerHeight : 0) + TITLE_OVERHANG}
+            topRoom={headerHeight + TITLE_OVERHANG}
             bottomRoom={listInset}
           />
         )}
@@ -320,9 +320,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 </Animated.View>
               }
               // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
-              ListFooterComponent={
-                <View style={{ height: (IOS ? headerHeight : 0) + TITLE_OVERHANG }} />
-              }
+              ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
               onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
               onEndReachedThreshold={0.5}
               keyboardDismissMode="interactive"
@@ -331,7 +329,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           </GestureDetector>
         )}
       </KeyboardAvoidingView>
-      <TopFade solidBelowHeader={TITLE_OVERHANG} />
+      {/* The messages scroll behind the header. iOS blurs them there itself, and Android fades them out at the status bar. */}
+      {!IOS && <TopFade behindHeader />}
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView

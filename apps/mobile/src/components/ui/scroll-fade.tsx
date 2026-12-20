@@ -15,15 +15,18 @@ const FADE_UNDER_HEADER = 16;
  */
 export function TopFade({
   solidBelowHeader = 0,
+  behindHeader = false,
 }: {
   /** Keeps a band of this height under the bar solid, for a title that hangs below the bar. The fade starts under it. */
   solidBelowHeader?: number;
+  /** The content scrolls behind a transparent header on Android too, as it does on iOS. */
+  behindHeader?: boolean;
 }) {
   const background = useCssVariable("--background");
   const headerHeight = useHeaderHeight();
   const { top } = useSafeAreaInsets();
 
-  if (process.env.EXPO_OS !== "ios") {
+  if (process.env.EXPO_OS !== "ios" && !behindHeader) {
     const height = solidBelowHeader + FADE_UNDER_HEADER;
 
     return (

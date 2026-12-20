@@ -84,6 +84,9 @@ export default function RootLayout() {
               options={({ route }) => ({
                 title: "",
                 headerTitleAlign: "center",
+                // The messages scroll behind the header, as in the ChatGPT app. iOS blurs them softly there.
+                scrollEdgeEffects: { top: "soft" },
+                headerTransparent: process.env.EXPO_OS === "android",
                 headerTitle: () => (
                   <ThreadTitle botId={(route.params as { botId: string }).botId} />
                 ),
