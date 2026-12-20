@@ -163,6 +163,15 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       steps: [],
     })),
   ];
+  /**
+   * Keeps the newest stored message of the thread when it first loads. The messages after it come
+   * while the thread is open, so only they come in with motion.
+   */
+  const [loadedUpTo, setLoadedUpTo] = useState<number | null>(null);
+  if (loadedUpTo === null && thread.synced) {
+    setLoadedUpTo(thread.messages.at(-1)?.sequence ?? 0);
+  }
+
   // An offline server sends no thread, so a bot without saved messages tells why its thread is empty.
   const offlineEmpty = botServer.offline && messages.length === 0;
   // A thread with no messages asks for the instructions of the bot, once the server sent its state.
@@ -296,6 +305,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                   message={item}
                   previous={newestFirst[index + 1]}
                   sending={sendingIds.has(item.id)}
+                  arrives={loadedUpTo !== null && item.sequence > loadedUpTo}
                   // A bot of an added server serves its files from there.
                   origin={client.originOf(bot.id) || origin}
                   client={client}
