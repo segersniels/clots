@@ -618,10 +618,13 @@ function OperatorMessage({
  */
 function OtherBotMessage({
   message,
+  showsHeader,
   known,
   bots,
 }: {
   message: ThreadMessage;
+  /** The message starts a run from this sender. A message in the run sits under the first one, as in a group chat. */
+  showsHeader: boolean;
   known: KnownNames;
   bots: ReadonlyArray<BotSummary>;
 }) {
@@ -631,7 +634,7 @@ function OtherBotMessage({
   return (
     <Message align="end">
       <MessageContent className="gap-1">
-        {parts !== null && (
+        {parts !== null && showsHeader && (
           <MessageHeader className="justify-end gap-1 px-3.5 leading-4">
             {sender !== undefined && (
               <Character shape={sender.shape} color={sender.color} mood="idle" size={16} />
@@ -724,7 +727,14 @@ function ThreadItem({
       {message.role === "assistant" && (
         <BotReply message={message} grows={grows} known={known} bots={bots} />
       )}
-      {message.role === "bot" && <OtherBotMessage message={message} known={known} bots={bots} />}
+      {message.role === "bot" && (
+        <OtherBotMessage
+          message={message}
+          showsHeader={previous === undefined || changesSender}
+          known={known}
+          bots={bots}
+        />
+      )}
       {messageSender(message) === "operator" && (
         <OperatorMessage
           message={message}
