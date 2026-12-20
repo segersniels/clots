@@ -13,7 +13,7 @@ import { BotNotifications } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStatusBarStyle } from "@/hooks/use-status-bar-style";
-import { ThreadTitle } from "@/screens/thread/thread-header";
+import { ThreadBackButton, ThreadTitle } from "@/screens/thread/thread-header";
 import { hideSplashWhenReady } from "@/utils/splash";
 
 /** Hides the splash once the first screen can draw, which is after the font has loaded. */
@@ -86,7 +86,11 @@ export default function RootLayout() {
                 headerTitleAlign: "center",
                 // The messages scroll behind the header, as in the ChatGPT app. iOS blurs them softly there.
                 scrollEdgeEffects: { top: "soft" },
-                headerTransparent: process.env.EXPO_OS === "android",
+                // Android only: an explicit `false` on iOS makes its header opaque and shifts the keyboard room.
+                ...(process.env.EXPO_OS === "android" && {
+                  headerTransparent: true,
+                  headerLeft: () => <ThreadBackButton />,
+                }),
                 headerTitle: () => (
                   <ThreadTitle botId={(route.params as { botId: string }).botId} />
                 ),

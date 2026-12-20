@@ -1,5 +1,6 @@
 import type { BotSummary } from "@clots/contracts";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
+import { ArrowLeft } from "lucide-react-native";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -101,5 +102,27 @@ function BotPill({ bot }: { bot: BotSummary }) {
         )}
       </Pressable>
     </Link>
+  );
+}
+
+/**
+ * Shows the back button of the thread on Android. The messages scroll behind the header, so the
+ * arrow stands on a round surface, as the glass buttons of the iOS header do.
+ */
+export function ThreadBackButton() {
+  const router = useRouter();
+  const foreground = useCssVariable("--foreground");
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      onPress={() => router.back()}
+      className="size-11 items-center justify-center rounded-full bg-popover active:bg-accent"
+      // The edge is the one of the name pill without glass.
+      style={{ borderWidth: 1, borderColor: translucent(foreground, 0.1) }}
+    >
+      <ArrowLeft size={22} color={foreground} />
+    </Pressable>
   );
 }
