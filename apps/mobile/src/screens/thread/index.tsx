@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { GlassSurface } from "@/components/ui/glass-surface";
 import { TopFade } from "@/components/ui/scroll-fade";
 import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -400,16 +401,18 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
               transitionTimingFunction: "ease-out",
             }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Scroll to end"
-              // The button is lower than a touch target, so the touch area reaches past it.
-              hitSlop={6}
-              onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
-              className="size-8 items-center justify-center rounded-full border border-border bg-background active:bg-muted"
-            >
-              <ArrowDown size={16} color={foreground} />
-            </Pressable>
+            <GlassSurface className="size-9">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Scroll to end"
+                // The button is lower than a touch target, so the touch area reaches past it.
+                hitSlop={4}
+                onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+                className="size-full items-center justify-center active:opacity-60"
+              >
+                <ArrowDown size={18} color={foreground} />
+              </Pressable>
+            </GlassSurface>
           </Animated.View>
           <Composer
             bot={bot}
