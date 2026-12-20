@@ -21,6 +21,9 @@ const VariableBlur =
 /** How far the fade reaches under the header. */
 const FADE_UNDER_HEADER = 16;
 
+/** How far the iOS blur reaches under the header. A long band lets the blur grow slowly, so it starts with no visible line. */
+const BLUR_UNDER_HEADER = 56;
+
 /**
  * Fades the content out at the header, as the chat pane of the web client does. On iOS the content
  * scrolls under the header, and the status bar gets a solid background, so no text shows behind
@@ -65,7 +68,13 @@ export function TopFade({
         key={focused ? "focused" : "away"}
         pointerEvents="none"
         maxBlurRadius={12}
-        style={{ position: "absolute", top: 0, right: 0, left: 0, height }}
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          left: 0,
+          height: headerHeight + BLUR_UNDER_HEADER,
+        }}
       />
     );
   }
