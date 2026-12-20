@@ -213,6 +213,7 @@ export function Composer({
     }
 
     onSend(text, files);
+    field.current?.reset();
     keepDraft("", []);
     setTooLarge(false);
   };

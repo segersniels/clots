@@ -124,6 +124,11 @@ function chipTokens(
 export interface ReferenceFieldHandle {
   focus: () => void;
   blur: () => void;
+  /**
+   * Makes the next text from the screen win over edits of the editor that did not reach the screen
+   * yet, such as an autocorrect at the moment of a send.
+   */
+  reset: () => void;
 }
 
 /**
@@ -187,11 +192,18 @@ export function ReferenceField({
   const latestEventCount = useRef(0);
   const [eventCount, setEventCount] = useState(0);
   const snapshots = useRef<ComposerNativeEventSnapshot[]>([]);
+  // The ref drops a late event at once, before the screen draws the reset.
+  const latestResetGeneration = useRef(0);
+  const [resetGeneration, setResetGeneration] = useState(0);
 
   useImperativeHandle(ref, () => ({
     // The editor is gone when its screen closes, and then there is nothing to focus.
     focus: () => void native.current?.focus().catch(() => undefined),
     blur: () => void native.current?.blur().catch(() => undefined),
+    reset: () => {
+      latestResetGeneration.current += 1;
+      setResetGeneration(latestResetGeneration.current);
+    },
   }));
 
   const tokens = chipTokens(value, known, foreground, characterPictures);
@@ -218,7 +230,7 @@ export function ReferenceField({
     tokensJson: JSON.stringify(tokens),
     mostRecentEventCount: controlledEventCount,
     isNativeEcho,
-    resetGeneration: 0,
+    resetGeneration,
   });
 
   useEffect(() => {
@@ -241,7 +253,14 @@ export function ReferenceField({
   }, [value, controlledEventCount, isNativeEcho, controlledDocumentJson]);
 
   const applyEditorState = (state: EditorState) => {
-    const acknowledged = acknowledgeComposerNativeEvent(latestEventCount.current, state.eventCount);
+    const acknowledged = acknowledgeComposerNativeEvent(
+      latestEventCount.current,
+      state.eventCount,
+      latestResetGeneration.current,
+      // The editor of Android has no resets, so its events count as current.
+      state.resetGeneration ?? latestResetGeneration.current,
+    );
+
     if (acknowledged === null) {
       return;
     }
