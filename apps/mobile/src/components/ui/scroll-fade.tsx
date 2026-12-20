@@ -5,6 +5,8 @@ import type { ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
+import { useStore } from "@/hooks/use-store";
+import { appFocused } from "@/utils/app-focus";
 import { translucent } from "@/utils/translucent";
 
 /**
@@ -36,6 +38,7 @@ export function TopFade({
   const background = useCssVariable("--background");
   const headerHeight = useHeaderHeight();
   const { top } = useSafeAreaInsets();
+  const focused = useStore(appFocused);
 
   if (process.env.EXPO_OS !== "ios" && !behindHeader) {
     const height = solidBelowHeader + FADE_UNDER_HEADER;
@@ -58,6 +61,8 @@ export function TopFade({
   if (VariableBlur && behindHeader) {
     return (
       <VariableBlur
+        // iOS rebuilds the blur's own filters when the app comes back, which drops the variable blur. A new view applies it again.
+        key={focused ? "focused" : "away"}
         pointerEvents="none"
         maxBlurRadius={12}
         style={{ position: "absolute", top: 0, right: 0, left: 0, height }}
