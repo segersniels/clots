@@ -162,18 +162,25 @@ const CODE_ROOM = "\u2005";
 /**
  * Puts a narrow space before and after inline code. The patch of the renderer draws the fill of
  * inline code 4 wider at each end, as the padding of the web client, and the narrow space is the
- * room for it. A fence and the code that stands for a chip stay as they are.
+ * room for it. A fence stays as it is.
  */
 const makeRoomForCode = (markdown: string) =>
   markdown.replace(CODE, (match, code?: string) =>
-    code === undefined || code.startsWith(CHIP_MARK) ? match : `${CODE_ROOM}${match}${CODE_ROOM}`,
+    code === undefined ? match : `${CODE_ROOM}${match}${CODE_ROOM}`,
   );
 
 /** No bots, for a text without references. */
 const NO_BOTS: ReadonlyArray<BotSummary> = [];
 
-/** Matches the inline code that stands for a chip. The renderer makes a link of it, and draws that link as a pill. */
-const CHIP_CODE = new RegExp(`${CHIP_MARK}\\d+`);
+/** Matches the inline code that stands for a chip, and captures the chip mark with the index. */
+const CHIP_CODE = new RegExp(`\`(${CHIP_MARK}\\d+)\``, "g");
+
+/**
+ * Turns the inline code that stands for a chip into a link, which the renderer draws as a pill.
+ * On iOS, a pill takes the font of the text that it replaces, and inline code is smaller than the
+ * body text.
+ */
+const linkChips = (markdown: string) => markdown.replace(CHIP_CODE, "[$1]($1)");
 
 /**
  * Renders the Markdown of a message with the looks of the web client. `inverted` is for the
@@ -314,7 +321,7 @@ export function Markdown({
 
   return (
     <EnrichedMarkdownText
-      markdown={makeRoomForCode(prepared?.markdown ?? children)}
+      markdown={makeRoomForCode(prepared === undefined ? children : linkChips(prepared.markdown))}
       flavor="github"
       // On Android, a text that the operator can select takes the focus, and the system then draws a gray band over it.
       selectable={process.env.EXPO_OS === "ios"}
@@ -323,7 +330,6 @@ export function Markdown({
       markdownStyle={markdownStyle}
       // A sum of money, such as $5, is no formula.
       md4cFlags={{ latexMath: false }}
-      linkRecognition={{ inlineCode: CHIP_CODE }}
       linkPillContent={linkPillContent}
       onLinkPress={({ url }) => {
         // A chip names a skill or a bot. It opens nothing.
