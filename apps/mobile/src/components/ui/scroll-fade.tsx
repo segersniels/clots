@@ -1,9 +1,11 @@
 import { requireNativeView } from "expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { ViewProps } from "react-native";
+import type { ComponentRef, RefObject } from "react";
+import type { View, ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { HeaderBlur } from "@/components/ui/header-blur";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { appFocused } from "@/utils/app-focus";
@@ -21,8 +23,11 @@ const VariableBlur =
 /** How far the fade reaches under the header. */
 const FADE_UNDER_HEADER = 16;
 
-/** How far the iOS blur reaches under the header, just below the name, as in ChatGPT. */
+/** How far the header blur reaches under the header, just below the name, as in ChatGPT. */
 const BLUR_UNDER_HEADER = 24;
+
+/** The blur radius at the top of the header blur, as soft as the blur of ChatGPT. */
+const MAX_BLUR_RADIUS = 6;
 
 /**
  * Fades the content out at the header, as the chat pane of the web client does. On iOS the content
@@ -32,16 +37,30 @@ const BLUR_UNDER_HEADER = 24;
 export function TopFade({
   solidBelowHeader = 0,
   behindHeader = false,
+  blurTarget,
 }: {
   /** Keeps a band of this height under the bar solid, for a title that hangs below the bar. The fade starts under it. */
   solidBelowHeader?: number;
-  /** The content scrolls behind a transparent header. iOS blurs it there, and Android fades it to the background. */
+  /** The content scrolls behind a transparent header, which blurs it. */
   behindHeader?: boolean;
+  /** The view around the content behind the header. The Android blur reads only the content inside it. */
+  blurTarget?: RefObject<ComponentRef<typeof View> | null>;
 }) {
   const background = useCssVariable("--background");
   const headerHeight = useHeaderHeight();
   const { top } = useSafeAreaInsets();
   const focused = useStore(appFocused);
+
+  // Android blurs the content behind the header in bands, as the iOS blur below does in one view.
+  if (blurTarget && behindHeader && process.env.EXPO_OS === "android") {
+    return (
+      <HeaderBlur
+        target={blurTarget}
+        height={headerHeight + BLUR_UNDER_HEADER}
+        maxRadius={MAX_BLUR_RADIUS}
+      />
+    );
+  }
 
   if (process.env.EXPO_OS !== "ios" && !behindHeader) {
     const height = solidBelowHeader + FADE_UNDER_HEADER;
@@ -67,7 +86,7 @@ export function TopFade({
         // iOS rebuilds the blur's own filters when the app comes back, which drops the variable blur. A new view applies it again.
         key={focused ? "focused" : "away"}
         pointerEvents="none"
-        maxBlurRadius={6}
+        maxBlurRadius={MAX_BLUR_RADIUS}
         style={{
           position: "absolute",
           top: 0,

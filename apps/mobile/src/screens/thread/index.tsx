@@ -2,7 +2,7 @@ import { knownNames, unconfirmedMessages } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
 import { ArrowDown } from "lucide-react-native";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, View, type FlatList } from "react-native";
@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { GlassSurface } from "@/components/ui/glass-surface";
+import { BlurTarget } from "@/components/ui/header-blur";
 import { TopFade } from "@/components/ui/scroll-fade";
 import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -124,6 +125,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const foreground = useCssVariable("--foreground");
   const awayFromNewest = useSharedValue(0);
   const list = useAnimatedRef<FlatList<ThreadMessage>>();
+  const messagesView = useRef<ComponentRef<typeof View>>(null);
   const [farFromNewest, setFarFromNewest] = useState(false);
   const farOnList = useSharedValue(false);
   // With less motion, the button only fades.
@@ -267,71 +269,75 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
 
   return (
     <View className="flex-1 bg-background">
-      <KeyboardAvoidingView
-        behavior="padding"
-        /**
-         * On iOS the screen starts under the header, so the header takes no room from it. The dock
-         * hides its safe area room behind an open keyboard, so the list gives that room back too.
-         */
-        keyboardVerticalOffset={-insets.bottom}
-        // The class name layer does not reach this component, so its size is a style.
-        style={{ flex: 1 }}
-      >
-        {offlineEmpty && (
-          <OfflineThread
-            bot={bot}
-            serverName={botServer.name}
-            topRoom={headerHeight + TITLE_OVERHANG}
-            bottomRoom={listInset}
-          />
-        )}
-        {!offlineEmpty && empty && (
-          <EmptyThread
-            client={client}
-            bot={bot}
-            topRoom={headerHeight + TITLE_OVERHANG}
-            bottomRoom={listInset}
-          />
-        )}
-        {!offlineEmpty && !empty && (
-          <GestureDetector gesture={closeKeyboard}>
-            <Animated.FlatList
-              ref={list}
-              inverted
-              onScroll={followScroll}
-              scrollEventThrottle={16}
-              data={newestFirst}
-              keyExtractor={(message) => message.id}
-              renderItem={({ item, index }) => (
-                <ThreadItem
-                  message={item}
-                  previous={newestFirst[index + 1]}
-                  sending={sendingIds.has(item.id)}
-                  arrives={loadedUpTo !== null && item.sequence > loadedUpTo}
-                  // A bot of an added server serves its files from there.
-                  origin={client.originOf(bot.id) || origin}
-                  client={client}
-                  references={references}
-                />
-              )}
-              ListHeaderComponent={
-                // The messages scroll under the dock, so the newest one rests above it.
-                <Animated.View style={listInsetStyle}>
-                  <Live live={thread.live} />
-                </Animated.View>
-              }
-              // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
-              ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
-              onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
-              onEndReachedThreshold={0.5}
-              keyboardDismissMode="interactive"
-              contentContainerClassName="gap-1.5 px-5 py-3"
+      {/* The header blur of Android reads the messages from this view. */}
+      {/* The blur reads only what is inside the target, so the target needs the background of the page. */}
+      <BlurTarget ref={messagesView} style={{ flex: 1, backgroundColor: background }}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          /**
+           * On iOS the screen starts under the header, so the header takes no room from it. The dock
+           * hides its safe area room behind an open keyboard, so the list gives that room back too.
+           */
+          keyboardVerticalOffset={-insets.bottom}
+          // The class name layer does not reach this component, so its size is a style.
+          style={{ flex: 1 }}
+        >
+          {offlineEmpty && (
+            <OfflineThread
+              bot={bot}
+              serverName={botServer.name}
+              topRoom={headerHeight + TITLE_OVERHANG}
+              bottomRoom={listInset}
             />
-          </GestureDetector>
-        )}
-      </KeyboardAvoidingView>
-      {/* The messages scroll behind the header, and they fade out at the status bar. */}
-      <TopFade behindHeader />
+          )}
+          {!offlineEmpty && empty && (
+            <EmptyThread
+              client={client}
+              bot={bot}
+              topRoom={headerHeight + TITLE_OVERHANG}
+              bottomRoom={listInset}
+            />
+          )}
+          {!offlineEmpty && !empty && (
+            <GestureDetector gesture={closeKeyboard}>
+              <Animated.FlatList
+                ref={list}
+                inverted
+                onScroll={followScroll}
+                scrollEventThrottle={16}
+                data={newestFirst}
+                keyExtractor={(message) => message.id}
+                renderItem={({ item, index }) => (
+                  <ThreadItem
+                    message={item}
+                    previous={newestFirst[index + 1]}
+                    sending={sendingIds.has(item.id)}
+                    arrives={loadedUpTo !== null && item.sequence > loadedUpTo}
+                    // A bot of an added server serves its files from there.
+                    origin={client.originOf(bot.id) || origin}
+                    client={client}
+                    references={references}
+                  />
+                )}
+                ListHeaderComponent={
+                  // The messages scroll under the dock, so the newest one rests above it.
+                  <Animated.View style={listInsetStyle}>
+                    <Live live={thread.live} />
+                  </Animated.View>
+                }
+                // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
+                ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
+                onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
+                onEndReachedThreshold={0.5}
+                keyboardDismissMode="interactive"
+                contentContainerClassName="gap-1.5 px-5 py-3"
+              />
+            </GestureDetector>
+          )}
+        </KeyboardAvoidingView>
+      </BlurTarget>
+      {/* The messages scroll behind the header, which blurs them. */}
+      <TopFade behindHeader blurTarget={messagesView} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView
