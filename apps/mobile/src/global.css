@@ -34,7 +34,7 @@
   --diff-add-foreground: #1a7f37;
   --diff-del: #fdecec;
   --diff-del-foreground: #cf222e;
-  --bubble-sent: #4aa4f8;
+  --bubble-sent: #00a8ff;
   --bubble-sent-foreground: #ffffff;
   --bubble-received: #f3f3f3;
 }
@@ -69,7 +69,7 @@
     --diff-add-foreground: #4ac26b;
     --diff-del: #2b1517;
     --diff-del-foreground: #ff7b72;
-    --bubble-sent: #4aa4f8;
+    --bubble-sent: #00a8ff;
     --bubble-sent-foreground: #ffffff;
     --bubble-received: #212121;
   }
