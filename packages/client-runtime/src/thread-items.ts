@@ -32,6 +32,22 @@ export const botMessageParts = (text: string): BotMessageParts | null => {
   return { name: match[1]!, server: match[2], text: match[3]! };
 };
 
+/**
+ * Names who wrote a message, so that a change of sender gets more room above it. Another bot is a
+ * sender of its own, apart from this bot and from the operator.
+ */
+export const messageSender = (message: Message) => {
+  if (message.role === "assistant" || message.role === "trace") {
+    return "this bot";
+  }
+
+  if (message.role === "bot") {
+    return `@${botMessageParts(message.text)?.name}`;
+  }
+
+  return "operator";
+};
+
 /** Checks whether a message shows a time label above it. `previous` is the message above it in the thread. */
 export const showsTimeLabel = (message: Message, previous: Message | undefined) =>
   previous === undefined || message.createdAt - previous.createdAt > TIME_LABEL_GAP_MS;

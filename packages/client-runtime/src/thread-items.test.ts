@@ -1,7 +1,7 @@
 import type { Message } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { botMessageParts, showsTimeLabel, workedForTitle } from "./thread-items.ts";
+import { botMessageParts, messageSender, showsTimeLabel, workedForTitle } from "./thread-items.ts";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -31,4 +31,15 @@ test("a message from another bot splits into its sender and its text", () => {
     text: "Approved.",
   });
   expect(botMessageParts("Hello there")).toBeNull();
+});
+
+test("each other bot is a sender of its own, apart from this bot and the operator", () => {
+  const from = (role: Message["role"], text = "") => ({ role, text }) as Message;
+
+  expect(messageSender(from("assistant"))).toBe("this bot");
+  expect(messageSender(from("trace"))).toBe("this bot");
+  expect(messageSender(from("user"))).toBe("operator");
+  expect(messageSender(from("routine"))).toBe("operator");
+  expect(messageSender(from("bot", "@Designer: Approved."))).toBe("@Designer");
+  expect(messageSender(from("bot", "@Engineer (on Mac mini): Done."))).toBe("@Engineer");
 });

@@ -4,6 +4,7 @@ import {
   formatAgo,
   formatClock,
   LOGIN_RISK,
+  messageSender,
   pullRequestsIn,
   SENDER_LABELS,
   showsTimeLabel,
@@ -101,22 +102,6 @@ const ACTIVITY_LEAVE =
  * after its last reply, and a bubble that comes and goes at once looks like a glitch.
  */
 const ACTIVITY_AFTER_REPLY_MS = 300;
-
-/**
- * Names who wrote a message, so that a change of sender gets more room above it. Another bot is a
- * sender of its own, apart from this bot and from the operator.
- */
-const senderOf = (message: ThreadMessage) => {
-  if (message.role === "assistant" || message.role === "trace") {
-    return "this bot";
-  }
-
-  if (message.role === "bot") {
-    return `@${botMessageParts(message.text)?.name}`;
-  }
-
-  return "operator";
-};
 
 /** Hides a trace that has nothing to show. The thread no longer lists the steps, only the files the bot looked at. */
 const isEmptyTrace = (message: ThreadMessage) =>
@@ -701,7 +686,8 @@ function ThreadItem({
 }) {
   const showsTime = showsTimeLabel(message, previous);
   // Messages from the same sender sit close together. A change of sender gets more room.
-  const changesSender = previous !== undefined && senderOf(previous) !== senderOf(message);
+  const changesSender =
+    previous !== undefined && messageSender(previous) !== messageSender(message);
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
   if (message.role === "compact" || message.role === "settings") {
@@ -739,7 +725,7 @@ function ThreadItem({
         <BotReply message={message} grows={grows} known={known} bots={bots} />
       )}
       {message.role === "bot" && <OtherBotMessage message={message} known={known} bots={bots} />}
-      {senderOf(message) === "operator" && (
+      {messageSender(message) === "operator" && (
         <OperatorMessage
           message={message}
           sending={sending}
@@ -1107,7 +1093,7 @@ export function Chat({
                   emoji={runningStep ? STEP_EMOJI[runningStep.kind ?? "tool"] : THINKING_EMOJI}
                   label={runningStep?.title ?? "Thinking"}
                   afterReply={lastShown?.role === "assistant"}
-                  changesSender={lastShown !== undefined && senderOf(lastShown) !== "this bot"}
+                  changesSender={lastShown !== undefined && messageSender(lastShown) !== "this bot"}
                 />
               )}
 
