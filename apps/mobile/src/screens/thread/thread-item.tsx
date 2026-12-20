@@ -1,5 +1,7 @@
 import {
+  botMessageParts,
   formatClock,
+  messageSender,
   pullRequestsIn,
   SENDER_LABELS,
   showsTimeLabel,
@@ -25,6 +27,7 @@ import Animated, {
   type EntryExitAnimationFunction,
 } from "react-native-reanimated";
 
+import { Character } from "@/components/character";
 import { Markdown } from "@/components/markdown";
 import { Bubble, Message } from "@/components/ui/bubble";
 
@@ -178,8 +181,10 @@ export function ThreadItem({
       cameIn.add(row.key);
     }
   });
-  // Messages from the same side sit close together. A change of side gets more room.
-  const changesSide = previous !== undefined && isFromBot(previous) !== fromBot;
+  // Messages from the same sender sit close together. A change of sender gets more room.
+  const changesSender =
+    previous !== undefined &&
+    messageSender(previous) !== (message === undefined ? "this bot" : messageSender(message));
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
   if (message?.role === "compact" || message?.role === "settings") {
@@ -203,7 +208,15 @@ export function ThreadItem({
 
   const comingIn = fromBot ? REPLY_IN : SENT_IN;
   const operatorMessage = fromBot ? undefined : message;
-  const senderLabel = operatorMessage && SENDER_LABELS[operatorMessage.role];
+  const fromOtherBot =
+    operatorMessage?.role === "bot" ? botMessageParts(operatorMessage.text) : null;
+  const senderLabel =
+    operatorMessage && fromOtherBot === null ? SENDER_LABELS[operatorMessage.role] : undefined;
+  // A bot on a linked server has no character here, because this server does not know its look.
+  const otherBot =
+    fromOtherBot?.server === undefined
+      ? references.bots.find((bot) => bot.name === fromOtherBot?.name)
+      : undefined;
 
   return (
     <Animated.View
@@ -212,7 +225,7 @@ export function ThreadItem({
       {...(message === undefined && { exiting: ACTIVITY_LEAVES })}
       // The bubble grows from its own corner, on the side of its sender.
       style={{ transformOrigin: fromBot ? "left bottom" : "right bottom" }}
-      className={changesSide && !showsTime ? "pt-3" : ""}
+      className={changesSender && !showsTime ? "pt-3" : ""}
     >
       {showsTime && (
         <Text className="py-3 text-center text-[11px] text-muted-foreground">
@@ -252,6 +265,26 @@ export function ThreadItem({
           {senderLabel !== undefined && (
             <Text className="text-xs text-muted-foreground">{senderLabel}</Text>
           )}
+          {/* The header names the sender once for each run of messages, as in a group chat. */}
+          {fromOtherBot !== null && (previous === undefined || changesSender || showsTime) && (
+            // The header lines up with the text in the bubble, not with its edge.
+            <View className="flex-row items-center gap-1 px-4">
+              {otherBot !== undefined && (
+                <Character shape={otherBot.shape} color={otherBot.color} size={16} />
+              )}
+              <Text
+                numberOfLines={1}
+                className="shrink text-xs leading-4 font-medium text-muted-foreground"
+              >
+                {fromOtherBot.name}
+                {fromOtherBot.server !== undefined && (
+                  <Text className="text-xs leading-4 font-normal text-muted-foreground">
+                    {` on ${fromOtherBot.server}`}
+                  </Text>
+                )}
+              </Text>
+            </View>
+          )}
           {/* The server has no files to open while the message is on its way. */}
           {!sending && <MessageAttachments message={operatorMessage} origin={origin} />}
           {/* A message can be files only. */}
@@ -266,7 +299,7 @@ export function ThreadItem({
                   files: { origin, botId: operatorMessage.botId },
                 })}
               >
-                {operatorMessage.text}
+                {fromOtherBot?.text ?? operatorMessage.text}
               </Markdown>
             </Bubble>
           )}
