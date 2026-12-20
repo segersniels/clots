@@ -1,5 +1,6 @@
 import { Character } from "@clots/character";
 import {
+  botMessageParts,
   formatAgo,
   formatClock,
   LOGIN_RISK,
@@ -7,7 +8,6 @@ import {
   SENDER_LABELS,
   showsTimeLabel,
   unconfirmedMessages,
-  workedForTitle,
 } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
@@ -16,25 +16,9 @@ import type {
   LoginRequest,
   Message as ThreadMessage,
   PendingApproval,
-  TraceStep,
   TraceStepKind,
 } from "@clots/contracts";
-import {
-  AppWindowIcon,
-  ArrowRightIcon,
-  BrainIcon,
-  CheckIcon,
-  CircleAlertIcon,
-  FilePenIcon,
-  FileTextIcon,
-  GlobeIcon,
-  MessageSquareIcon,
-  MonitorOffIcon,
-  SearchIcon,
-  TerminalIcon,
-  WrenchIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRightIcon, CheckIcon, CircleAlertIcon, MonitorOffIcon } from "lucide-react";
 import { useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -51,15 +35,6 @@ import {
   useMessageScroller,
   useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace";
 import { runsOnText, useBotServer } from "@/hooks/use-bot-server";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
@@ -74,8 +49,8 @@ import { EmptyThread } from "./EmptyThread.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
 import { knownNames, type KnownNames } from "@clots/client-runtime";
 
-/** The bubble shape of the thread: larger text and rounder corners than the shadcn default. */
-export const BUBBLE = "rounded-[1.1rem] px-3.5 py-2 text-sm leading-normal";
+/** The text of the thread's bubbles: a tighter line height than the shadcn default. */
+export const BUBBLE = "text-sm leading-normal";
 
 /**
  * Keeps the operator's blue bubble readable in both themes. Its chips sit on solid white with the
@@ -91,17 +66,61 @@ const OPERATOR_BUBBLE_TONES =
 const ENTER =
   "transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:starting:translate-y-0";
 
-/** The icon of each kind of step. A step without a kind, such as one of an older trace, shows the wrench. */
-const STEP_ICONS: Readonly<Record<TraceStepKind, LucideIcon>> = {
-  command: TerminalIcon,
-  read: FileTextIcon,
-  edit: FilePenIcon,
-  search: SearchIcon,
-  web: GlobeIcon,
-  browser: AppWindowIcon,
-  message: MessageSquareIcon,
-  tool: WrenchIcon,
+/** The emoji that the activity bubble shows for each kind of running step. A step without a kind shows the wrench. */
+const STEP_EMOJI: Readonly<Record<TraceStepKind, string>> = {
+  command: "💻",
+  read: "📄",
+  edit: "✏️",
+  search: "🔍",
+  web: "🌐",
+  browser: "🖥️",
+  message: "💬",
+  tool: "🔧",
 };
+
+/** The emoji that the activity bubble shows while the bot thinks between steps. */
+const THINKING_EMOJI = "🧠";
+
+/** The start delays of the three activity dots, so that they pulse one after another. */
+const ACTIVITY_DOT_DELAYS = [
+  "[animation-delay:0ms]",
+  "[animation-delay:150ms]",
+  "[animation-delay:300ms]",
+];
+
+/**
+ * Closes the space of a leaving activity bubble while it fades, so the thread settles instead of
+ * jumping. The negative margin takes back the gap above it. With reduced motion, the space closes
+ * at once after the fade.
+ */
+const ACTIVITY_LEAVE =
+  "-mt-1 grid-rows-[0fr] pt-0 opacity-0 [transition:grid-template-rows_200ms_var(--ease-in-out),padding_200ms_var(--ease-in-out),margin_200ms_var(--ease-in-out),opacity_150ms_var(--ease-out)] motion-reduce:[transition:grid-template-rows_0s_150ms,padding_0s_150ms,margin_0s_150ms,opacity_150ms_var(--ease-out)]";
+
+/**
+ * How long the activity bubble waits after a reply before it shows again. A turn often ends right
+ * after its last reply, and a bubble that comes and goes at once looks like a glitch.
+ */
+const ACTIVITY_AFTER_REPLY_MS = 300;
+
+/**
+ * Names who wrote a message, so that a change of sender gets more room above it. Another bot is a
+ * sender of its own, apart from this bot and from the operator.
+ */
+const senderOf = (message: ThreadMessage) => {
+  if (message.role === "assistant" || message.role === "trace") {
+    return "this bot";
+  }
+
+  if (message.role === "bot") {
+    return `@${botMessageParts(message.text)?.name}`;
+  }
+
+  return "operator";
+};
+
+/** Hides a trace that has nothing to show. The thread no longer lists the steps, only the files the bot looked at. */
+const isEmptyTrace = (message: ThreadMessage) =>
+  message.role === "trace" && message.attachments.length === 0;
 
 /** Shows a sent message as a thread message, after the stored ones, until the server's copy takes its place. */
 const toThreadMessage = (sent: SentMessage): ThreadMessage => ({
@@ -133,82 +152,164 @@ function FromBot({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * Shows the tool calls of the bot as one closed summary line, which opens into the steps. The line
- * shimmers while a step runs, and shows the icon of that step, which keeps it when it finishes.
- */
-function Steps({
-  steps,
-  title,
-  running,
-  runningKind,
-}: {
-  steps: ReadonlyArray<TraceStep>;
-  title: string;
-  running: boolean;
-  runningKind?: TraceStepKind | undefined;
-}) {
-  let RunningIcon: LucideIcon | undefined;
-  if (runningKind !== undefined) {
-    RunningIcon = STEP_ICONS[runningKind];
-  } else if (running) {
-    // A running trace without a running step means that the bot thinks.
-    RunningIcon = BrainIcon;
-  }
-
-  // Before the first tool call, such as while the bot thinks, there is nothing to open.
-  if (steps.length === 0) {
-    return (
-      <Trace>
-        <TraceLine {...(running ? { status: "running" as const } : {})}>
-          {RunningIcon && (
-            <TraceIcon>
-              <RunningIcon />
-            </TraceIcon>
-          )}
-          <TraceTitle>{title}</TraceTitle>
-        </TraceLine>
-      </Trace>
-    );
-  }
+/** Shows the emoji of the bot's step. A new emoji fades in after the old one fades out. */
+function ActivityEmoji({ emoji }: { emoji: string }) {
+  const [shown, setShown] = useState(emoji);
 
   return (
-    <Trace>
-      <TraceCollapsible>
-        <TraceCollapsibleTrigger>
-          <TraceLine {...(running ? { status: "running" as const } : {})}>
-            {RunningIcon && (
-              <TraceIcon>
-                <RunningIcon />
-              </TraceIcon>
-            )}
-            <TraceTitle>{title}</TraceTitle>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent keepMounted>
-          <Trace>
-            {steps.map((step) => {
-              const StepIcon = STEP_ICONS[step.kind ?? "tool"];
-
-              // The shimmer of a running title shows the status, so the icon shows the action.
-              return (
-                <TraceLine
-                  key={step.id}
-                  {...(step.status === "running" ? { status: "running" as const } : {})}
-                  className={ENTER}
-                >
-                  <TraceIcon>
-                    <StepIcon />
-                  </TraceIcon>
-                  <TraceTitle>{step.title}</TraceTitle>
-                </TraceLine>
-              );
-            })}
-          </Trace>
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
+    <span
+      onTransitionEnd={() => setShown(emoji)}
+      className={`flex w-[18px] justify-center text-[18px] leading-none transition-opacity duration-75 ease-out ${shown === emoji ? "" : "opacity-0"}`}
+    >
+      {shown}
+    </span>
   );
+}
+
+/** Draws what the bot does now: the emoji of its step and three dots that pulse one after another. */
+function ActivityRow({ emoji }: { emoji: string }) {
+  return (
+    <span aria-hidden className="flex h-lh items-center gap-2">
+      <ActivityEmoji emoji={emoji} />
+      <span className="flex gap-1">
+        {ACTIVITY_DOT_DELAYS.map((delay) => (
+          <span
+            key={delay}
+            className={`size-2 animate-[activity-dot_1.2s_ease-in-out_infinite_both] rounded-full bg-muted-foreground ${delay}`}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Shows that the bot works, as one bot bubble with the emoji of its step. It mounts again after each
+ * new message, so a bubble under a reply enters as a new one. A turn that ends without a reply
+ * fades the bubble out.
+ */
+function Activity({
+  working,
+  emoji,
+  label,
+  afterReply,
+  changesSender,
+}: {
+  working: boolean;
+  emoji: string;
+  /** The text that a screen reader reads, such as the title of the running step. */
+  label: string;
+  /** The last message is a reply, which the bubble just grew into. */
+  afterReply: boolean;
+  changesSender: boolean;
+}) {
+  const [phase, setPhase] = useState<"waiting" | "shown" | "leaving" | "gone">(() => {
+    if (!working) {
+      return "gone";
+    }
+
+    return afterReply ? "waiting" : "shown";
+  });
+
+  if (working && (phase === "gone" || phase === "leaving")) {
+    setPhase("shown");
+  }
+
+  if (!working && phase === "waiting") {
+    setPhase("gone");
+  }
+
+  if (!working && phase === "shown") {
+    setPhase("leaving");
+  }
+
+  useMountEffect(() => {
+    const timer = setTimeout(
+      () => setPhase((current) => (current === "waiting" ? "shown" : current)),
+      ACTIVITY_AFTER_REPLY_MS,
+    );
+
+    return () => clearTimeout(timer);
+  });
+
+  if (phase === "waiting" || phase === "gone") {
+    return null;
+  }
+
+  const leaving = phase === "leaving";
+
+  return (
+    <MessageScrollerItem
+      messageId="activity"
+      onTransitionEnd={(event) =>
+        event.target === event.currentTarget &&
+        event.propertyName === "grid-template-rows" &&
+        leaving &&
+        setPhase("gone")
+      }
+      className={`grid ${leaving ? ACTIVITY_LEAVE : `grid-rows-[1fr] ${changesSender ? "pt-3" : ""} ${ENTER}`}`}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <FromBot>
+          <ActivityRow emoji={emoji} />
+          <span className="sr-only">{label}</span>
+        </FromBot>
+      </div>
+    </MessageScrollerItem>
+  );
+}
+
+/**
+ * Grows a reply out of the activity bubble that it takes the place of. The bubble eases from the
+ * activity size to the reply size, while the emoji and the dots fade out and the text fades in. The
+ * text keeps its final width from the first frame, so it never wraps again. With reduced motion,
+ * the content fades the same way, but the size does not change.
+ */
+function growFromActivity(content: HTMLDivElement | null) {
+  if (content === null) {
+    return;
+  }
+
+  const bubble = content.parentElement as HTMLElement;
+  const activity = content.firstElementChild as HTMLElement;
+  const reply = content.lastElementChild as HTMLElement;
+
+  /** Takes the faded activity off the page, because its dots pulse without end. */
+  const hideActivity = () => {
+    activity.style.display = "none";
+  };
+
+  activity.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 100, fill: "forwards" }).onfinish =
+    hideActivity;
+  reply.animate([{ opacity: 0 }, { opacity: 1 }], {
+    duration: 150,
+    delay: 150,
+    fill: "backwards",
+  });
+
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+
+  const final = bubble.getBoundingClientRect();
+  const text = content.getBoundingClientRect();
+  const row = activity.getBoundingClientRect();
+  content.style.width = `${text.width}px`;
+  bubble.animate(
+    [
+      {
+        width: `${final.width - text.width + row.width}px`,
+        height: `${final.height - text.height + row.height}px`,
+      },
+      { width: `${final.width}px`, height: `${final.height}px` },
+    ],
+    {
+      duration: 300,
+      easing: getComputedStyle(bubble).getPropertyValue("--ease-in-out"),
+    },
+  ).onfinish = () => {
+    content.style.width = "";
+  };
 }
 
 function Approval({ botId, approval }: { botId: BotId; approval: PendingApproval }) {
@@ -416,10 +517,13 @@ function ScrollToMessage({ messageId, onScrolled }: { messageId: string; onScrol
 /** Draws a bot's reply. Its chips name bots, so it renders again when the bots change. */
 function BotReply({
   message,
+  grows,
   known,
   bots,
 }: {
   message: ThreadMessage;
+  /** The reply arrived live, so it grows out of the activity bubble. */
+  grows: boolean;
   known: KnownNames;
   bots: ReadonlyArray<BotSummary>;
 }) {
@@ -428,9 +532,18 @@ function BotReply({
   return (
     <>
       <FromBot>
-        <Markdown botId={message.botId} references={{ known, bots }}>
-          {message.text}
-        </Markdown>
+        <div ref={grows ? growFromActivity : undefined} className="relative">
+          {grows && (
+            <span className="absolute top-0 left-0">
+              <ActivityRow emoji={THINKING_EMOJI} />
+            </span>
+          )}
+          <div>
+            <Markdown botId={message.botId} references={{ known, bots }}>
+              {message.text}
+            </Markdown>
+          </div>
+        </div>
       </FromBot>
       {/* Each pull request that the reply links to gets a row under it. */}
       {pullRequests.length > 0 && (
@@ -502,17 +615,57 @@ function OperatorMessage({
             <BubbleContent
               className={`${BUBBLE} [&_[data-slot=code-block]]:bg-background [&_[data-streamdown=link]]:text-current ${SENDER_LABELS[message.role] === undefined ? OPERATOR_BUBBLE_TONES : ""}`}
             >
-              <Markdown
-                botId={message.botId}
-                references={{ known, bots }}
-                typed
-                showsMedia={message.role === "bot"}
-              >
+              <Markdown botId={message.botId} references={{ known, bots }} typed>
                 {message.text}
               </Markdown>
             </BubbleContent>
           </Bubble>
         )}
+      </MessageContent>
+    </Message>
+  );
+}
+
+/**
+ * Draws a message from another bot on the operator's side, under the sender's character and name.
+ * Its outline keeps it apart from the operator's own blue bubbles. A bot on a linked server has no
+ * character here, because this server does not know its look.
+ */
+function OtherBotMessage({
+  message,
+  known,
+  bots,
+}: {
+  message: ThreadMessage;
+  known: KnownNames;
+  bots: ReadonlyArray<BotSummary>;
+}) {
+  const parts = botMessageParts(message.text);
+  const sender = bots.find((bot) => parts?.server === undefined && bot.name === parts?.name);
+
+  return (
+    <Message align="end">
+      <MessageContent className="gap-1">
+        {parts !== null && (
+          <MessageHeader className="justify-end gap-1 px-3.5 leading-4">
+            {sender !== undefined && (
+              <Character shape={sender.shape} color={sender.color} mood="idle" size={16} />
+            )}
+            <span className="truncate">
+              {parts.name}
+              {parts.server !== undefined && (
+                <span className="font-normal"> on {parts.server}</span>
+              )}
+            </span>
+          </MessageHeader>
+        )}
+        <Bubble align="end" variant="outline">
+          <BubbleContent className={BUBBLE}>
+            <Markdown botId={message.botId} references={{ known, bots }} typed showsMedia>
+              {parts?.text ?? message.text}
+            </Markdown>
+          </BubbleContent>
+        </Bubble>
       </MessageContent>
     </Message>
   );
@@ -533,7 +686,7 @@ function ThreadItem({
   bots,
 }: {
   message: ThreadMessage;
-  /** The message above it, which decides the time label, the spacing and a trace's duration. */
+  /** The shown message above it, which decides the time label and the spacing. */
   previous: ThreadMessage | undefined;
   /** The class that eases a message in that arrived live, or nothing. */
   enter: string;
@@ -547,11 +700,8 @@ function ThreadItem({
   bots: ReadonlyArray<BotSummary>;
 }) {
   const showsTime = showsTimeLabel(message, previous);
-  const fromBot = message.role === "assistant" || message.role === "trace";
-  // Messages from the same side sit close together. A change of side gets more room.
-  const changesSide =
-    previous !== undefined &&
-    (previous.role === "assistant" || previous.role === "trace") !== fromBot;
+  // Messages from the same sender sit close together. A change of sender gets more room.
+  const changesSender = previous !== undefined && senderOf(previous) !== senderOf(message);
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
   if (message.role === "compact" || message.role === "settings") {
@@ -564,21 +714,18 @@ function ThreadItem({
     );
   }
 
-  if (message.role === "trace") {
-    return (
-      <MessageScrollerItem messageId={message.id} className={`px-1 pt-2 ${enter}`}>
-        <Steps steps={message.steps} title={workedForTitle(message, previous)} running={false} />
-        {/* What the bot looked at, such as a design, shows without opening the steps. */}
-        <MessageAttachments message={message} />
-      </MessageScrollerItem>
-    );
+  if (isEmptyTrace(message)) {
+    return null;
   }
+
+  // A live reply grows out of the activity bubble in its place, so it does not ease in as a new item.
+  const grows = enter !== "" && message.role === "assistant";
 
   return (
     <MessageScrollerItem
       messageId={message.id}
       data-jumped={highlighted || undefined}
-      className={`${changesSide && !showsTime ? "pt-3" : ""} ${enter}`}
+      className={`${changesSender && !showsTime ? "pt-3" : ""} ${grows ? "" : enter}`}
     >
       {showsTime && (
         <p className="py-3 text-center text-[0.6875rem] text-muted-foreground">
@@ -586,9 +733,13 @@ function ThreadItem({
         </p>
       )}
 
-      {fromBot ? (
-        <BotReply message={message} known={known} bots={bots} />
-      ) : (
+      {/* What the bot looked at, such as a design, still shows in the thread. */}
+      {message.role === "trace" && <MessageAttachments message={message} />}
+      {message.role === "assistant" && (
+        <BotReply message={message} grows={grows} known={known} bots={bots} />
+      )}
+      {message.role === "bot" && <OtherBotMessage message={message} known={known} bots={bots} />}
+      {senderOf(message) === "operator" && (
         <OperatorMessage
           message={message}
           sending={sending}
@@ -839,6 +990,8 @@ export function Chat({
   }
 
   const runningStep = live.steps.findLast((step) => step.status === "running");
+  // The activity bubble mounts again under each new message, so it enters as a new bubble.
+  const lastShown = listed.findLast((message) => !isEmptyTrace(message));
   const thinking = live.status === "working" && runningStep === undefined;
   // The login card keeps the last request while it leaves, so it does not vanish at once.
   const [shownLogin, setShownLogin] = useState(live.loginRequest);
@@ -924,10 +1077,12 @@ export function Chat({
             preserveScrollOnPrepend
             className={`scroll-fade-b-6 ${listFading ? "opacity-0 motion-reduce:opacity-100" : "transition-opacity duration-150 ease-out motion-reduce:transition-none"}`}
           >
-            <MessageScrollerContent className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] gap-1.5 px-4 pt-22 pb-3">
+            <MessageScrollerContent className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] gap-1 px-4 pt-22 pb-3">
               {listed.slice(firstListed).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
-                const previous = listed[firstListed + offset - 1];
+                const previous = listed
+                  .slice(0, firstListed + offset)
+                  .findLast((candidate) => !isEmptyTrace(candidate));
                 const enter = entrance(message.sequence);
 
                 return (
@@ -935,8 +1090,7 @@ export function Chat({
                     key={message.id}
                     message={message}
                     previous={previous}
-                    // A trace that takes the place of the live steps sits where they sat, so only a trace without them eases in.
-                    enter={message.role === "trace" && live.steps.length > 0 ? "" : enter}
+                    enter={enter}
                     sending={sendingIds.has(message.id)}
                     sent={sentHere.find((candidate) => candidate.id === message.id)}
                     highlighted={highlightedId === message.id}
@@ -946,16 +1100,15 @@ export function Chat({
                 );
               })}
 
-              {/* The tool calls of the running turn. The finished ones move into the thread as a trace. Between them the bot thinks. */}
-              {showsLive && (live.steps.length > 0 || thinking) && (
-                <MessageScrollerItem messageId="steps" className={`px-1 pt-2 ${ENTER}`}>
-                  <Steps
-                    steps={live.steps}
-                    title={runningStep?.title ?? (thinking ? "Thinking" : live.steps.at(-1)!.title)}
-                    running={runningStep !== undefined || thinking}
-                    runningKind={runningStep && (runningStep.kind ?? "tool")}
-                  />
-                </MessageScrollerItem>
+              {showsLive && (
+                <Activity
+                  key={lastShown?.id}
+                  working={live.steps.length > 0 || thinking}
+                  emoji={runningStep ? STEP_EMOJI[runningStep.kind ?? "tool"] : THINKING_EMOJI}
+                  label={runningStep?.title ?? "Thinking"}
+                  afterReply={lastShown?.role === "assistant"}
+                  changesSender={lastShown !== undefined && senderOf(lastShown) !== "this bot"}
+                />
               )}
 
               {showsLive &&

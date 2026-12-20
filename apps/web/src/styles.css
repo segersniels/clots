@@ -284,6 +284,21 @@ button:not(:disabled),
   }
 }
 
+/*
+ * The dots of the activity bubble pulse one after another while a bot works. The pulse changes only
+ * the opacity, so it stays the same with reduced motion.
+ */
+@keyframes activity-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 0.6;
+  }
+}
+
 /* The caret of the composer in the skill preview. */
 @keyframes caret-blink {
   50% {
