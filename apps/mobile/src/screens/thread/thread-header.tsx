@@ -16,14 +16,20 @@ import { Text } from "@/components/ui/text";
 /** The round buttons at the two ends of the header, and the space between each one and the title. */
 const HEADER_SIDE_ROOM = 2 * (16 + 44 + 8);
 
-/** How far the name pill reaches below the bar of the header, where the thread keeps room for it. */
-export const TITLE_OVERHANG = 24;
+/** The size of the character in the header, as large as the avatar of a ChatGPT chat. */
+const CHARACTER_SIZE = 64;
 
 /**
  * Puts the middle of the character level with the back button. The title is higher than the bar: iOS
- * centers it in the bar, and Android puts its top at the top of the bar.
+ * centers it in the bar, and Android puts its top at the top of the 56 pt bar.
  */
-const CHARACTER_TOP = process.env.EXPO_OS === "ios" ? 22 : 4;
+const CHARACTER_TOP = process.env.EXPO_OS === "ios" ? 22 : 28 - CHARACTER_SIZE / 2;
+
+/**
+ * How far the name pill reaches below the bar of the header, where the thread keeps room for it. On
+ * iOS it is half the character, and on Android a little less.
+ */
+export const TITLE_OVERHANG = CHARACTER_SIZE / 2;
 
 /**
  * Lifts the character off the content that scrolls under the header. iOS draws the shadow from the
@@ -73,7 +79,8 @@ function BotPill({ bot }: { bot: BotSummary }) {
           <Animated.View
             className="items-center self-center"
             style={{
-              paddingTop: CHARACTER_TOP,
+              // A margin, because Android lifts the character above the top of the title.
+              marginTop: CHARACTER_TOP,
               maxWidth: width - HEADER_SIDE_ROOM,
               transform: [{ scale: pressed ? 0.97 : 1 }],
               transitionProperty: "transform",
@@ -82,7 +89,12 @@ function BotPill({ bot }: { bot: BotSummary }) {
             }}
           >
             <View style={CHARACTER_SHADOW}>
-              <Character shape={bot.shape} color={bot.color} mood={bot.status} size={48} />
+              <Character
+                shape={bot.shape}
+                color={bot.color}
+                mood={bot.status}
+                size={CHARACTER_SIZE}
+              />
             </View>
             <View
               // The pill is as wide as the name, also where the header gives its title all the room.
