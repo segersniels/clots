@@ -14,13 +14,11 @@ import {
 } from "react-native-keyboard-controller";
 import Animated, {
   ReduceMotion,
-  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -67,6 +65,9 @@ const DOCK_FADE = 24;
 /** How far from the newest message the thread is before the button that goes back there shows. */
 const JUMP_DISTANCE = 240;
 
+/** How close to the newest message the thread must be to follow new messages and a growing answer. */
+const PIN_DISTANCE = 48;
+
 const IOS = process.env.EXPO_OS === "ios";
 
 /** Shows the conversation with one bot: its messages, what it does now, and the field to answer it. */
@@ -93,31 +94,6 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const listInset = dockHeight + taskRoom + cardRoom + DOCK_GAP;
   // A little background stays above the task line, so the fading messages do not touch it.
   const dockCover = taskRoom > 0 ? dockHeight + taskRoom + DOCK_GAP / 2 : dockHeight;
-  const animatedInset = useSharedValue(0);
-  const listInsetStyle = useAnimatedStyle(() => ({ paddingBottom: animatedInset.get() }));
-
-  /**
-   * More room comes at once, so a card never shows over a message. Less room comes with the spring
-   * of the message field, so the thread does not jump when a card leaves.
-   */
-  useAnimatedReaction(
-    () => listInset,
-    (inset) => {
-      if (inset > animatedInset.get()) {
-        animatedInset.set(inset);
-
-        return;
-      }
-
-      animatedInset.set(
-        withSpring(inset, {
-          duration: 300,
-          dampingRatio: 1,
-          reduceMotion: ReduceMotion.System,
-        }),
-      );
-    },
-  );
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
   const background = useCssVariable("--background");
@@ -130,15 +106,23 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const lessMotion = useReducedMotion();
   const jumpRests = farFromNewest || lessMotion;
 
-  // The list is inverted, so an offset above zero means that the newest message is out of its place.
+  const pinnedToNewest = useSharedValue(true);
+  // The list shows once it stands at the newest message, so it does not flash its oldest messages first.
+  const [atNewest, setAtNewest] = useState(false);
+
+  // The newest message is at the end of the list, so the distance to the end is how far back the operator scrolled.
   const followScroll = useAnimatedScrollHandler((event) => {
-    const away = event.contentOffset.y > 1 ? 1 : 0;
+    const toNewest =
+      event.contentSize.height - event.layoutMeasurement.height - event.contentOffset.y;
+    pinnedToNewest.set(toNewest < PIN_DISTANCE);
+
+    const away = toNewest > 1 ? 1 : 0;
     if (away !== awayFromNewest.get()) {
       awayFromNewest.set(away);
     }
 
     // The screen hears of the distance only when it crosses the limit, not on each frame.
-    const far = event.contentOffset.y > JUMP_DISTANCE;
+    const far = toNewest > JUMP_DISTANCE;
     if (far !== farOnList.get()) {
       farOnList.set(far);
       scheduleOnRN(setFarFromNewest, far);
@@ -178,10 +162,20 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const offlineEmpty = botServer.offline && messages.length === 0;
   // A thread with no messages asks for the instructions of the bot, once the server sent its state.
   const empty = thread.synced && messages.length === 0;
-  // The list is inverted, so its first item is the newest message, at the bottom.
-  const newestFirst = messages.toReversed();
   // The thread holds only the pages that it loaded. The first message of a thread has sequence 1.
   const hasOlder = thread.synced && (thread.messages[0]?.sequence ?? 1) > 1;
+
+  /**
+   * Keeps the newest message in view while the thread grows or the keyboard makes it shorter, unless
+   * the operator scrolled back to older messages.
+   */
+  const followNewest = () => {
+    if (pinnedToNewest.get()) {
+      list.current?.scrollToEnd({ animated: false });
+    }
+
+    setAtNewest(true);
+  };
 
   // The open conversation is read, so the bot does not turn unread while the operator looks at it.
   useMountEffect(() => client.viewBot(bot.id, appFocused));
@@ -297,15 +291,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <GestureDetector gesture={closeKeyboard}>
             <Animated.FlatList
               ref={list}
-              inverted
+              style={{ opacity: atNewest ? 1 : 0 }}
               onScroll={followScroll}
               scrollEventThrottle={16}
-              data={newestFirst}
+              onContentSizeChange={followNewest}
+              onLayout={followNewest}
+              // Older messages come in above the ones in view, and the ones in view stay in place.
+              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+              data={messages}
               keyExtractor={(message) => message.id}
               renderItem={({ item, index }) => (
                 <ThreadItem
                   message={item}
-                  previous={newestFirst[index + 1]}
+                  previous={messages[index - 1]}
                   sending={sendingIds.has(item.id)}
                   arrives={loadedUpTo !== null && item.sequence > loadedUpTo}
                   // A bot of an added server serves its files from there.
@@ -314,18 +312,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                   references={references}
                 />
               )}
-              ListHeaderComponent={
+              // The oldest message scrolls clear of the header that lies over the list, and of the name pill under the bar.
+              ListHeaderComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
+              ListFooterComponent={
                 // The messages scroll under the dock, so the newest one rests above it.
-                <Animated.View style={listInsetStyle}>
+                <View style={{ paddingBottom: listInset }}>
                   <Live live={thread.live} />
-                </Animated.View>
+                </View>
               }
-              // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
-              ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
-              onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
-              onEndReachedThreshold={0.5}
+              onStartReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
+              onStartReachedThreshold={0.5}
               keyboardDismissMode="interactive"
-              contentContainerClassName="gap-1.5 px-5 py-3"
+              // A short thread rests at the bottom, against the message field, as a chat does.
+              contentContainerClassName="grow justify-end gap-1.5 px-5 py-3"
             />
           </GestureDetector>
         )}
@@ -407,7 +406,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 accessibilityLabel="Scroll to end"
                 // The button is lower than a touch target, so the touch area reaches past it.
                 hitSlop={4}
-                onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+                onPress={() => list.current?.scrollToEnd({ animated: true })}
                 className="size-full items-center justify-center active:opacity-60"
               >
                 <ArrowDown size={18} color={foreground} />

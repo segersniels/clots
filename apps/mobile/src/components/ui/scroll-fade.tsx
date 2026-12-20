@@ -1,20 +1,9 @@
-import { requireNativeView } from "expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { translucent } from "@/utils/translucent";
-
-/**
- * Blurs the content behind it, most at its top edge and not at all at its bottom edge, with no tint.
- * It is iOS only. See `modules/variable-blur`.
- */
-const VariableBlur =
-  process.env.EXPO_OS === "ios"
-    ? requireNativeView<ViewProps & { maxBlurRadius: number }>("VariableBlur")
-    : null;
 
 /** How far the fade reaches under the header. */
 const FADE_UNDER_HEADER = 16;
@@ -30,7 +19,7 @@ export function TopFade({
 }: {
   /** Keeps a band of this height under the bar solid, for a title that hangs below the bar. The fade starts under it. */
   solidBelowHeader?: number;
-  /** The content scrolls behind a transparent header. iOS blurs it there, and Android fades it to the background. */
+  /** The content scrolls behind a transparent header. iOS softens it there itself, and Android fades it to the background. */
   behindHeader?: boolean;
 }) {
   const background = useCssVariable("--background");
@@ -54,15 +43,9 @@ export function TopFade({
   // Without a band, only the status bar is solid. With one, the bar and the band are solid too.
   const solidHeight = solidBelowHeader === 0 ? top : headerHeight + solidBelowHeader;
 
-  // iOS blurs the content behind the header, more towards the top, as ChatGPT does.
-  if (VariableBlur && behindHeader) {
-    return (
-      <VariableBlur
-        pointerEvents="none"
-        maxBlurRadius={12}
-        style={{ position: "absolute", top: 0, right: 0, left: 0, height }}
-      />
-    );
+  // iOS softens the messages behind the header itself, with the scroll edge effect of the thread screen.
+  if (process.env.EXPO_OS === "ios" && behindHeader) {
+    return null;
   }
 
   return (

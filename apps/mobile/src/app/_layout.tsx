@@ -84,6 +84,13 @@ export default function RootLayout() {
               options={({ route }) => ({
                 title: "",
                 headerTitleAlign: "center",
+                // iOS 26 blurs the messages behind the header, softer towards the content, as ChatGPT does.
+                scrollEdgeEffects: {
+                  top: "soft",
+                  bottom: "automatic",
+                  left: "automatic",
+                  right: "automatic",
+                },
                 // The messages scroll behind the header. iOS does that already, and an explicit `false` there breaks it.
                 ...(process.env.EXPO_OS === "android" && {
                   headerTransparent: true,
