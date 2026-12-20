@@ -268,7 +268,7 @@ export function Browser({ server, bot }: { server: Server; bot: BotSummary }) {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       className="bg-background"
-      contentContainerClassName="px-3 pt-2 pb-6"
+      contentContainerClassName="px-4 pt-2 pb-6"
     >
       <ComputerCard key={`${server.origin}:${bot.id}`} server={server} bot={bot} />
     </ScrollView>

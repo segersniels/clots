@@ -313,7 +313,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
               onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
               onEndReachedThreshold={0.5}
               keyboardDismissMode="interactive"
-              contentContainerClassName="gap-1.5 px-3 py-3"
+              contentContainerClassName="gap-1.5 px-5 py-3"
             />
           </GestureDetector>
         )}
@@ -341,13 +341,13 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         </Animated.View>
         <View
           onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
-          className="px-3"
+          className="px-5"
           style={{ paddingBottom: insets.bottom + DOCK_GAP }}
         >
           {/* Force stop and the background tasks run in one line each over the message field, and the cards stand above them. The lines start on the icon column of the traces, as on desktop. */}
           <View
             onLayout={(event) => setTaskLineHeight(event.nativeEvent.layout.height)}
-            className="absolute right-3 left-4 gap-2"
+            className="absolute right-5 left-6 gap-2"
             style={{ bottom: dockHeight + DOCK_GAP }}
           >
             {!pickerOpen && <StopLine client={client} botId={bot.id} stop={thread.live.stop} />}
@@ -359,7 +359,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
            */}
           <Animated.View
             onLayout={(event) => setCardSlotHeight(event.nativeEvent.layout.height)}
-            className="absolute right-3 left-3"
+            className="absolute right-5 left-5"
             // The card moves with the task line when the line comes or goes, so it never jumps.
             style={{
               bottom: dockHeight + DOCK_GAP,

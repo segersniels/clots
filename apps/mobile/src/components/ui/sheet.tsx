@@ -140,7 +140,7 @@ function SheetHeader({
 }) {
   if (left !== undefined && right !== undefined) {
     return (
-      <View className="mt-4 min-h-11 flex-row items-center justify-between gap-2 px-4">
+      <View className="mt-4 min-h-11 flex-row items-center justify-between gap-2 px-5">
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
           {children}
         </View>
@@ -151,7 +151,7 @@ function SheetHeader({
   }
 
   return (
-    <View className="mt-4 min-h-11 flex-row items-center gap-2 px-4">
+    <View className="mt-4 min-h-11 flex-row items-center gap-2 px-5">
       {left ?? <Spacer>{right}</Spacer>}
       <View className="grow items-center">{children}</View>
       {right ?? <Spacer>{left}</Spacer>}
@@ -279,7 +279,7 @@ function SheetBody({
     <KeyboardAwareScrollView
       bottomOffset={keyboardRoom}
       keyboardShouldPersistTaps="handled"
-      contentContainerClassName="gap-5 px-4 pt-2"
+      contentContainerClassName="gap-5 px-5 pt-2"
       contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
     >
       {children}
@@ -479,7 +479,7 @@ function SheetRows({ children }: { children: ReactNode }) {
   const paddingBottom = process.env.EXPO_OS === "ios" ? 12 : insets.bottom + 6;
 
   return (
-    <View className="px-1.5 pt-6" style={{ paddingBottom }}>
+    <View className="px-2.5 pt-6" style={{ paddingBottom }}>
       {children}
     </View>
   );

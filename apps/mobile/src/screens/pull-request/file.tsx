@@ -183,7 +183,7 @@ function FileDiff({
   return (
     <ScrollView
       ref={scrollView}
-      contentContainerClassName="gap-2.5 px-4 pt-2 pb-6"
+      contentContainerClassName="gap-2.5 px-5 pt-2 pb-6"
       keyboardShouldPersistTaps="handled"
     >
       <FileHeader file={file} />

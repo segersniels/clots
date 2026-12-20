@@ -71,7 +71,7 @@ export function ReviewSheet() {
   };
 
   return (
-    <View className="gap-4 px-4 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
+    <View className="gap-4 px-5 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
       <Text className="text-center text-[17px] font-semibold text-foreground">{texts.title}</Text>
       <View className="gap-1.5">
         <SheetTextArea

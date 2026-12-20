@@ -170,7 +170,7 @@ export function RequestReviewerSheet() {
   };
 
   return (
-    <View className="gap-3 px-4 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
+    <View className="gap-3 px-5 pt-6" style={{ paddingBottom: insets.bottom + 16 }}>
       <Text className="text-center text-[17px] font-semibold text-foreground">
         Request a reviewer
       </Text>

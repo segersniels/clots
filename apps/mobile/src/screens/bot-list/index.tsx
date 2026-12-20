@@ -36,7 +36,7 @@ export function BotList({ server: { client } }: { server: Server }) {
         accessible={false}
         android_disableSound
         onPress={closeSwipedRow}
-        className="grow gap-3 px-2 py-3"
+        className="grow gap-3 px-2.5 py-3"
       >
         {pinned.length > 0 && <PinnedBots bots={pinned} />}
         {inbox && <InboxSections client={client} />}

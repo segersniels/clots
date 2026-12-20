@@ -146,7 +146,7 @@ export function Search({ server: { client } }: { server: Server }) {
       )}
       {IOS ? (
         // A field in the native header can stay away on iOS, so the screen draws its own header there.
-        <View className="flex-row items-center gap-2 bg-background px-4 pt-4 pb-2">
+        <View className="flex-row items-center gap-2 bg-background px-5 pt-4 pb-2">
           <View className="flex-1">
             <GlassSurface className="h-11 flex-row items-center gap-2 px-3.5">
               <SearchIcon size={18} color={placeholder} />
@@ -194,7 +194,7 @@ export function Search({ server: { client } }: { server: Server }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         className="bg-background"
-        contentContainerClassName="gap-3 px-1.5 py-3"
+        contentContainerClassName="gap-3 px-2.5 py-3"
       >
         {empty && (
           <View className="items-center gap-3 py-4">

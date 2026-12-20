@@ -95,7 +95,7 @@ export function EmptyThread({
       <KeyboardAwareScrollView
         bottomOffset={picker.open ? bottomRoom + PICKER_ROOM : bottomRoom}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="grow items-center justify-center px-4"
+        contentContainerClassName="grow items-center justify-center px-5"
         ref={thread}
         // The open picker covers the end of the thread, so the thread gets room and scrolls the field above it.
         onContentSizeChange={() => {
@@ -231,7 +231,7 @@ export function EmptyThread({
       {/* The picker stands on the message field. */}
       <View
         pointerEvents="box-none"
-        className="absolute inset-x-0 px-3 pb-2"
+        className="absolute inset-x-0 px-5 pb-2"
         style={{ bottom: bottomRoom }}
       >
         <ReferencePicker picker={picker} />

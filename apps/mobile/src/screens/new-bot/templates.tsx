@@ -19,7 +19,7 @@ export function TemplateList({
   onOpen: (template: BotTemplate) => void;
 }) {
   return (
-    <ScrollView contentContainerClassName="px-2 pb-6">
+    <ScrollView contentContainerClassName="px-2.5 pb-6">
       <Text className="mt-1 mb-2.5 px-2.5 text-[13px] text-muted-foreground">
         Start from a ready-made bot. You can change everything later.
       </Text>
@@ -76,7 +76,7 @@ function SkillRow({ skill }: { skill: BotSkill }) {
 /** Shows what a template makes: its character, its description, its instructions and its skills. */
 export function TemplatePage({ template }: { template: BotTemplate }) {
   return (
-    <ScrollView contentContainerClassName="px-4 pb-6">
+    <ScrollView contentContainerClassName="px-5 pb-6">
       <View className="items-center">
         <View className="h-[104px] justify-end">
           <Character shape={template.shape} color={template.color} size={96} />

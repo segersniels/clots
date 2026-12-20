@@ -247,7 +247,7 @@ export function Connect() {
         // The field, the button and the failure stay above the keyboard when the block is higher than the room.
         onContentSizeChange={() => keyboardShown && scroller.current?.scrollToEnd()}
         className="bg-background"
-        contentContainerClassName="grow px-4"
+        contentContainerClassName="grow px-5"
         contentContainerStyle={{
           paddingTop: adding ? 0 : insets.top,
           paddingBottom: insets.bottom + 16,

@@ -34,7 +34,7 @@ export function OfflineThread({
   return (
     <Animated.View
       exiting={BACK_ONLINE}
-      className="flex-1 items-center justify-center px-4"
+      className="flex-1 items-center justify-center px-5"
       style={{ paddingTop: topRoom + 12, paddingBottom: bottomRoom + 12 }}
     >
       <View className="mb-3.5 opacity-50">

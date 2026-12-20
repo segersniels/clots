@@ -85,7 +85,7 @@ export function NewProject({ server: { client } }: { server: Server }) {
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       className="bg-background"
-      contentContainerClassName="px-4 pb-6"
+      contentContainerClassName="px-5 pb-6"
     >
       <Stack.Screen options={{ title: "New project" }} />
 

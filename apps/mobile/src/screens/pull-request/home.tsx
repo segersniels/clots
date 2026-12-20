@@ -96,7 +96,7 @@ function Overview({ pullRequest }: { pullRequest: PullRequest }) {
   const deletions = shownFiles.reduce((sum, file) => sum + file.deletions, 0);
 
   return (
-    <ScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
+    <ScrollView contentContainerClassName="gap-4 px-5 pt-2 pb-6">
       <View className="gap-2">
         <Text selectable className="text-xl font-semibold text-foreground">
           {pullRequest.title}
@@ -264,7 +264,7 @@ function ReviewBar({
 
   return (
     <View
-      className="flex-row gap-2 px-4 pt-2"
+      className="flex-row gap-2 px-5 pt-2"
       style={{ paddingBottom: Math.max(insets.bottom, 12) }}
     >
       {pullRequest.viewerReview === "changes_requested" ? (
