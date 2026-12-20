@@ -45,6 +45,7 @@ import { OfflineThread } from "./offline-thread";
 import { StopLine } from "./stop-line";
 import { TASK_LINE_MS, TaskLine } from "./task-line";
 import { ThreadItem } from "./thread-item";
+import { TITLE_OVERHANG } from "./thread-header";
 
 /** Closes the keyboard and takes the focus from the composer. */
 const dismissKeyboard = () => void KeyboardController.dismiss();
@@ -279,7 +280,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <OfflineThread
             bot={bot}
             serverName={botServer.name}
-            topRoom={IOS ? headerHeight : 0}
+            topRoom={(IOS ? headerHeight : 0) + TITLE_OVERHANG}
             bottomRoom={listInset}
           />
         )}
@@ -287,7 +288,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <EmptyThread
             client={client}
             bot={bot}
-            topRoom={IOS ? headerHeight : 0}
+            topRoom={(IOS ? headerHeight : 0) + TITLE_OVERHANG}
             bottomRoom={listInset}
           />
         )}
@@ -318,8 +319,10 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                   <Live live={thread.live} />
                 </Animated.View>
               }
-              // The oldest message scrolls clear of the header that lies over the list on iOS.
-              ListFooterComponent={<View style={{ height: IOS ? headerHeight : 0 }} />}
+              // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
+              ListFooterComponent={
+                <View style={{ height: (IOS ? headerHeight : 0) + TITLE_OVERHANG }} />
+              }
               onEndReached={() => hasOlder && void client.loadOlderMessages(bot.id)}
               onEndReachedThreshold={0.5}
               keyboardDismissMode="interactive"
@@ -328,7 +331,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           </GestureDetector>
         )}
       </KeyboardAvoidingView>
-      <TopFade />
+      <TopFade solidBelowHeader={TITLE_OVERHANG} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView

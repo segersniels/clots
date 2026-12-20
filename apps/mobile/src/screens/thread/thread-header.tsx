@@ -15,9 +15,30 @@ import { Text } from "@/components/ui/text";
 /** The round buttons at the two ends of the header, and the space between each one and the title. */
 const HEADER_SIDE_ROOM = 2 * (16 + 44 + 8);
 
+/** How far the name pill reaches below the bar of the header, where the thread keeps room for it. */
+export const TITLE_OVERHANG = 24;
+
 /**
- * Shows who the thread is with: the character and the name, in a pill on the glass of the header
- * buttons. The character shows what the bot does. A press opens the details of the bot.
+ * Puts the middle of the character level with the back button. The title is higher than the bar: iOS
+ * centers it in the bar, and Android puts its top at the top of the bar.
+ */
+const CHARACTER_TOP = process.env.EXPO_OS === "ios" ? 22 : 4;
+
+/**
+ * Lifts the character off the content that scrolls under the header. iOS draws the shadow from the
+ * shape of the character, and Android needs the filter for it.
+ */
+const CHARACTER_SHADOW = {
+  shadowColor: "#000000",
+  shadowOpacity: 0.12,
+  shadowRadius: 3,
+  shadowOffset: { width: 0, height: 2 },
+  filter: "drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.12))",
+} as const;
+
+/**
+ * Shows who the thread is with: the character on top, and the name in a small pill on the glass of the
+ * header buttons. The character shows what the bot does. A press opens the details of the bot.
  */
 export function ThreadTitle({ botId }: { botId: string }) {
   const current = useStore(server);
@@ -32,7 +53,7 @@ export function ThreadTitle({ botId }: { botId: string }) {
   return <BotPill bot={bot} />;
 }
 
-/** Shows the character and the name of the bot in a pill. */
+/** Shows the character of the bot, and its name in a small pill that overlaps the feet of the character. */
 function BotPill({ bot }: { bot: BotSummary }) {
   const { width } = useWindowDimensions();
   const reduceTransparency = useReduceTransparency();
@@ -49,23 +70,30 @@ function BotPill({ bot }: { bot: BotSummary }) {
       >
         {({ pressed }) => (
           <Animated.View
-            // The pill is as wide as its content, also where the header gives its title all the room.
-            className={`min-h-11 self-center overflow-hidden rounded-full ${glass ? "" : "bg-popover"}`}
+            className="items-center self-center"
             style={{
+              paddingTop: CHARACTER_TOP,
               maxWidth: width - HEADER_SIDE_ROOM,
-              // Without the glass of iOS 26, the pill has the surface of the message field.
-              borderWidth: glass ? 0 : 1,
-              borderColor: translucent(foreground, 0.1),
               transform: [{ scale: pressed ? 0.97 : 1 }],
               transitionProperty: "transform",
               transitionDuration: 100,
               transitionTimingFunction: "ease-out",
             }}
           >
-            {glass && <GlassView glassEffectStyle="regular" style={StyleSheet.absoluteFill} />}
-            <View className="min-h-11 flex-row items-center gap-2 px-3">
-              <Character shape={bot.shape} color={bot.color} mood={bot.status} size={24} />
-              <Text numberOfLines={1} className="shrink text-base font-medium text-foreground">
+            <View style={CHARACTER_SHADOW}>
+              <Character shape={bot.shape} color={bot.color} mood={bot.status} size={48} />
+            </View>
+            <View
+              // The pill is as wide as the name, also where the header gives its title all the room.
+              className={`-mt-1.5 h-7 max-w-full justify-center overflow-hidden rounded-full px-2.5 ${glass ? "" : "bg-popover"}`}
+              style={{
+                // Without the glass of iOS 26, the pill has the surface of the message field.
+                borderWidth: glass ? 0 : 1,
+                borderColor: translucent(foreground, 0.1),
+              }}
+            >
+              {glass && <GlassView glassEffectStyle="regular" style={StyleSheet.absoluteFill} />}
+              <Text numberOfLines={1} className="text-sm font-medium text-foreground">
                 {bot.name}
               </Text>
             </View>

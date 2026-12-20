@@ -13,27 +13,38 @@ const FADE_UNDER_HEADER = 16;
  * scrolls under the header, and the status bar gets a solid background, so no text shows behind
  * the clock. On Android the content starts under the header, and the fade softens the cut there.
  */
-export function TopFade() {
+export function TopFade({
+  solidBelowHeader = 0,
+}: {
+  /** Keeps a band of this height under the bar solid, for a title that hangs below the bar. The fade starts under it. */
+  solidBelowHeader?: number;
+}) {
   const background = useCssVariable("--background");
   const headerHeight = useHeaderHeight();
   const { top } = useSafeAreaInsets();
-  const height = headerHeight + FADE_UNDER_HEADER;
 
   if (process.env.EXPO_OS !== "ios") {
+    const height = solidBelowHeader + FADE_UNDER_HEADER;
+
     return (
       <LinearGradient
         pointerEvents="none"
-        colors={[background, translucent(background, 0)]}
-        style={{ position: "absolute", top: 0, right: 0, left: 0, height: FADE_UNDER_HEADER }}
+        colors={[background, background, translucent(background, 0)]}
+        locations={[0, solidBelowHeader / height, 1]}
+        style={{ position: "absolute", top: 0, right: 0, left: 0, height }}
       />
     );
   }
+
+  const height = headerHeight + solidBelowHeader + FADE_UNDER_HEADER;
+  // Without a band, only the status bar is solid. With one, the bar and the band are solid too.
+  const solidHeight = solidBelowHeader === 0 ? top : headerHeight + solidBelowHeader;
 
   return (
     <LinearGradient
       pointerEvents="none"
       colors={[background, background, translucent(background, 0)]}
-      locations={[0, top / height, 1]}
+      locations={[0, solidHeight / height, 1]}
       style={{ position: "absolute", top: 0, right: 0, left: 0, height }}
     />
   );
