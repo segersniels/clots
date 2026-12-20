@@ -23,6 +23,8 @@ export interface CharacterWindow {
   watch(onChange: () => void): () => void;
   /** Checks whether the operator asked the system for less motion. */
   prefersReducedMotion(): boolean;
+  /** The time between two frames of moving characters. Without it, characters draw at the rate of the browser. */
+  frameMs?: number;
 }
 
 let reducedMotionQuery: MediaQueryList | undefined;
@@ -63,10 +65,14 @@ export function setCharacterWindow(window: CharacterWindow) {
 }
 
 /**
- * The time between two frames, so moving characters draw at 30 fps at most. Each frame makes the
- * browser style, lay out and paint the page again, and a higher rate slows the other animations.
+ * The time between two frames in a browser, so moving characters draw at 30 fps at most. Each frame
+ * makes the browser style, lay out and paint the page again, and a higher rate slows the other
+ * animations.
  */
-const FRAME_MS = 1000 / 30;
+const BROWSER_FRAME_MS = 1000 / 30;
+
+/** Reads the time between two frames on this platform. */
+const frameMs = () => host.frameMs ?? BROWSER_FRAME_MS;
 
 /** How long before a frame is due the loop asks the browser for it, so a late timer does not miss the screen refresh. */
 const FRAME_LEAD_MS = 5;
@@ -111,7 +117,7 @@ function schedule(due: number) {
  */
 export function wake() {
   if (frame === 0 && windowState !== "hidden") {
-    schedule(lastDraw + FRAME_MS);
+    schedule(lastDraw + frameMs());
   }
 }
 
@@ -155,7 +161,7 @@ function followWindow() {
  */
 function tick(now: number) {
   // The browser can run a requested frame at once with the time of the last screen refresh.
-  if (now - lastDraw < FRAME_MS - FRAME_LEAD_MS) {
+  if (now - lastDraw < frameMs() - FRAME_LEAD_MS) {
     frame = requestAnimationFrame(tick);
 
     return;
@@ -176,7 +182,7 @@ function tick(now: number) {
   }
 
   if (moving) {
-    schedule(now + FRAME_MS);
+    schedule(now + frameMs());
 
     return;
   }

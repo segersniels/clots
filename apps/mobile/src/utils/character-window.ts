@@ -18,4 +18,6 @@ setCharacterWindow({
     return () => subscription.remove();
   },
   prefersReducedMotion: () => reduceMotion,
+  // A frame here only sets the pose that Skia draws on the UI thread, so the characters can move as smoothly as the screen.
+  frameMs: 1000 / 60,
 });
