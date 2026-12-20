@@ -340,12 +340,13 @@ function BotView({ botId }: { botId: BotId }) {
   const chat = (
     <section className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {/* The header floats over the thread, which fades out below it. A scroll over the header still reaches the thread. */}
-      <header className="window-drag pointer-events-none absolute inset-x-0 top-0 z-10 grid h-13 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-3 *:pointer-events-auto">
+      <header className="window-drag pointer-events-none absolute inset-x-0 top-0 z-10 grid h-19 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start px-3 pt-2.5 *:pointer-events-auto">
         <Button
           variant="ghost"
           size="icon"
           aria-label="All bots"
-          className="md:hidden"
+          // The arrow centers on the character, not on the whole stack.
+          className="mt-1 md:hidden"
           nativeButton={false}
           render={<Link to="/" />}
         >
@@ -353,17 +354,20 @@ function BotView({ botId }: { botId: BotId }) {
         </Button>
 
         <Button
-          variant="secondary"
+          variant="ghost"
           aria-expanded={pane === "details"}
           aria-controls="bot-details"
-          className="col-start-2 gap-2 rounded-full px-2.5 font-medium"
+          // Only the name pill has a surface, so only the pill tints on hover.
+          className="col-start-2 h-auto flex-col gap-0 rounded-xl p-0 hover:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent"
           onClick={toggleDetails}
           // The chunk of the details pane loads when the operator reaches for the pill, not with the page.
           onPointerEnter={() => void loadBotDetailsPane()}
           onFocus={() => void loadBotDetailsPane()}
         >
-          <Character shape={bot.shape} color={bot.color} mood={bot.status} size={20} />
-          <span className="max-w-[40vw] truncate">{bot.name}</span>
+          <Character shape={bot.shape} color={bot.color} mood={bot.status} size={40} />
+          <span className="relative -mt-1.5 flex h-6 max-w-[40vw] items-center rounded-full bg-secondary px-2 text-[13px] font-medium text-secondary-foreground transition-colors duration-150 ease-out group-hover/button:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]">
+            <span className="truncate">{bot.name}</span>
+          </span>
         </Button>
       </header>
 

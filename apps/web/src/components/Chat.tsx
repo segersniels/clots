@@ -875,7 +875,7 @@ export function Chat({
          * viewport's own mask is the fade at the bottom, which shows while the thread is not at its end.
          */}
         <MessageScroller
-          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent,black_4rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null || thread.messages.length > 0 || offlineShown ? "" : "opacity-0"}`}
+          className={`flex-1 [mask-image:linear-gradient(to_bottom,transparent_4.25rem,black_5.5rem)] ${loadsLate ? "transition-opacity duration-150 ease-out" : ""} ${thread.synced || cached !== null || thread.messages.length > 0 || offlineShown ? "" : "opacity-0"}`}
         >
           {searchWindow === null && (
             <OlderMessagesLoader
@@ -924,7 +924,7 @@ export function Chat({
             preserveScrollOnPrepend
             className={`scroll-fade-b-6 ${listFading ? "opacity-0 motion-reduce:opacity-100" : "transition-opacity duration-150 ease-out motion-reduce:transition-none"}`}
           >
-            <MessageScrollerContent className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] gap-1.5 px-4 pt-16 pb-3">
+            <MessageScrollerContent className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+2rem)] gap-1.5 px-4 pt-22 pb-3">
               {listed.slice(firstListed).map((message, offset) => {
                 // The full history still decides the time labels and the spacing at the first shown message.
                 const previous = listed[firstListed + offset - 1];
@@ -1017,7 +1017,7 @@ export function Chat({
               onTransitionEnd={(event) =>
                 event.target === event.currentTarget && !empty && setEmptyShown(false)
               }
-              className={`absolute inset-0 flex items-center justify-center px-4 pt-16 pb-3 transition-opacity duration-200 ease-out ${empty ? "" : "opacity-0"}`}
+              className={`absolute inset-0 flex items-center justify-center px-4 pt-22 pb-3 transition-opacity duration-200 ease-out ${empty ? "" : "opacity-0"}`}
             >
               <EmptyThread
                 bot={bot}
@@ -1032,7 +1032,7 @@ export function Chat({
               onTransitionEnd={(event) =>
                 event.target === event.currentTarget && !offlineEmpty && setOfflineShown(false)
               }
-              className={`absolute inset-0 flex items-center justify-center px-4 pt-16 pb-3 transition-opacity duration-200 ease-out ${offlineEmpty ? "" : "opacity-0"}`}
+              className={`absolute inset-0 flex items-center justify-center px-4 pt-22 pb-3 transition-opacity duration-200 ease-out ${offlineEmpty ? "" : "opacity-0"}`}
             >
               <div className="flex w-full max-w-[520px] flex-col text-center">
                 <Character
