@@ -47,7 +47,7 @@ import { OfflineThread } from "./offline-thread";
 import { StopLine } from "./stop-line";
 import { TASK_LINE_MS, TaskLine } from "./task-line";
 import { ThreadItem } from "./thread-item";
-import { TITLE_OVERHANG } from "./thread-header";
+import { NamePillPress, TITLE_OVERHANG } from "./thread-header";
 
 /** Closes the keyboard and takes the focus from the composer. */
 const dismissKeyboard = () => void KeyboardController.dismiss();
@@ -338,6 +338,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       </BlurTarget>
       {/* The messages scroll behind the header, which blurs them. */}
       <TopFade behindHeader blurTarget={messagesView} />
+      <NamePillPress bot={bot} />
 
       {/* The dock rides the keyboard. An open keyboard covers the safe area, so the dock gives that room back. */}
       <KeyboardStickyView

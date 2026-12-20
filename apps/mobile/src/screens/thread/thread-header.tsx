@@ -1,5 +1,6 @@
 import type { BotSummary } from "@clots/contracts";
 import { Link, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { ArrowLeft } from "lucide-react-native";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -30,6 +31,18 @@ const CHARACTER_TOP = process.env.EXPO_OS === "ios" ? 22 : 28 - CHARACTER_SIZE /
  * iOS it is half the character, and on Android a little less.
  */
 export const TITLE_OVERHANG = CHARACTER_SIZE / 2;
+
+/** The height of the name pill, which overlaps the feet of the character by 6 pt. */
+const NAME_PILL_HEIGHT = 28;
+
+/**
+ * How far the bottom of the name pill reaches below the bar. iOS centers the title in the 44 pt bar,
+ * and Android puts its top at the top of the 56 pt bar.
+ */
+const NAME_PILL_BELOW_BAR =
+  process.env.EXPO_OS === "ios"
+    ? CHARACTER_SIZE / 2
+    : CHARACTER_TOP + CHARACTER_SIZE + NAME_PILL_HEIGHT - 6 - 56;
 
 /**
  * Lifts the character off the content that scrolls under the header. iOS draws the shadow from the
@@ -136,5 +149,37 @@ export function ThreadBackButton() {
     >
       <ArrowLeft size={22} color={foreground} />
     </Pressable>
+  );
+}
+
+/**
+ * Opens the details of the bot from a press on the name pill. The pill hangs below the bar of the
+ * header, and the bar takes no touches outside itself, so the thread puts this clear twin of the pill
+ * over it.
+ */
+export function NamePillPress({ bot }: { bot: BotSummary }) {
+  const headerHeight = useHeaderHeight();
+  const { width } = useWindowDimensions();
+
+  return (
+    <View
+      pointerEvents="box-none"
+      className="absolute right-0 left-0 items-center"
+      style={{ top: headerHeight + NAME_PILL_BELOW_BAR - NAME_PILL_HEIGHT }}
+    >
+      <Link href={{ pathname: "/bots/[botId]/details", params: { botId: bot.id } }} asChild>
+        <Pressable
+          // The header title is the button for screen readers, so its twin stays out of their way.
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          className="justify-center px-2.5"
+          style={{ height: NAME_PILL_HEIGHT, maxWidth: width - HEADER_SIDE_ROOM }}
+        >
+          <Text numberOfLines={1} className="text-sm font-medium opacity-0">
+            {bot.name}
+          </Text>
+        </Pressable>
+      </Link>
+    </View>
   );
 }
