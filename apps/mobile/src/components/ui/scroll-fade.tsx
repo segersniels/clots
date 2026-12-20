@@ -21,8 +21,8 @@ const VariableBlur =
 /** How far the fade reaches under the header. */
 const FADE_UNDER_HEADER = 16;
 
-/** How far the iOS blur reaches under the header. A long band lets the blur grow slowly, so it starts with no visible line. */
-const BLUR_UNDER_HEADER = 56;
+/** How far the iOS blur reaches under the header, just below the name, as in ChatGPT. */
+const BLUR_UNDER_HEADER = 24;
 
 /**
  * Fades the content out at the header, as the chat pane of the web client does. On iOS the content
@@ -67,7 +67,7 @@ export function TopFade({
         // iOS rebuilds the blur's own filters when the app comes back, which drops the variable blur. A new view applies it again.
         key={focused ? "focused" : "away"}
         pointerEvents="none"
-        maxBlurRadius={12}
+        maxBlurRadius={6}
         style={{
           position: "absolute",
           top: 0,
