@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 const VARIANTS = {
-  default: "bg-primary",
-  muted: "bg-muted",
+  default: "bg-bubble-sent",
+  muted: "bg-bubble-received",
   outline: "border border-border bg-background",
 } as const;
 

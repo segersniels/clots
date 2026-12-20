@@ -21,7 +21,7 @@ import Animated, {
 
 import { Button } from "@/components/ui/button";
 
-import { DOCK_SURFACE, useDockStyle } from "@/hooks/use-dock-style";
+import { useDockStyle } from "@/hooks/use-dock-style";
 import { Text } from "@/components/ui/text";
 
 /** Gives the thread the time to make room, so the card does not show over the newest message. */
@@ -47,7 +47,8 @@ function Card({ children }: { children: ReactNode }) {
     <Animated.View
       entering={lessMotion ? FadeIn.duration(200).delay(ROOM_DELAY_MS) : CARD_IN}
       exiting={CARD_OUT}
-      className={`p-3.5 ${DOCK_SURFACE}`}
+      // A card is the bot speaking, so it has the color of the bot's bubbles.
+      className="rounded-[20px] bg-bubble-received p-3.5"
       style={dockStyle}
     >
       {children}

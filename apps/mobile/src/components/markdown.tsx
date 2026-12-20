@@ -177,7 +177,7 @@ const CHIP_CODE = new RegExp(`${CHIP_MARK}\\d+`);
 
 /**
  * Renders the Markdown of a message with the looks of the web client. `inverted` is for the
- * operator's dark bubble. `files` lets a bot reply show the images and videos of its host. With
+ * operator's blue bubble. `files` lets a bot reply show the images and videos of its host. With
  * `references`, each reference to a known skill or bot shows as a chip. A message that the operator
  * `typed` keeps each line break.
  */
@@ -196,7 +196,7 @@ export function Markdown({
 }) {
   const prepared =
     references === undefined ? undefined : prepareReferences(children, references.known, typed);
-  const foreground = useCssVariable(inverted ? "--primary-foreground" : "--foreground");
+  const foreground = useCssVariable(inverted ? "--bubble-sent-foreground" : "--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
   const background = useCssVariable("--background");
   const border = useCssVariable("--border");
@@ -244,7 +244,8 @@ export function Markdown({
       // 0.9 of the body size, as in the web client.
       fontSize: 13.5,
       color: foreground,
-      backgroundColor: translucent(background, 0.6),
+      // On the blue of a sent bubble, a light fill of the white text keeps the code readable.
+      backgroundColor: inverted ? translucent(foreground, 0.2) : translucent(background, 0.6),
       borderColor: "transparent",
     },
     blockquote: {

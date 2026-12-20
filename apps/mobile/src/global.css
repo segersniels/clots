@@ -34,6 +34,9 @@
   --diff-add-foreground: #1a7f37;
   --diff-del: #fdecec;
   --diff-del-foreground: #cf222e;
+  --bubble-sent: #4aa4f8;
+  --bubble-sent-foreground: #ffffff;
+  --bubble-received: #f3f3f3;
 }
 
 /* The web client sets a `dark` class. A phone follows the color scheme of the system. */
@@ -66,6 +69,9 @@
     --diff-add-foreground: #4ac26b;
     --diff-del: #2b1517;
     --diff-del-foreground: #ff7b72;
+    --bubble-sent: #4aa4f8;
+    --bubble-sent-foreground: #ffffff;
+    --bubble-received: #212121;
   }
 }
 
@@ -80,6 +86,9 @@
   --color-diff-add-foreground: var(--diff-add-foreground);
   --color-diff-del: var(--diff-del);
   --color-diff-del-foreground: var(--diff-del-foreground);
+  --color-bubble-sent: var(--bubble-sent);
+  --color-bubble-sent-foreground: var(--bubble-sent-foreground);
+  --color-bubble-received: var(--bubble-received);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
