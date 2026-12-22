@@ -104,27 +104,29 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   // The task line and a card each take their height and the gap below them. Without them, there is no gap to add.
   const taskRoom = taskLineHeight > 0 ? taskLineHeight + DOCK_GAP : 0;
   const cardRoom = cardSlotHeight > 0 ? cardSlotHeight + DOCK_GAP : 0;
-  const listInset = dockHeight + taskRoom + cardRoom + DOCK_GAP;
+  const roomOverField = taskRoom + cardRoom;
+  const listInset = dockHeight + roomOverField + DOCK_GAP;
   // A little background stays above the task line, so the fading messages do not touch it.
   const dockCover = taskRoom > 0 ? dockHeight + taskRoom + DOCK_GAP / 2 : dockHeight;
-  const animatedInset = useSharedValue(0);
-  const listInsetStyle = useAnimatedStyle(() => ({ paddingBottom: animatedInset.get() }));
+  const animatedRoom = useSharedValue(0);
+  const animatedRoomStyle = useAnimatedStyle(() => ({ paddingBottom: animatedRoom.get() }));
 
   /**
-   * More room comes at once, so a card never shows over a message. Less room comes with the spring
-   * of the message field, so the thread does not jump when a card leaves.
+   * More room comes at once, so a card never shows over a message. Less room comes with a spring, so
+   * the thread does not jump when a card leaves. The room of the message field itself has no motion:
+   * the field shrinks at a send, and the new message would start too high and slide down.
    */
   useAnimatedReaction(
-    () => listInset,
-    (inset) => {
-      if (inset > animatedInset.get()) {
-        animatedInset.set(inset);
+    () => roomOverField,
+    (room) => {
+      if (room > animatedRoom.get()) {
+        animatedRoom.set(room);
 
         return;
       }
 
-      animatedInset.set(
-        withSpring(inset, {
+      animatedRoom.set(
+        withSpring(room, {
           duration: 300,
           dampingRatio: 1,
           reduceMotion: ReduceMotion.System,
@@ -209,19 +211,21 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   }
 
   const activityLeftEmpty = lastActivity !== undefined && newestRow?.key === lastActivity.follows;
-  const botSideNewest =
-    newestRow !== undefined &&
-    (newestRow.activity !== undefined || newestRow.message.role === "assistant");
+  // The newest reply took the row of the activity a moment ago, and the bubble still grows.
+  const activityBecomesReply =
+    newestRow?.message !== undefined &&
+    newestRow.key === lastActivity?.key &&
+    newestReply !== settledReply;
 
   /**
    * Picks how the rows move. They close the space of an activity that left with no message, and they
-   * move with the activity and the reply that grows out of it. A sent message pushes them at once, so
-   * they do not slide over it. With less motion, they always move at once.
+   * move with an activity that grows into its reply. A new row pushes them at once, so they do not
+   * slide over it. With less motion, they always move at once.
    */
   let rowsMove: typeof BUBBLE_GROWS | undefined;
   if (activityLeftEmpty) {
     rowsMove = ACTIVITY_SPACE_CLOSES;
-  } else if (botSideNewest) {
+  } else if (activityBecomesReply) {
     rowsMove = BUBBLE_GROWS;
   }
 
@@ -396,7 +400,9 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 )}
                 ListHeaderComponent={
                   // The messages scroll under the dock, so the newest one rests above it.
-                  <Animated.View style={listInsetStyle} />
+                  <View style={{ paddingBottom: dockHeight + DOCK_GAP }}>
+                    <Animated.View style={animatedRoomStyle} />
+                  </View>
                 }
                 // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
                 ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}

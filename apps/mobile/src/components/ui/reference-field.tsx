@@ -178,7 +178,8 @@ export function ReferenceField({
   onTextHeightChange?: (height: number) => void;
 }) {
   const [textHeight, setTextHeight] = useState(0);
-  const height = Math.min(Math.max(textHeight, minHeight), maxHeight);
+  // An empty field takes its lowest height at once. The editor tells its new height later, so a field that a send cleared would shrink too late.
+  const height = value === "" ? minHeight : Math.min(Math.max(textHeight, minHeight), maxHeight);
   const native = useRef<NativeEditor>(null);
   const foreground = useCssVariable("--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
