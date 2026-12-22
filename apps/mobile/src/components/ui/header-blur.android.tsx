@@ -6,7 +6,7 @@ import { View, type ViewStyle } from "react-native";
  * Sets how many bands the Android blur is made of. Android blurs a whole view at one strength, so the
  * blur fades out through bands that each show less of it than the one above, as the iOS variable blur does.
  */
-const BANDS = 8;
+const BANDS = 12;
 
 /** Holds the content that the header blur reads. Android blurs only the content inside a blur target. */
 export function BlurTarget({
@@ -51,7 +51,8 @@ export function HeaderBlur({
       intensity={maxRadius / 4}
       blurReductionFactor={0.25}
       style={{
-        opacity: (BANDS - band) / BANDS,
+        // The square starts the blur almost clear at the bottom, so its edge does not show as a line.
+        opacity: ((BANDS - band) / BANDS) ** 2,
         position: "absolute",
         top: band * bandHeight,
         right: 0,
