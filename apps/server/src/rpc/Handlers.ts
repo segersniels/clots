@@ -9,6 +9,7 @@ import {
   botsToNotify,
   countsInBadge,
   normalizeServerUrl,
+  plainLine,
   type ServerInfo,
   type BotId,
   type BotSummary,
@@ -72,23 +73,8 @@ const STATUS_LINE_LENGTH = 300;
 const shorten = (line: string) =>
   line.length <= STATUS_LINE_LENGTH ? line : `${line.slice(0, STATUS_LINE_LENGTH - 1).trimEnd()}…`;
 
-/** Matches the path in the text of a lines chip, such as `#12 src/app/a.ts:30`, up to its file name. */
-const CHIP_PATH = /^(#\d+ )\S*\/(\S+:\d)/;
-
-/**
- * Turns a message into the plain text of a status line. A link shows its text, and a lines chip only
- * its file name, as the chip in the thread does. The marks of headings, emphasis, code and quotes go away.
- */
-export const plainStatusLine = (text: string) =>
-  shorten(
-    text
-      .replaceAll(/\[([^\]]*)\]\([^)\s]*\)/g, (_link, label: string) =>
-        label.replace(CHIP_PATH, "$1$2"),
-      )
-      .replaceAll(/^#+\s+|[*_`>]+/gm, "")
-      .replaceAll(/\s+/g, " ")
-      .trim(),
-  );
+/** Turns a message into the plain text of a status line. */
+export const plainStatusLine = (text: string) => shorten(plainLine(text));
 
 export const HandlersLayer = ClotsRpcs.toLayer(
   Effect.gen(function* () {
@@ -415,10 +401,10 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           }),
         ),
 
-      SendMessage: ({ botId, messageId, text, attachments, attachmentIds }) =>
+      SendMessage: ({ botId, messageId, text, attachments, attachmentIds, replyToId }) =>
         requireBot(botId).pipe(
           Effect.flatMap((bot) =>
-            sessions.send(bot, "user", text, attachments, messageId, attachmentIds),
+            sessions.send(bot, "user", text, attachments, messageId, attachmentIds, replyToId),
           ),
         ),
 
@@ -606,6 +592,7 @@ export const HandlersLayer = ClotsRpcs.toLayer(
                 setsProjectDirectory: true,
                 pullRequestSummaries: true,
                 binaryUploads: true,
+                replies: true,
               })),
             ),
           ),

@@ -179,6 +179,8 @@ export interface ClotsClient {
     text: string,
     attachments?: ReadonlyArray<Upload>,
     attachmentIds?: ReadonlyArray<string>,
+    /** The message that this one replies to. Offer it only when the `ServerInfo` of the bot's server has `replies`. */
+    replyToId?: string,
   ): Promise<void>;
   /**
    * Uploads files and sends the operator's message. Uses raw binary HTTP uploads when the server
@@ -560,6 +562,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     text: string,
     attachments: ReadonlyArray<Upload> = [],
     attachmentIds?: ReadonlyArray<string>,
+    replyToId?: string,
   ) =>
     call((rpc) =>
       rpc.SendMessage({
@@ -568,6 +571,7 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
         text,
         attachments,
         ...(attachmentIds === undefined || attachmentIds.length === 0 ? {} : { attachmentIds }),
+        ...(replyToId === undefined ? {} : { replyToId }),
       }),
     );
 

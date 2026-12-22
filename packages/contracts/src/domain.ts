@@ -150,6 +150,14 @@ export const TraceStep = Schema.Struct({
 });
 export type TraceStep = typeof TraceStep.Type;
 
+/** The message that a reply answers. Its text comes along, because a client may not have loaded the message. */
+export const ReplyTarget = Schema.Struct({
+  id: Schema.String,
+  /** The start of the message as Markdown, or the name of its first file when it has no text. */
+  text: Schema.String,
+});
+export type ReplyTarget = typeof ReplyTarget.Type;
+
 export const Message = Schema.Struct({
   id: Schema.String,
   botId: BotId,
@@ -159,6 +167,8 @@ export const Message = Schema.Struct({
   attachments: Schema.Array(Attachment),
   /** The tool calls of a `trace` message. Other messages have none. */
   steps: Schema.Array(TraceStep),
+  /** The message that the operator replied to with this one. */
+  replyTo: Schema.optional(ReplyTarget),
   createdAt: Schema.Number,
 });
 export type Message = typeof Message.Type;

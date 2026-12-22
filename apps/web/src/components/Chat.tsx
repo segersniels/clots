@@ -6,6 +6,7 @@ import {
   LOGIN_RISK,
   messageSender,
   pullRequestsIn,
+  replyQuote,
   SENDER_LABELS,
   showsTimeLabel,
   unconfirmedMessages,
@@ -19,7 +20,13 @@ import type {
   PendingApproval,
   TraceStepKind,
 } from "@clots/contracts";
-import { ArrowRightIcon, CheckIcon, CircleAlertIcon, MonitorOffIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  CircleAlertIcon,
+  CornerDownRightIcon,
+  MonitorOffIcon,
+} from "lucide-react";
 import { useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -581,6 +588,13 @@ function OperatorMessage({
         {SENDER_LABELS[message.role] !== undefined && (
           <MessageHeader className="justify-end">{SENDER_LABELS[message.role]}</MessageHeader>
         )}
+        {message.replyTo !== undefined && (
+          // The line sits closer to what it belongs to than the parts of the message sit to each other.
+          <MessageHeader className="-mb-1.5 justify-end gap-1.5 px-3.5 leading-4">
+            <CornerDownRightIcon className="size-3.5 shrink-0" />
+            <span className="truncate">{replyQuote(message.replyTo)}</span>
+          </MessageHeader>
+        )}
         <MessageAttachments
           message={message}
           previews={sent?.files.map((file) => file.previewUrl) ?? []}
@@ -691,6 +705,8 @@ function ThreadItem({
   // Messages from the same sender sit close together. A change of sender gets more room.
   const changesSender =
     previous !== undefined && messageSender(previous) !== messageSender(message);
+  // A reply starts a new group, because it goes back to an earlier message.
+  const startsGroup = changesSender || (previous !== undefined && message.replyTo !== undefined);
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
   if (message.role === "compact" || message.role === "settings") {
@@ -714,7 +730,7 @@ function ThreadItem({
     <MessageScrollerItem
       messageId={message.id}
       data-jumped={highlighted || undefined}
-      className={`${changesSender && !showsTime ? "pt-3" : ""} ${grows ? "" : enter}`}
+      className={`${startsGroup && !showsTime ? "pt-3" : ""} ${grows ? "" : enter}`}
     >
       {showsTime && (
         <p className="py-3 text-center text-[0.6875rem] text-muted-foreground">

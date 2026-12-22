@@ -1,6 +1,14 @@
-import type { Message, MessageRole } from "@clots/contracts";
+import {
+  botMessageParts,
+  plainLine,
+  type Message,
+  type MessageRole,
+  type ReplyTarget,
+} from "@clots/contracts";
 
 import { formatDuration } from "./time.ts";
+
+export { botMessageParts, replyTargetOf, type BotMessageParts } from "@clots/contracts";
 
 /** A new time label shows when this much time passed since the previous message. */
 const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
@@ -9,27 +17,6 @@ const TIME_LABEL_GAP_MS = 30 * 60 * 1000;
 export const SENDER_LABELS: Partial<Record<MessageRole, string>> = {
   routine: "Routine",
   bot: "Bot message",
-};
-
-/** The sender of a message from another bot, and its text without the sender. */
-export interface BotMessageParts {
-  readonly name: string;
-  /** The server of a bot on a linked server. A bot on this server has none. */
-  readonly server: string | undefined;
-  readonly text: string;
-}
-
-/**
- * Splits a message from another bot into its sender and its text. The server writes the sender as
- * "@Name: " or "@Name (on Server): " before the text, so that the receiving bot knows who wrote.
- */
-export const botMessageParts = (text: string): BotMessageParts | null => {
-  const match = /^@(.+?)(?: \(on (.+?)\))?: ([\s\S]*)$/.exec(text);
-  if (match === null) {
-    return null;
-  }
-
-  return { name: match[1]!, server: match[2], text: match[3]! };
 };
 
 /**
@@ -55,3 +42,24 @@ export const showsTimeLabel = (message: Message, previous: Message | undefined) 
 /** Builds the title of a trace, such as "Worked for 2m 5s". The work started at the message above the trace. */
 export const workedForTitle = (trace: Message, previous: Message | undefined) =>
   `Worked for ${formatDuration(trace.createdAt - (previous?.createdAt ?? trace.createdAt))}`;
+
+/** The most characters of the original message that the line above a reply shows. */
+const REPLY_QUOTE_LENGTH = 24;
+
+/**
+ * Builds the text of the line above a reply: the start of the original message as plain text in
+ * quotation marks. A long message ends after a whole word, with the ellipsis outside the marks.
+ */
+export const replyQuote = ({ text }: ReplyTarget) => {
+  // The fence of a code block and the mark of a list item are no words of the message.
+  const words = plainLine(text.replaceAll(/^\s*(?:```.*|[-+*]\s+)/gm, ""));
+  if (words.length <= REPLY_QUOTE_LENGTH) {
+    return `"${words}"`;
+  }
+
+  // One character more shows whether the last word ends exactly at the limit.
+  const lastSpace = words.slice(0, REPLY_QUOTE_LENGTH + 1).lastIndexOf(" ");
+  const start = words.slice(0, lastSpace > 0 ? lastSpace : REPLY_QUOTE_LENGTH);
+
+  return `"${start.replace(/[\s\p{P}]+$/u, "")}"…`;
+};

@@ -1,7 +1,14 @@
 import type { Message } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { botMessageParts, messageSender, showsTimeLabel, workedForTitle } from "./thread-items.ts";
+import {
+  botMessageParts,
+  messageSender,
+  replyQuote,
+  replyTargetOf,
+  showsTimeLabel,
+  workedForTitle,
+} from "./thread-items.ts";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -42,4 +49,32 @@ test("each other bot is a sender of its own, apart from this bot and the operato
   expect(messageSender(from("routine"))).toBe("operator");
   expect(messageSender(from("bot", "@Designer: Approved."))).toBe("@Designer");
   expect(messageSender(from("bot", "@Engineer (on Mac mini): Done."))).toBe("@Engineer");
+});
+
+/** Gives the line above a reply to a message with this text. */
+const quoteOf = (text: string) => replyQuote({ id: "m", text });
+
+test("the line above a reply quotes whole words, at most 24 characters, without end punctuation", () => {
+  expect(quoteOf("I would wait an hour, then try again.")).toBe('"I would wait an hour"…');
+  expect(quoteOf("Yes, that works.")).toBe('"Yes, that works."');
+  expect(quoteOf("exactly twenty four char")).toBe('"exactly twenty four char"');
+  expect(quoteOf("exactly twenty four char more")).toBe('"exactly twenty four char"…');
+  expect(quoteOf("Screenshot-2026-12-22-at-10.30.png")).toBe('"Screenshot-2026-12-22-at"…');
+});
+
+test("the line above a reply shows plain text on one line", () => {
+  expect(quoteOf("## Done\n\nI **fixed** `it`.")).toBe('"Done I fixed it."');
+  expect(quoteOf("- [One](https://a.b)\n- two")).toBe('"One two"');
+  expect(quoteOf("```ts\nrun();\n```")).toBe('"run();"');
+});
+
+test("a reply target leaves out the sender of a bot message, and names the file of a message without text", () => {
+  const message = { id: "m", role: "user", text: "", attachments: [] } as const;
+  const file = { id: "f", name: "plan.pdf", mediaType: "application/pdf", size: 1 };
+
+  expect(replyTargetOf({ ...message, role: "bot", text: "@Bob (on mbp): Ready" }).text).toBe(
+    "Ready",
+  );
+  expect(replyTargetOf({ ...message, text: "@Bob: is he ready?" }).text).toBe("@Bob: is he ready?");
+  expect(replyTargetOf({ ...message, attachments: [file] }).text).toBe("plan.pdf");
 });

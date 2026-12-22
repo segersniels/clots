@@ -6,6 +6,7 @@ import type {
   Message,
   MessageHit,
   MessageRole,
+  ReplyTarget,
   Skill,
   TraceStep,
 } from "@clots/contracts";
@@ -147,13 +148,15 @@ const toStoredBot = (row: BotRow): StoredBot => ({
 });
 
 /** A message as SQLite returns it: the attachment list is JSON text. */
-interface MessageRow extends Omit<Message, "attachments" | "steps"> {
+interface MessageRow extends Omit<Message, "attachments" | "steps" | "replyTo"> {
   readonly attachments: string;
   readonly steps: string;
+  readonly replyTo: string | null;
 }
 
-const toMessage = (row: MessageRow): Message => ({
+const toMessage = ({ replyTo, ...row }: MessageRow): Message => ({
   ...row,
+  ...(replyTo === null ? {} : { replyTo: JSON.parse(replyTo) }),
   attachments: JSON.parse(row.attachments),
   steps: JSON.parse(row.steps),
 });
@@ -201,7 +204,10 @@ export class BotRepository extends Context.Service<
       steps?: ReadonlyArray<TraceStep>,
       /** The id that the client made for the message. Without one, the server makes it. */
       id?: string,
+      replyTo?: ReplyTarget,
     ): Effect.Effect<Message | undefined>;
+    /** Finds a message in the bot's thread. */
+    findMessage(botId: BotId, messageId: string): Effect.Effect<Message | undefined>;
     /** Reads the messages after `afterSequence`, oldest first: all of them, or the first `limit`. */
     messagesAfter(
       botId: BotId,
@@ -436,17 +442,18 @@ export class BotRepository extends Context.Service<
         attachments: ReadonlyArray<Attachment> = [],
         steps: ReadonlyArray<TraceStep> = [],
         id: string = crypto.randomUUID(),
+        replyTo?: ReplyTarget,
       ) =>
         sql<MessageRow>`
-          INSERT INTO messages (id, thread_id, sequence, role, text, attachments, steps, created_at)
+          INSERT INTO messages (id, thread_id, sequence, role, text, attachments, steps, reply_to, created_at)
           SELECT
             ${id}, threads.id,
             COALESCE((SELECT MAX(sequence) FROM messages WHERE thread_id = threads.id), 0) + 1,
-            ${role}, ${text}, ${JSON.stringify(attachments)}, ${JSON.stringify(steps)}, ${Date.now()}
+            ${role}, ${text}, ${JSON.stringify(attachments)}, ${JSON.stringify(steps)}, ${replyTo === undefined ? null : JSON.stringify(replyTo)}, ${Date.now()}
           FROM threads
           WHERE threads.bot_id = ${botId}
           ON CONFLICT (id) DO NOTHING
-          RETURNING id, ${botId} AS botId, sequence, role, text, attachments, steps, created_at AS createdAt
+          RETURNING id, ${botId} AS botId, sequence, role, text, attachments, steps, reply_to AS replyTo, created_at AS createdAt
         `.pipe(
           // A resend of a message that the server already has inserts no row.
           Effect.map((rows) => (rows[0] === undefined ? undefined : toMessage(rows[0]))),
@@ -456,8 +463,19 @@ export class BotRepository extends Context.Service<
       /** The columns of a message row. The queries that read messages share them, so they cannot drift apart. */
       const messageColumns = (botId: BotId) => sql`
         messages.id, ${botId} AS botId, messages.sequence, messages.role, messages.text,
-        messages.attachments, messages.steps, messages.created_at AS createdAt
+        messages.attachments, messages.steps, messages.reply_to AS replyTo, messages.created_at AS createdAt
       `;
+
+      const findMessage = (botId: BotId, messageId: string) =>
+        sql<MessageRow>`
+          SELECT ${messageColumns(botId)}
+          FROM messages
+          JOIN threads ON threads.id = messages.thread_id
+          WHERE threads.bot_id = ${botId} AND messages.id = ${messageId}
+        `.pipe(
+          Effect.map((rows) => (rows[0] === undefined ? undefined : toMessage(rows[0]))),
+          Effect.orDie,
+        );
 
       const messagesAfter = (botId: BotId, afterSequence: number, limit?: number) =>
         sql<MessageRow>`
@@ -544,6 +562,7 @@ export class BotRepository extends Context.Service<
         setProject,
         reorder,
         appendMessage,
+        findMessage,
         messagesAfter,
         messagesBefore,
         searchMessages,

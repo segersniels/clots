@@ -151,6 +151,8 @@ export const ServerInfo = Schema.Struct({
   pullRequestSummaries: Schema.optional(Schema.Boolean),
   /** The server accepts raw binary uploads at `POST /attachments/<botId>`. An older server leaves it out. */
   binaryUploads: Schema.optional(Schema.Boolean),
+  /** The server takes `replyToId` on `SendMessage`. An older server leaves it out, and would drop the quote. */
+  replies: Schema.optional(Schema.Boolean),
 });
 export type ServerInfo = typeof ServerInfo.Type;
 
@@ -397,6 +399,8 @@ export class ClotsRpcs extends RpcGroup.make(
       attachments: Schema.Array(Upload),
       /** Ids of attachments already uploaded via `POST /attachments/<botId>` for this bot. */
       attachmentIds: Schema.optional(Schema.Array(Schema.String.check(Schema.isUUID()))),
+      /** The message of this thread that the operator replies to. The bot gets its full text as a quote. */
+      replyToId: Schema.optional(Schema.String),
     },
     error: BotNotFound,
   }),

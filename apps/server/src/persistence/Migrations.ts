@@ -225,6 +225,13 @@ const mutes = Effect.gen(function* () {
   yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`;
 });
 
+const replies = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // The message that a reply answers, as JSON. A message never changes, so the copy stays right.
+  yield* sql`ALTER TABLE messages ADD COLUMN reply_to TEXT`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -245,5 +252,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0015_push_devices": pushDevices,
     "0016_peers": peers,
     "0017_mutes": mutes,
+    "0018_replies": replies,
   }),
 });

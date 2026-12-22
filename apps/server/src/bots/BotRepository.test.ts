@@ -537,3 +537,29 @@ test("an unseen turn leaves a muted bot and its clones read, until the operator 
     ["Atlas", false, true],
   ]);
 });
+
+test("a reply keeps its target, and a bot finds only the messages of its own thread", async () => {
+  const { stored, plain, found, foreign } = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const scout = yield* bots.create(newScout);
+      const atlas = yield* bots.create(newAtlas);
+      const target = { id: "m1", text: "Wait an hour" };
+      yield* bots.appendMessage(scout.id, "assistant", target.text, [], [], target.id);
+      yield* bots.appendMessage(scout.id, "user", "Why?", [], [], "m2", target);
+      const [plain, stored] = yield* bots.messagesAfter(scout.id, 0);
+
+      return {
+        stored,
+        plain,
+        found: yield* bots.findMessage(scout.id, target.id),
+        foreign: yield* bots.findMessage(atlas.id, target.id),
+      };
+    }),
+  );
+
+  expect(stored?.replyTo).toEqual({ id: "m1", text: "Wait an hour" });
+  expect(plain).not.toHaveProperty("replyTo");
+  expect(found?.text).toBe("Wait an hour");
+  expect(foreign).toBeUndefined();
+});

@@ -272,6 +272,7 @@ test("a session that a restart stopped sends no notification when the server sta
 
 test("a status line shows plain text, with a link shown by its text", () => {
   expect(plainStatusLine("## Done\n\nI **fixed** `it`.")).toBe("Done I fixed it.");
+  expect(plainStatusLine("_Now_ `send_bot_message` works")).toBe("Now send_bot_message works");
   expect(
     plainStatusLine(
       "[#12](https://github.com/a/b/pull/12) [#12 src/a.ts:3](https://github.com/a/b/pull/12/files#diff-x) why?",

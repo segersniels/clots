@@ -1287,8 +1287,8 @@ export const makeServers = (options: {
 
     uploadAttachment: (botId, body, name, mediaType) =>
       forBot(botId).uploadAttachment(botId, body, name, mediaType),
-    sendMessage: (botId, messageId, text, attachments, attachmentIds) =>
-      forBot(botId).sendMessage(botId, messageId, text, attachments, attachmentIds),
+    sendMessage: (botId, messageId, text, attachments, attachmentIds, replyToId) =>
+      forBot(botId).sendMessage(botId, messageId, text, attachments, attachmentIds, replyToId),
     sendMessageWithFiles: (botId, messageId, text, files) =>
       forBot(botId).sendMessageWithFiles(botId, messageId, text, files),
     interruptBot: (botId) => forBot(botId).interruptBot(botId),
