@@ -395,7 +395,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                             reply.start({ rowKey: item.key, message: item.message, bubble })
                         : undefined
                     }
-                    {...(item.key === reply.replyTo?.rowKey && { rowStyle: reply.rowStyle })}
+                    {...(item.key === reply.repliedRowKey && { rowStyle: reply.rowStyle })}
                   />
                 )}
                 ListHeaderComponent={

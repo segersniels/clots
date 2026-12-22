@@ -105,6 +105,11 @@ const measure = (view: Measured) =>
  */
 export function useReplyScreen(dockHeight: number) {
   const [replyTo, setReplyTo] = useState<ReplyTo>();
+  /**
+   * The row of the last reply. It keeps its style after the reply ends, because a row that loses the
+   * style in the frame in which it shows again stays hidden.
+   */
+  const [repliedRowKey, setRepliedRowKey] = useState<string>();
   const [closing, setClosing] = useState(false);
   const lessMotion = useReducedMotion();
   const headerHeight = useHeaderHeight();
@@ -186,6 +191,7 @@ export function useReplyScreen(dockHeight: number) {
     rowOpacity.set(1);
     setClosing(false);
     setReplyTo(next);
+    setRepliedRowKey(next.rowKey);
   };
 
   /** Moves the message out of the thread, once the reply screen knows its own places. */
@@ -248,6 +254,7 @@ export function useReplyScreen(dockHeight: number) {
   return {
     replyTo,
     closing,
+    repliedRowKey,
     rowStyle,
     screen,
     fadeStyle,
