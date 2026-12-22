@@ -10,6 +10,7 @@ import {
   type Servers,
 } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage, ThreadLiveState } from "@clots/contracts";
+import { Image } from "expo-image";
 import { CornerDownRight } from "lucide-react-native";
 import {
   useState,
@@ -35,7 +36,6 @@ import Animated, {
   type EntryExitAnimationFunction,
 } from "react-native-reanimated";
 
-import { Character } from "@/components/character";
 import { Markdown } from "@/components/markdown";
 import { Bubble, Message } from "@/components/ui/bubble";
 
@@ -44,6 +44,7 @@ import { MessageAttachments } from "./message-attachments";
 import { MessageMenu } from "./message-menu";
 import { PullRequestRow } from "./pull-request-row";
 import { Text } from "@/components/ui/text";
+import { useCharacterPictures } from "@/hooks/use-character-pictures";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
@@ -320,9 +321,7 @@ export function ThreadItem({
           {fromOtherBot !== null && (previous === undefined || changesSender || showsTime) && (
             // The header lines up with the text in the bubble, not with its edge.
             <View className="flex-row items-center gap-1 px-4">
-              {otherBot !== undefined && (
-                <Character shape={otherBot.shape} color={otherBot.color} size={16} />
-              )}
+              {otherBot !== undefined && <SenderPicture bot={otherBot} />}
               <Text
                 numberOfLines={1}
                 className="shrink text-xs leading-4 font-medium text-muted-foreground"
@@ -379,6 +378,17 @@ export function ThreadItem({
       )}
     </Animated.View>
   );
+}
+
+/**
+ * Shows the bot that sent a message as a still picture. A character this small only tells who the
+ * sender is, so it takes no canvas and no motion. Its place stays free until the drawing is ready.
+ */
+function SenderPicture({ bot }: { bot: BotSummary }) {
+  const picture = useCharacterPictures([bot]).get(bot.name);
+
+  // Each start of the app draws the picture again, so a disk cache could only show an old look.
+  return <Image source={picture ?? null} cachePolicy="memory" style={{ width: 16, height: 16 }} />;
 }
 
 /**
