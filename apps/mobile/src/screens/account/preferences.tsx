@@ -1,11 +1,14 @@
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import {
+  ArrowUpRight,
   Bell,
   BellOff,
   ChevronRight,
   Folder,
   Server as ServerIcon,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
@@ -21,6 +24,9 @@ import { useStore } from "@/hooks/use-store";
 import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
+/** The App Store asks for a link to the privacy policy inside the app. */
+const PRIVACY_POLICY = "https://www.clots.app/privacy";
+
 /** One page of the preferences: its icon, its name and its route inside the sheet. */
 const PAGES: ReadonlyArray<{
   icon: LucideIcon;
@@ -33,7 +39,8 @@ const PAGES: ReadonlyArray<{
 
 /**
  * Shows the preferences of this phone: the notifications, then the pages for
- * the servers and the projects. Each page opens inside this sheet.
+ * the servers and the projects, and the privacy policy. Each page opens inside this sheet, and the
+ * policy opens in the browser of the app.
  */
 export function Preferences({ server: { client } }: { server: Server }) {
   const router = useRouter();
@@ -119,6 +126,13 @@ export function Preferences({ server: { client } }: { server: Server }) {
           </View>
         </SheetRow>
       ))}
+      <SheetRow onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY)}>
+        <ShieldCheck size={18} color={mutedForeground} />
+        <SheetRowLabel>Privacy policy</SheetRowLabel>
+        <View className="-mr-1 ml-auto">
+          <ArrowUpRight size={18} color={mutedForeground} />
+        </View>
+      </SheetRow>
     </SheetRows>
   );
 }
