@@ -44,6 +44,7 @@ const FOOTER_COLUMNS = [
       { href: REPOSITORY_URL, label: "GitHub", external: true },
       { href: `${REPOSITORY_URL}/releases`, label: "Releases", external: true },
       { href: "/docs/contributing", label: "Contributing" },
+      { href: "/privacy", label: "Privacy policy" },
       { href: "/llms.txt", label: "llms.txt" },
     ],
   },
