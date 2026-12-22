@@ -88,6 +88,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const botServer = useBotServer(bot.id);
   const [sent, setSent] = useState<ReadonlyArray<SentMessage>>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // The row of the message that the operator selects text in.
+  const [selectingIn, setSelectingIn] = useState<string>();
   const [dockHeight, setDockHeight] = useState(0);
   const [cardSlotHeight, setCardSlotHeight] = useState(0);
   const [taskLineHeight, setTaskLineHeight] = useState(0);
@@ -300,7 +302,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   });
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1 bg-background" onTouchStart={() => setSelectingIn(undefined)}>
       {/* The header blur of Android reads the messages from this view. */}
       {/* The blur reads only what is inside the target, so the target needs the background of the page. */}
       <BlurTarget ref={messagesView} style={{ flex: 1, backgroundColor: background }}>
@@ -339,6 +341,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 scrollEventThrottle={16}
                 data={newestFirst}
                 keyExtractor={(row) => row.key}
+                // On Android, a selection takes the focus. The thread must not scroll to the start of its message.
+                scrollsChildToFocus={selectingIn === undefined}
                 {...(rowsMove !== undefined && !lessMotion && { itemLayoutAnimation: rowsMove })}
                 renderItem={({ item, index }) => (
                   <ThreadItem
@@ -353,6 +357,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                     origin={client.originOf(bot.id) || origin}
                     client={client}
                     references={references}
+                    selecting={item.key === selectingIn}
+                    onSelectText={() => setSelectingIn(item.key)}
                   />
                 )}
                 ListHeaderComponent={

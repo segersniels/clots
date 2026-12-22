@@ -169,6 +169,9 @@ const makeRoomForCode = (markdown: string) =>
     code === undefined ? match : `${CODE_ROOM}${match}${CODE_ROOM}`,
   );
 
+/** Leaves only the actions of the system in the toolbar of a selection. */
+const SELECTION_MENU = { copyAsMarkdown: { enabled: false } };
+
 /** No bots, for a text without references. */
 const NO_BOTS: ReadonlyArray<BotSummary> = [];
 
@@ -186,7 +189,7 @@ const linkChips = (markdown: string) => markdown.replace(CHIP_CODE, "[$1]($1)");
  * Renders the Markdown of a message with the looks of the web client. `inverted` is for the
  * operator's blue bubble. `files` lets a bot reply show the images and videos of its host. With
  * `references`, each reference to a known skill or bot shows as a chip. A message that the operator
- * `typed` keeps each line break.
+ * `typed` keeps each line break. The operator can select the text only while `selecting`.
  */
 export function Markdown({
   children,
@@ -194,16 +197,22 @@ export function Markdown({
   files,
   references,
   typed = false,
+  selecting = false,
 }: {
   children: string;
   inverted?: boolean;
   files?: MessageFiles;
   references?: References;
   typed?: boolean;
+  selecting?: boolean;
 }) {
   const prepared =
     references === undefined ? undefined : prepareReferences(children, references.known, typed);
   const foreground = useCssVariable(inverted ? "--bubble-sent-foreground" : "--foreground");
+  // On the blue bubble, only white stands out.
+  const selection = useCssVariable(inverted ? "--bubble-sent-foreground" : "--bubble-sent");
+  // Android only. The handles hang out of the bubble, so on the blue one they need a color that also shows on the page.
+  const selectionHandle = useCssVariable(inverted ? "--foreground" : "--bubble-sent");
   const mutedForeground = useCssVariable("--muted-foreground");
   const background = useCssVariable("--background");
   const border = useCssVariable("--border");
@@ -325,8 +334,14 @@ export function Markdown({
     <EnrichedMarkdownText
       markdown={makeRoomForCode(prepared === undefined ? children : linkChips(prepared.markdown))}
       flavor="github"
-      // On Android, a text that the operator can select takes the focus, and the system then draws a gray band over it.
-      selectable={process.env.EXPO_OS === "ios"}
+      // Our patch of the renderer selects all the text when this turns on.
+      selectable={selecting}
+      // iOS makes the lighter highlight itself, from the color of the handles.
+      selectionColor={
+        process.env.EXPO_OS === "ios" ? selection : translucent(selection, inverted ? 0.3 : 0.28)
+      }
+      selectionHandleColor={selectionHandle}
+      selectionMenuConfig={SELECTION_MENU}
       // The first block of a message stands at the top of the bubble, also when it is a heading.
       containerStyle={{ marginTop: /^#{1,6} /.test(children) ? -HEADING_SHIFT : 0 }}
       markdownStyle={markdownStyle}

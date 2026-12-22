@@ -1,3 +1,108 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+index 6e970c2cb0492fa23b0003890ece6b6f4ba941d0..96e3eb6626a7e5cae3f89f1ec71cf07811f67d06 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+@@ -6,6 +6,7 @@ import android.os.Build
+ import android.os.Handler
+ import android.os.Looper
+ import android.util.Log
++import android.view.MotionEvent
+ import android.view.View
+ import androidx.core.view.children
+ import com.facebook.react.bridge.Arguments
+@@ -155,6 +156,7 @@ class EnrichedMarkdown(
+   private val blockSlotReveal =
+     BlockSlotRevealController(durationScale = { animatorDurationScale(context) }) { stepBlockSlotReveal() }
+   private var selectable: Boolean = true
++  private var lastTouchY = 0f
+   private var selectionColor: Int? = null
+   private var selectionHandleColor: Int? = null
+   private var selectionMenuConfig = SelectionMenuConfig()
+@@ -403,6 +405,21 @@ class EnrichedMarkdown(
+     segmentViews.filterIsInstance<EnrichedMarkdownInternalText>().forEach {
+       it.setIsSelectable(value)
+     }
++    if (value) selectLastTouchedText()
++  }
++
++  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++    if (event.actionMasked == MotionEvent.ACTION_DOWN) lastTouchY = event.y
++    return super.dispatchTouchEvent(event)
++  }
++
++  // Text that becomes selectable after it was on screen starts with a full selection. A touch on a
++  // block between two texts selects the nearest text.
++  private fun selectLastTouchedText() {
++    segmentViews
++      .filterIsInstance<EnrichedMarkdownInternalText>()
++      .minByOrNull { maxOf(it.top - lastTouchY, lastTouchY - it.bottom, 0f) }
++      ?.selectAllText()
+   }
+ 
+   fun setSelectionColor(color: Int?) {
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+index 623ef07b6fd7432bd123296bb3473d87339f96fc..89172bbfbd5ce1a6a190f452b40985f3e3fee90b 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdownInternalText.kt
+@@ -3,9 +3,13 @@ package com.swmansion.enriched.markdown
+ import android.content.Context
+ import android.graphics.Canvas
+ import android.os.Build
++import android.os.Bundle
++import android.text.Selection
++import android.text.Spannable
+ import android.text.Layout
+ import android.util.AttributeSet
+ import android.view.MotionEvent
++import android.view.accessibility.AccessibilityNodeInfo
+ import com.swmansion.enriched.markdown.accessibility.AccessibilityLabels
+ import com.swmansion.enriched.markdown.accessibility.AccessibleMarkdownTextView
+ import com.swmansion.enriched.markdown.segments.BlockSegmentView
+@@ -104,10 +108,44 @@ class EnrichedMarkdownInternalText
+       super.onDetachedFromWindow()
+     }
+ 
++    private var selectsAllOnWindowFocus = false
++
+     fun setIsSelectable(selectable: Boolean) {
++      if (!selectable) {
++        selectsAllOnWindowFocus = false
++        (text as? Spannable)?.let(Selection::removeSelection)
++        clearFocus()
++      }
+       applySelectableState(selectable)
+     }
+ 
++    fun selectAllText() {
++      // An open menu holds the window focus, and the selection toolbar only shows in a focused window.
++      if (!hasWindowFocus()) {
++        selectsAllOnWindowFocus = true
++        return
++      }
++      // The system draws a gray band over a focused view that has no focus look of its own.
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
++      requestFocus()
++      // The only public call that selects a range and also shows the handles and the toolbar.
++      performAccessibilityAction(
++        AccessibilityNodeInfo.ACTION_SET_SELECTION,
++        Bundle().apply {
++          putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
++          putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, text.length)
++        },
++      )
++    }
++
++    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
++      super.onWindowFocusChanged(hasWindowFocus)
++      if (hasWindowFocus && selectsAllOnWindowFocus) {
++        selectsAllOnWindowFocus = false
++        post { if (isTextSelectable) selectAllText() }
++      }
++    }
++
+     fun setContextMenuItems(
+       items: List<String>,
+       onPress: (itemText: String, selectedText: String, selectionStart: Int, selectionEnd: Int) -> Unit,
 diff --git a/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt b/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt
 index 9a7d4614ba0e29d89ec479a17d46fbf738e44fee..45b811d23c77dcc506294e84686176aa88aeacfa 100644
 --- a/android/src/main/java/com/swmansion/enriched/markdown/spans/CodeBackgroundSpan.kt
@@ -29,6 +134,86 @@ index 9a7d4614ba0e29d89ec479a17d46fbf738e44fee..45b811d23c77dcc506294e84686176aa
  
        // 3. Apply Style
        val codeStyle = styleConfig.codeStyle
+diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
+index feaff1d913867d8eb151b3e0e2ef7757a537c5c3..d993a1dcfaa598e2df01599ff56a915131e19a5d 100644
+--- a/ios/EnrichedMarkdown.mm
++++ b/ios/EnrichedMarkdown.mm
+@@ -146,6 +146,7 @@ static char kENRMSegmentFadeAnimatorKey;
+ 
+   BOOL _allowTrailingMargin;
+   BOOL _selectable;
++  CGPoint _lastTouchPoint;
+   BOOL _enableLinkPreview;
+   BOOL _enableTaskListItemToggle;
+   BOOL _enableImagePress;
+@@ -1471,10 +1472,21 @@ static char kENRMSegmentFadeAnimatorKey;
+     if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+       EnrichedMarkdownInternalText *textSegment = (EnrichedMarkdownInternalText *)segment;
+       if (textSegment.textView.selectable != newViewProps.selectable) {
++#if !TARGET_OS_OSX
++        if (!newViewProps.selectable) {
++          ENRMClearSelection(textSegment.textView);
++          ENRMBlurTextView(textSegment.textView);
++        }
++#endif
+         textSegment.textView.selectable = newViewProps.selectable;
+       }
+     }
+   }
++#if !TARGET_OS_OSX
++  if (newViewProps.selectable && !oldViewProps.selectable) {
++    [self selectLastTouchedText];
++  }
++#endif
+ 
+   if (newViewProps.allowFontScaling != oldViewProps.allowFontScaling) {
+     _fontScaleObserver.allowFontScaling = newViewProps.allowFontScaling;
+@@ -1765,6 +1777,45 @@ Class<RCTComponentViewProtocol> EnrichedMarkdownCls(void)
+ }
+ 
+ #if !TARGET_OS_OSX
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
++{
++  UIView *hit = [super hitTest:point withEvent:event];
++  if (hit) {
++    _lastTouchPoint = point;
++  }
++  return hit;
++}
++
++// Text that becomes selectable after it was on screen starts with a full selection. A touch on a
++// block between two texts selects the nearest text.
++- (void)selectLastTouchedText
++{
++  EnrichedMarkdownInternalText *nearest = nil;
++  CGFloat nearestDistance = CGFLOAT_MAX;
++  for (RCTUIView *segment in _segmentViews) {
++    if (![segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
++      continue;
++    }
++    CGFloat distance = MAX(
++        MAX(CGRectGetMinY(segment.frame) - _lastTouchPoint.y, _lastTouchPoint.y - CGRectGetMaxY(segment.frame)), 0);
++    if (distance < nearestDistance) {
++      nearestDistance = distance;
++      nearest = (EnrichedMarkdownInternalText *)segment;
++    }
++  }
++
++  // The context menu that asked for the selection has to close first, or it takes the first responder back.
++  __weak UITextView *textView = nearest.textView;
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++    UITextView *strongTextView = textView;
++    if (strongTextView.window && strongTextView.selectable) {
++      [strongTextView becomeFirstResponder];
++      // A sender makes UIKit show the edit menu with the selection.
++      [strongTextView selectAll:strongTextView];
++    }
++  });
++}
++
+ - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event
+ {
+   if ([super pointInside:point withEvent:event]) {
 diff --git a/ios/utils/CodeBackground.m b/ios/utils/CodeBackground.m
 index 5e5d5bf06370c9a94ed5645ccba4436894fe2bdb..7fd5af8077bb1b3656af7061e11e855c83136592 100644
 --- a/ios/utils/CodeBackground.m

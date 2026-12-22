@@ -33,6 +33,7 @@ import { Bubble, Message } from "@/components/ui/bubble";
 
 import { Activity } from "./activity";
 import { MessageAttachments } from "./message-attachments";
+import { MessageMenu } from "./message-menu";
 import { PullRequestRow } from "./pull-request-row";
 import { Text } from "@/components/ui/text";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -153,6 +154,8 @@ export function ThreadItem({
   origin,
   client,
   references,
+  selecting,
+  onSelectText,
 }: {
   row: ThreadRow;
   /** The message above it, which decides the time label and the spacing. */
@@ -167,6 +170,9 @@ export function ThreadItem({
   client: Servers;
   /** The known skills and bots, which show as chips in a message on the operator's side. */
   references: { known: KnownNames; bots: ReadonlyArray<BotSummary> };
+  /** The operator selects text in this message. */
+  selecting: boolean;
+  onSelectText: () => void;
 }) {
   const { message } = row;
   const [comesIn] = useState(() => arrives && !cameIn.has(row.key));
@@ -235,19 +241,30 @@ export function ThreadItem({
       {operatorMessage === undefined ? (
         <View className="gap-1.5">
           <Message>
-            <Bubble variant="muted" {...(grows && !lessMotion && { layout: BUBBLE_GROWS })}>
-              {message === undefined ? (
-                <Animated.View exiting={ACTIVITY_OUT}>
-                  <Activity live={row.activity} />
-                </Animated.View>
-              ) : (
-                <ReplyText grows={grows}>
-                  <Markdown files={{ origin, botId: message.botId }} references={references}>
-                    {message.text}
-                  </Markdown>
-                </ReplyText>
-              )}
-            </Bubble>
+            <MessageMenu
+              side="left"
+              text={message?.text}
+              selecting={selecting}
+              onSelectText={onSelectText}
+            >
+              <Bubble variant="muted" {...(grows && !lessMotion && { layout: BUBBLE_GROWS })}>
+                {message === undefined ? (
+                  <Animated.View exiting={ACTIVITY_OUT}>
+                    <Activity live={row.activity} />
+                  </Animated.View>
+                ) : (
+                  <ReplyText grows={grows}>
+                    <Markdown
+                      files={{ origin, botId: message.botId }}
+                      references={references}
+                      selecting={selecting}
+                    >
+                      {message.text}
+                    </Markdown>
+                  </ReplyText>
+                )}
+              </Bubble>
+            </MessageMenu>
           </Message>
           {/* A pull request that the reply links to shows under it, so the operator can review it here. */}
           {message !== undefined &&
@@ -289,19 +306,27 @@ export function ThreadItem({
           {!sending && <MessageAttachments message={operatorMessage} origin={origin} />}
           {/* A message can be files only. */}
           {operatorMessage.text !== "" && (
-            <Bubble variant={operatorMessage.role === "user" ? "default" : "outline"}>
-              {/* A message from another bot shows the images of its host, as a reply does. */}
-              <Markdown
-                inverted={operatorMessage.role === "user"}
-                references={references}
-                typed
-                {...(operatorMessage.role === "bot" && {
-                  files: { origin, botId: operatorMessage.botId },
-                })}
-              >
-                {fromOtherBot?.text ?? operatorMessage.text}
-              </Markdown>
-            </Bubble>
+            <MessageMenu
+              side="right"
+              text={fromOtherBot?.text ?? operatorMessage.text}
+              selecting={selecting}
+              onSelectText={onSelectText}
+            >
+              <Bubble variant={operatorMessage.role === "user" ? "default" : "outline"}>
+                {/* A message from another bot shows the images of its host, as a reply does. */}
+                <Markdown
+                  inverted={operatorMessage.role === "user"}
+                  references={references}
+                  typed
+                  selecting={selecting}
+                  {...(operatorMessage.role === "bot" && {
+                    files: { origin, botId: operatorMessage.botId },
+                  })}
+                >
+                  {fromOtherBot?.text ?? operatorMessage.text}
+                </Markdown>
+              </Bubble>
+            </MessageMenu>
           )}
         </Message>
       )}

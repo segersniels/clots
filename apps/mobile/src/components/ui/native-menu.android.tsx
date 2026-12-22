@@ -1,5 +1,6 @@
 import type { MenuAction } from "@expo/ui/community/menu";
 import {
+  Box,
   DropdownMenu,
   DropdownMenuItem,
   HorizontalDivider,
@@ -7,6 +8,7 @@ import {
   RNHostView,
   Text,
 } from "@expo/ui/jetpack-compose";
+import { fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Bell,
   BellDot,
@@ -14,6 +16,7 @@ import {
   BellRing,
   ChevronRight,
   CircleCheck,
+  Copy,
   FileText,
   Folder,
   FolderInput,
@@ -23,11 +26,12 @@ import {
   Pencil,
   Pin,
   PinOff,
+  TextSelect,
   UserRoundPlus,
   UserRoundX,
   type LucideIcon,
 } from "lucide-react-native";
-import { cloneElement, Fragment, isValidElement, useState } from "react";
+import { cloneElement, Fragment, isValidElement, useState, type ReactElement } from "react";
 import { Pressable, View } from "react-native";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -36,6 +40,12 @@ import type { NativeMenuProps } from "./native-menu";
 
 const MENU_CORNER_RADIUS = 16;
 const MENU_ICON_SIZE = 20;
+
+/** The space between a menu and a trigger that stands alone. */
+const STANDS_ALONE_GAP = 8;
+
+/** Longer than the exit animation of the menu, so a menu that stands alone never leaves before it ends. */
+const MENU_EXIT_MS = 200;
 
 /** The icons of the menu actions. An action names an SF Symbol for iOS, and Android draws the matching icon of the app. */
 const MENU_ICONS: Record<string, LucideIcon> = {
@@ -55,6 +65,8 @@ const MENU_ICONS: Record<string, LucideIcon> = {
   "folder.badge.minus": FolderX,
   photo: Image,
   doc: FileText,
+  "doc.on.doc": Copy,
+  "text.viewfinder": TextSelect,
 };
 
 const isInlineGroup = (action: MenuAction) =>
@@ -75,10 +87,14 @@ export function NativeMenu({
   onOpenMenu,
   onPressAction,
   shouldOpenOnLongPress = false,
+  standsAlone,
   style,
   testID,
 }: NativeMenuProps) {
   const [expanded, setExpanded] = useState(false);
+  // A menu that opens again while it closes is a new opening, so the end of the old one does not take it away.
+  const [openings, setOpenings] = useState(0);
+  const [endedOpenings, setEndedOpenings] = useState(0);
   // An item with a submenu shows its choices in place of the menu.
   const [submenu, setSubmenu] = useState<MenuAction | null>(null);
   const popover = useCssVariable("--popover");
@@ -88,6 +104,7 @@ export function NativeMenu({
   const border = useCssVariable("--border");
 
   const open = () => {
+    setOpenings(openings + 1);
     setExpanded(true);
     onOpenMenu?.();
   };
@@ -95,6 +112,7 @@ export function NativeMenu({
   const dismiss = () => {
     setExpanded(false);
     setSubmenu(null);
+    setTimeout(() => setEndedOpenings(openings), MENU_EXIT_MS);
     onCloseMenu?.();
   };
 
@@ -175,22 +193,48 @@ export function NativeMenu({
   // A long-press trigger is a row or a tile, which fills the width that its parent gives it.
   const matchContents = shouldOpenOnLongPress || fillsWidth ? { vertical: true } : true;
 
+  const renderMenu = (anchor: ReactElement) => (
+    <DropdownMenu
+      color={popover}
+      cornerRadius={MENU_CORNER_RADIUS}
+      expanded={expanded}
+      onDismissRequest={dismiss}
+    >
+      <DropdownMenu.Trigger>{anchor}</DropdownMenu.Trigger>
+      <DropdownMenu.Items>
+        {submenu === null ? actions.map(renderAction) : submenu.subactions!.map(renderItem)}
+      </DropdownMenu.Items>
+    </DropdownMenu>
+  );
+
+  if (standsAlone !== undefined) {
+    return (
+      <View style={style} testID={testID}>
+        {trigger}
+        {/* The menu opens from an empty box behind which the trigger lies, so the trigger never moves into the menu. */}
+        {openings !== endedOpenings && (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: -STANDS_ALONE_GAP,
+              bottom: -STANDS_ALONE_GAP,
+              [standsAlone]: 0,
+              // The menu starts at the left edge of a wide box, so a box on the right is only a line.
+              width: standsAlone === "right" ? 1 : "100%",
+            }}
+          >
+            <Host style={{ flex: 1 }}>{renderMenu(<Box modifiers={[fillMaxSize()]} />)}</Host>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={style} testID={testID}>
       <Host matchContents={matchContents}>
-        <DropdownMenu
-          color={popover}
-          cornerRadius={MENU_CORNER_RADIUS}
-          expanded={expanded}
-          onDismissRequest={dismiss}
-        >
-          <DropdownMenu.Trigger>
-            <RNHostView matchContents={matchContents}>{trigger}</RNHostView>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Items>
-            {submenu === null ? actions.map(renderAction) : submenu.subactions!.map(renderItem)}
-          </DropdownMenu.Items>
-        </DropdownMenu>
+        {renderMenu(<RNHostView matchContents={matchContents}>{trigger}</RNHostView>)}
       </Host>
     </View>
   );
