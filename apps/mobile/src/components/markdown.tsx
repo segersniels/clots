@@ -23,7 +23,7 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
-import { FONT_FAMILY, MONO_FAMILY } from "@/components/ui/text";
+import { FONT_FAMILY, MEDIUM_FONT_FAMILY, MONO_FAMILY } from "@/components/ui/text";
 import { useCharacterPictures } from "@/hooks/use-character-pictures";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
@@ -240,6 +240,8 @@ export function Markdown({
     link: { fontFamily: FONT_FAMILY, color: foreground, underline: true },
     linkVariants: {
       [`^${CHIP_MARK}`]: {
+        // The chips of the message field have the medium weight too.
+        fontFamily: MEDIUM_FONT_FAMILY,
         color: foreground,
         backgroundColor: translucent(foreground, 0.15),
         underline: false,

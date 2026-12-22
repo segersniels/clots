@@ -13,6 +13,12 @@ import {
 /** The family name of the font of the app, as the app config and the font loader register it. */
 export const FONT_FAMILY = "Allo";
 
+/**
+ * The app font at the medium weight, as a font of its own. The markdown view cannot set the weight
+ * of a chip, and on iOS it finds only the regular weight in the variable font.
+ */
+export const MEDIUM_FONT_FAMILY = "Allo Medium";
+
 /** The font of code. The web client uses the monospace font of the system too. */
 export const MONO_FAMILY = Platform.select({ ios: "Menlo", default: "monospace" });
 

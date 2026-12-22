@@ -8,7 +8,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
 import { FORM_SHEET_OPTIONS, SHEET_OPTIONS } from "@/components/ui/sheet";
-import { FONT_FAMILY } from "@/components/ui/text";
+import { FONT_FAMILY, MEDIUM_FONT_FAMILY } from "@/components/ui/text";
 import { BotNotifications } from "@/components/bot-notifications";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -24,9 +24,10 @@ function SplashGate() {
 }
 
 export default function RootLayout() {
-  // Expo Go has no fonts of the app, so it loads the font file when the app starts.
+  // Expo Go has no fonts of the app, and no build has the medium font, so the app loads the files when it starts.
   const [fontLoaded, fontError] = useFonts({
     Allo: require("../../assets/fonts/AlloVariable.ttf"),
+    [MEDIUM_FONT_FAMILY]: require("../../assets/fonts/AlloMedium.ttf"),
   });
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
   const statusBarStyle = useStatusBarStyle();
