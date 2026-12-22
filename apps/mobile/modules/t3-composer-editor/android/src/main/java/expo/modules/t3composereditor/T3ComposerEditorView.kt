@@ -373,10 +373,13 @@ class T3ComposerEditorView(context: Context, appContext: AppContext) : ExpoView(
   fun focusEditor() {
     editor.requestFocus()
     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+    // clots: The system shows no keyboard for a window without focus, such as while a menu closes.
+    editor.showsKeyboardOnWindowFocus = !editor.hasWindowFocus()
     imm?.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
   }
 
   fun blurEditor() {
+    editor.showsKeyboardOnWindowFocus = false
     // The IME belongs to the window: leave it alone when another text field holds focus.
     val focused = editor.rootView.findFocus()
     if (focused != null && focused !== editor && focused.onCheckIsTextEditor()) return
@@ -648,6 +651,19 @@ internal class SelectionAwareEditText(
   private var touchDownScrollX = 0
   private var touchDownScrollY = 0
   private var touchDownCaret = -1
+
+  // clots: A focus that came while a menu closed still has to open the keyboard.
+  var showsKeyboardOnWindowFocus = false
+
+  override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+    super.onWindowFocusChanged(hasWindowFocus)
+    if (!hasWindowFocus || !showsKeyboardOnWindowFocus) return
+    showsKeyboardOnWindowFocus = false
+    post {
+      val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+      imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+    }
+  }
 
   // Keeps autofill services such as SMS verification codes from writing into the draft.
   override fun getAutofillType(): Int = View.AUTOFILL_TYPE_NONE
