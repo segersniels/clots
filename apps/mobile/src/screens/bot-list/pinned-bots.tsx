@@ -14,7 +14,7 @@ import { SwipeDismissLayer } from "./swipe-row";
 import { Text } from "@/components/ui/text";
 
 /** The space at each side of the tiles: the inset of the bot list and the inset of the strip. A name then starts where the group headings start. */
-const STRIP_INSET = 8 + 6;
+const STRIP_INSET = 10 + 6;
 
 /** A pinned bot's tile: its character over its name, with the dot of a bot that needs the operator or the spinner of a working bot. */
 function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
