@@ -75,7 +75,8 @@ export function Activity({ live }: { live: ThreadLiveState }) {
           key={emoji}
           entering={EMOJI_IN}
           exiting={EMOJI_OUT}
-          className="absolute inset-0 text-center"
+          // An emoji is larger than its font size, and iOS cuts off what is outside the text. So the text reaches past its place.
+          className="absolute -inset-2 py-2 text-center"
           style={{ fontSize: 22, lineHeight: 22 }}
         >
           {emoji}
