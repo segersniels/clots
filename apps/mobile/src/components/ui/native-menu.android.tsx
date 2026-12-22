@@ -10,6 +10,8 @@ import {
 import {
   Bell,
   BellDot,
+  BellOff,
+  BellRing,
   ChevronRight,
   CircleCheck,
   FileText,
@@ -41,6 +43,8 @@ const MENU_ICONS: Record<string, LucideIcon> = {
   "folder.badge.plus": FolderPlus,
   "bell.badge": BellDot,
   bell: Bell,
+  "bell.slash": BellOff,
+  "bell.and.waves.left.and.right": BellRing,
   "checkmark.circle": CircleCheck,
   pin: Pin,
   "pin.slash": PinOff,

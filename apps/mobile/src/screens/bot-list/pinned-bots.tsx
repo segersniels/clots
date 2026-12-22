@@ -1,7 +1,7 @@
 import { moodOf, needsOperator } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
-import { MonitorOff } from "lucide-react-native";
+import { BellOff, MonitorOff } from "lucide-react-native";
 import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Character } from "@/components/character";
@@ -36,6 +36,11 @@ function PinnedTile({ bot, width }: { bot: BotSummary; width: number }) {
           <Text numberOfLines={1} className="w-full text-center text-sm text-foreground">
             {bot.name}
           </Text>
+          {bot.muted && (
+            <View accessibilityLabel="Muted" className="absolute top-2.5 left-2.5">
+              <BellOff size={12} color={mutedForeground} />
+            </View>
+          )}
           {/* An offline bot cannot answer, so the offline icon takes the place of the dot. */}
           {botServer.offline && (
             <View className="absolute top-2.5 right-2.5">

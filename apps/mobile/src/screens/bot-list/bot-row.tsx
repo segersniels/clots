@@ -7,7 +7,7 @@ import {
 } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
 import { Link } from "expo-router";
-import { MonitorOff, PencilLine } from "lucide-react-native";
+import { BellOff, MonitorOff, PencilLine } from "lucide-react-native";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import Animated, { cubicBezier, useReducedMotion } from "react-native-reanimated";
@@ -22,7 +22,7 @@ import { drafts } from "@/utils/drafts";
 import { server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
-import { BotMenu } from "./bot-menu";
+import { BotMenu, canMute } from "./bot-menu";
 import { SwipeDismissLayer, SwipeRow, useSwipeCount } from "./swipe-row";
 import { Text } from "@/components/ui/text";
 
@@ -98,6 +98,7 @@ export function BotRow({
             accessibilityActions={[
               { name: "unread", label: bot.unread ? "Mark as read" : "Mark as unread" },
               { name: "pin", label: bot.pinned ? "Unpin" : "Pin" },
+              ...(canMute(bot) ? [{ name: "mute", label: bot.muted ? "Unmute" : "Mute" }] : []),
             ]}
             onAccessibilityAction={(event) => {
               if (event.nativeEvent.actionName === "unread") {
@@ -106,6 +107,10 @@ export function BotRow({
 
               if (event.nativeEvent.actionName === "pin") {
                 void client?.setBotPinned(bot.id, !bot.pinned);
+              }
+
+              if (event.nativeEvent.actionName === "mute") {
+                void client?.setBotMuted(bot.id, !bot.muted);
               }
             }}
             onPressIn={() => setPressedInSwipe(swipeCount)}
@@ -118,12 +123,19 @@ export function BotRow({
             <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} dimmed={offline} />
             <View className={`min-w-0 flex-1 ${offline ? "opacity-50" : ""}`}>
               <View className="flex-row items-baseline gap-2">
-                <Text
-                  numberOfLines={1}
-                  className={`flex-1 text-base text-foreground ${bot.unread ? "font-semibold" : "font-medium"}`}
-                >
-                  {bot.name}
-                </Text>
+                <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+                  <Text
+                    numberOfLines={1}
+                    className={`shrink text-base text-foreground ${bot.unread ? "font-semibold" : "font-medium"}`}
+                  >
+                    {bot.name}
+                  </Text>
+                  {bot.muted && (
+                    <View accessibilityLabel="Muted">
+                      <BellOff size={12} color={mutedForeground} />
+                    </View>
+                  )}
+                </View>
                 {bot.lastMessageAt !== null && (
                   <Text className="text-xs text-muted-foreground">
                     {formatRecent(bot.lastMessageAt)}

@@ -15,6 +15,9 @@ import { isSwipeActive } from "./swipe-row";
 /** Marks the ids of the "Move to" choices, so one handler serves every project. */
 const MOVE = "move:";
 
+/** Checks whether the operator can mute a bot. A clone follows its bot, and an older server cannot mute. */
+export const canMute = (bot: BotSummary) => bot.clonedFrom === null && bot.muted !== undefined;
+
 /** Keeps the menu closed when the long press comes from a finger that swipes the row. */
 function LongPressGate({
   onLongPress,
@@ -87,6 +90,10 @@ function ServerBotMenu({
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       void client.setBotPinned(bot.id, !bot.pinned);
     },
+    mute: () => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void client.setBotMuted(bot.id, !bot.muted);
+    },
     duplicate: () => void client.duplicateBot(bot.id),
     delete: confirmDelete,
   };
@@ -133,6 +140,17 @@ function ServerBotMenu({
               title: bot.pinned ? "Unpin" : "Pin",
               image: bot.pinned ? "pin.slash" : "pin",
             },
+            ...(canMute(bot)
+              ? [
+                  {
+                    id: "mute",
+                    title: bot.muted ? "Unmute" : "Mute",
+                    image: bot.muted
+                      ? ("bell.and.waves.left.and.right" as const)
+                      : ("bell.slash" as const),
+                  },
+                ]
+              : []),
             // A clone stays in the project of its bot.
             ...(bot.clonedFrom === null
               ? [
