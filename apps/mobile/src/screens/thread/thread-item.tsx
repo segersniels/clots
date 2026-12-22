@@ -3,13 +3,21 @@ import {
   formatClock,
   messageSender,
   pullRequestsIn,
+  replyQuote,
   SENDER_LABELS,
   showsTimeLabel,
   type KnownNames,
   type Servers,
 } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage, ThreadLiveState } from "@clots/contracts";
-import { useState, type ReactNode } from "react";
+import { CornerDownRight } from "lucide-react-native";
+import {
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
@@ -36,6 +44,7 @@ import { MessageAttachments } from "./message-attachments";
 import { MessageMenu } from "./message-menu";
 import { PullRequestRow } from "./pull-request-row";
 import { Text } from "@/components/ui/text";
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 /** Settles a sent message without overshoot: sending carries no momentum, so it does not bounce. */
@@ -142,6 +151,8 @@ export function threadRows(
   return rows;
 }
 
+type AnimatedStyle = ComponentProps<typeof Animated.View>["style"];
+
 const isFromBot = (message: ThreadMessage) =>
   message.role === "assistant" || message.role === "trace";
 
@@ -156,6 +167,9 @@ export function ThreadItem({
   references,
   selecting,
   onSelectText,
+  onReply,
+  rowStyle,
+  alone,
 }: {
   row: ThreadRow;
   /** The message above it, which decides the time label and the spacing. */
@@ -173,12 +187,22 @@ export function ThreadItem({
   /** The operator selects text in this message. */
   selecting: boolean;
   onSelectText: () => void;
+  /** Starts a reply to the message. The bot can be on a server that knows no replies. */
+  onReply: ((bubble: RefObject<ComponentRef<typeof View> | null>) => void) | undefined;
+  /** Hides the row while its message stands on the reply screen. */
+  rowStyle?: AnimatedStyle;
+  /**
+   * The message stands by itself on the reply screen: it has no menu, no pull requests and no line of
+   * its own reply. The styles fade its time in, and make a bot bubble stand out from the blur.
+   */
+  alone?: { timeStyle: AnimatedStyle; bubbleStyle: AnimatedStyle };
 }) {
   const { message } = row;
   const [comesIn] = useState(() => arrives && !cameIn.has(row.key));
   // Only a row that started as the activity grows into its message.
   const [grows] = useState(() => row.activity !== undefined);
   const lessMotion = useReducedMotion();
+  const mutedForeground = useCssVariable("--muted-foreground");
   const showsTime = message !== undefined && showsTimeLabel(message, previous);
   const fromBot = message === undefined || isFromBot(message);
 
@@ -187,10 +211,12 @@ export function ThreadItem({
       cameIn.add(row.key);
     }
   });
-  // Messages from the same sender sit close together. A change of sender gets more room.
+  const repliedTo = alone !== undefined ? undefined : message?.replyTo;
+  // Messages from the same sender sit close together. A change of sender gets more room, and so does a reply.
   const changesSender =
     previous !== undefined &&
-    messageSender(previous) !== (message === undefined ? "this bot" : messageSender(message));
+    (repliedTo !== undefined ||
+      messageSender(previous) !== (message === undefined ? "this bot" : messageSender(message)));
 
   // A compaction or a settings change is no message but a divider: the bot works differently after it.
   if (message?.role === "compact" || message?.role === "settings") {
@@ -230,24 +256,31 @@ export function ThreadItem({
       // The activity of a turn that ends with no message leaves nothing behind.
       {...(message === undefined && { exiting: ACTIVITY_LEAVES })}
       // The bubble grows from its own corner, on the side of its sender.
-      style={{ transformOrigin: fromBot ? "left bottom" : "right bottom" }}
+      style={[{ transformOrigin: fromBot ? "left bottom" : "right bottom" }, rowStyle]}
       className={changesSender && !showsTime ? "pt-3" : ""}
     >
       {showsTime && (
-        <Text className="py-3 text-center text-[11px] text-muted-foreground">
-          {formatClock(message.createdAt)}
-        </Text>
+        <Animated.View style={alone?.timeStyle}>
+          <Text className="py-3 text-center text-[11px] text-muted-foreground">
+            {formatClock(message.createdAt)}
+          </Text>
+        </Animated.View>
       )}
       {operatorMessage === undefined ? (
         <View className="gap-1.5">
           <Message>
             <MessageMenu
               side="left"
-              text={message?.text}
+              text={alone !== undefined ? undefined : message?.text}
               selecting={selecting}
               onSelectText={onSelectText}
+              onReply={onReply}
             >
-              <Bubble variant="muted" {...(grows && !lessMotion && { layout: BUBBLE_GROWS })}>
+              <Bubble
+                variant="muted"
+                style={alone?.bubbleStyle}
+                {...(grows && !lessMotion && { layout: BUBBLE_GROWS })}
+              >
                 {message === undefined ? (
                   <Animated.View exiting={ACTIVITY_OUT}>
                     <Activity live={row.activity} />
@@ -268,6 +301,7 @@ export function ThreadItem({
           </Message>
           {/* A pull request that the reply links to shows under it, so the operator can review it here. */}
           {message !== undefined &&
+            alone === undefined &&
             pullRequestsIn(message.text).map((pullRequestRef) => (
               <PullRequestRow
                 key={`${pullRequestRef.owner}/${pullRequestRef.repo}#${pullRequestRef.number}`}
@@ -302,15 +336,28 @@ export function ThreadItem({
               </Text>
             </View>
           )}
+          {repliedTo !== undefined && (
+            // The line ends at the text in the bubble, not at its edge.
+            <View className="flex-row items-center gap-1.5 px-4">
+              <CornerDownRight size={14} color={mutedForeground} />
+              <Text
+                numberOfLines={1}
+                className="shrink text-xs leading-4 font-medium text-muted-foreground"
+              >
+                {replyQuote(repliedTo)}
+              </Text>
+            </View>
+          )}
           {/* The server has no files to open while the message is on its way. */}
           {!sending && <MessageAttachments message={operatorMessage} origin={origin} />}
           {/* A message can be files only. */}
           {operatorMessage.text !== "" && (
             <MessageMenu
               side="right"
-              text={fromOtherBot?.text ?? operatorMessage.text}
+              text={alone !== undefined ? undefined : (fromOtherBot?.text ?? operatorMessage.text)}
               selecting={selecting}
               onSelectText={onSelectText}
+              onReply={onReply}
             >
               <Bubble variant={operatorMessage.role === "user" ? "default" : "outline"}>
                 {/* A message from another bot shows the images of its host, as a reply does. */}

@@ -35,11 +35,14 @@ export function Bubble({
   children,
   variant = "muted",
   layout,
+  style,
 }: {
   children: ReactNode;
   variant?: BubbleVariant;
   /** Animates a change of the size of the bubble, such as the activity of the bot that grows into its reply. */
   layout?: ComponentProps<typeof Animated.View>["layout"];
+  /** Changes the look for one place, such as the color over a blur. */
+  style?: ComponentProps<typeof Animated.View>["style"];
 }) {
   // Reanimated takes no `layout` that is set to undefined.
   const layoutProps = layout === undefined ? {} : { layout };
@@ -49,7 +52,7 @@ export function Bubble({
       {...layoutProps}
       // A growing bubble clips its content, which already has its final size.
       className={`overflow-hidden rounded-[22px] px-4 py-3 ${VARIANTS[variant]}`}
-      style={{ borderCurve: "continuous" }}
+      style={[{ borderCurve: "continuous" }, style]}
     >
       {children}
     </Animated.View>

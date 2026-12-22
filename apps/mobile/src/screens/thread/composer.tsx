@@ -3,7 +3,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowUp, Plus } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { type RefObject, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -75,6 +75,8 @@ export function Composer({
   skills,
   bots,
   working,
+  replying,
+  field,
   onPickerOpenChange,
   onSend,
   onStop,
@@ -83,6 +85,10 @@ export function Composer({
   skills: ReadonlyArray<Skill>;
   bots: ReadonlyArray<BotSummary>;
   working: boolean;
+  /** The operator writes a reply to one message. */
+  replying: boolean;
+  /** The text field, which the thread focuses when a reply opens. */
+  field: RefObject<ReferenceFieldHandle | null>;
   /** Tells the thread that the picker shows or hides, because the picker takes the place of a card. */
   onPickerOpenChange: (open: boolean) => void;
   onSend: (text: string, files: ReadonlyArray<DraftFile>) => void;
@@ -116,7 +122,6 @@ export function Composer({
   });
   const dockStyle = useDockStyle();
   const popover = useCssVariable("--popover");
-  const field = useRef<ReferenceFieldHandle>(null);
   const foreground = useCssVariable("--foreground");
   const botServer = useBotServer(bot.id);
   const primaryForeground = useCssVariable("--primary-foreground");
@@ -127,7 +132,7 @@ export function Composer({
   // The server of the bot cannot take a message or a stop while it is offline.
   const sendDisabled = empty || botServer.offline;
 
-  let placeholder = `Message ${bot.name}`;
+  let placeholder = replying ? "Reply" : `Message ${bot.name}`;
   if (files.length > 0) {
     placeholder = "Add a message, or hit send";
   }

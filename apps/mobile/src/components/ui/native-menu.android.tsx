@@ -17,6 +17,7 @@ import {
   ChevronRight,
   CircleCheck,
   Copy,
+  CornerDownRight,
   FileText,
   Folder,
   FolderInput,
@@ -65,6 +66,7 @@ const MENU_ICONS: Record<string, LucideIcon> = {
   "folder.badge.minus": FolderX,
   photo: Image,
   doc: FileText,
+  "arrowshape.turn.up.left": CornerDownRight,
   "doc.on.doc": Copy,
   "text.viewfinder": TextSelect,
 };

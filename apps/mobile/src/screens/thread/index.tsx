@@ -1,5 +1,5 @@
-import { knownNames, unconfirmedMessages } from "@clots/client-runtime";
-import type { BotSummary, Message as ThreadMessage } from "@clots/contracts";
+import { knownNames, replyTargetOf, unconfirmedMessages } from "@clots/client-runtime";
+import type { BotSummary, Message as ThreadMessage, ReplyTarget } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
 import { ArrowDown } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
@@ -33,6 +33,7 @@ import { useBotServer } from "@/hooks/use-bot-server";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useStore } from "@/hooks/use-store";
+import type { ReferenceFieldHandle } from "@/components/ui/reference-field";
 import { showOpenBot } from "@/components/bot-notifications";
 import { appFocused } from "@/utils/app-focus";
 import type { Server } from "@/utils/server";
@@ -43,6 +44,7 @@ import { Composer } from "./composer";
 import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { OfflineThread } from "./offline-thread";
+import { ReplyHeader, ReplyScreen, useReplyScreen } from "./reply-screen";
 import { StopLine } from "./stop-line";
 import { TASK_LINE_MS, TaskLine } from "./task-line";
 import {
@@ -62,6 +64,7 @@ interface SentMessage {
   readonly id: string;
   readonly text: string;
   readonly createdAt: number;
+  readonly replyTo?: ReplyTarget;
 }
 
 /** The space between the dock and the keyboard or the edge of the screen, and between the dock and the newest message. */
@@ -86,11 +89,16 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     bots,
   };
   const botServer = useBotServer(bot.id);
+  const field = useRef<ReferenceFieldHandle>(null);
+  // An older server would drop the quote, and an offline one takes no message.
+  const canReply = !botServer.offline && client.serverOfBot(bot.id)?.info?.replies === true;
   const [sent, setSent] = useState<ReadonlyArray<SentMessage>>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   // The row of the message that the operator selects text in.
   const [selectingIn, setSelectingIn] = useState<string>();
   const [dockHeight, setDockHeight] = useState(0);
+  const reply = useReplyScreen(dockHeight);
+  const replying = reply.replyTo !== undefined && !reply.closing;
   const [cardSlotHeight, setCardSlotHeight] = useState(0);
   const [taskLineHeight, setTaskLineHeight] = useState(0);
   // The task line and a card each take their height and the gap below them. Without them, there is no gap to add.
@@ -135,6 +143,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const farOnList = useSharedValue(false);
   // With less motion, the button only fades.
   const lessMotion = useReducedMotion();
+  const jumpShown = farFromNewest && !pickerOpen && !replying;
   const jumpRests = farFromNewest || lessMotion;
 
   // The list is inverted, so an offset above zero means that the newest message is out of its place.
@@ -250,8 +259,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   useMountEffect(() => showOpenBot(bot.id));
 
   const send = async (text: string, files: ReadonlyArray<DraftFile>) => {
-    const message = { id: Crypto.randomUUID(), text, createdAt: Date.now() };
+    const repliedTo = replying ? reply.replyTo?.message : undefined;
+    const message = {
+      id: Crypto.randomUUID(),
+      text,
+      createdAt: Date.now(),
+      ...(repliedTo !== undefined && { replyTo: replyTargetOf(repliedTo) }),
+    };
     setSent((current) => [...current, message]);
+
+    if (repliedTo !== undefined) {
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+      void reply.close({ sent: true });
+    }
 
     try {
       if (files.length > 0 && client.serverOfBot(bot.id)?.info?.binaryUploads === true) {
@@ -270,6 +290,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           text,
           [],
           uploaded.map((attachment) => attachment.id),
+          repliedTo?.id,
         );
       } else {
         // Older servers lack the binary upload route, so a file travels in the message as base64.
@@ -280,7 +301,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             data: await readAsBase64(file),
           })),
         );
-        await client.sendMessage(bot.id, message.id, text, uploads);
+        await client.sendMessage(bot.id, message.id, text, uploads, undefined, repliedTo?.id);
       }
     } catch {
       // A failed send takes the message out of the thread again.
@@ -300,6 +321,11 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       scheduleOnRN(dismissKeyboard);
     },
   });
+
+  const closeReply = () => {
+    field.current?.blur();
+    void reply.close({ sent: false });
+  };
 
   return (
     <View className="flex-1 bg-background" onTouchStart={() => setSelectingIn(undefined)}>
@@ -359,6 +385,13 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                     references={references}
                     selecting={item.key === selectingIn}
                     onSelectText={() => setSelectingIn(item.key)}
+                    onReply={
+                      canReply && item.message !== undefined
+                        ? (bubble) =>
+                            reply.start({ rowKey: item.key, message: item.message, bubble })
+                        : undefined
+                    }
+                    {...(item.key === reply.replyTo?.rowKey && { rowStyle: reply.rowStyle })}
                   />
                 )}
                 ListHeaderComponent={
@@ -376,8 +409,32 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           )}
         </KeyboardAvoidingView>
       </BlurTarget>
+      <ReplyHeader open={replying} onClose={closeReply} />
       {/* The messages scroll behind the header, which blurs them. */}
       <TopFade behindHeader blurTarget={messagesView} />
+      {reply.replyTo !== undefined && (
+        <ReplyScreen
+          reply={reply}
+          thread={messagesView}
+          dockHeight={dockHeight}
+          onEntered={() => field.current?.focus()}
+          onClose={closeReply}
+        >
+          <ThreadItem
+            row={{ key: reply.replyTo.rowKey, message: reply.replyTo.message }}
+            previous={undefined}
+            sending={false}
+            arrives={false}
+            origin={client.originOf(bot.id) || origin}
+            client={client}
+            references={references}
+            selecting={false}
+            onSelectText={() => {}}
+            onReply={undefined}
+            alone={{ timeStyle: reply.fadeStyle, bubbleStyle: reply.bubbleStyle }}
+          />
+        </ReplyScreen>
+      )}
       {newestReply !== undefined && (
         <ReplySettle key={newestReply} onSettled={() => setSettledReply(newestReply)} />
       )}
@@ -411,7 +468,9 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <View
             onLayout={(event) => setTaskLineHeight(event.nativeEvent.layout.height)}
             className="absolute right-5 left-6 gap-2"
-            style={{ bottom: dockHeight + DOCK_GAP }}
+            // The lines and the card only turn clear during a reply. Without their room, the message would lose its place in the thread.
+            pointerEvents={replying ? "none" : "auto"}
+            style={{ bottom: dockHeight + DOCK_GAP, opacity: replying ? 0 : 1 }}
           >
             {!pickerOpen && <StopLine client={client} botId={bot.id} stop={thread.live.stop} />}
             {!pickerOpen && <TaskLine botId={bot.id} tasks={thread.live.tasks} />}
@@ -422,10 +481,12 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
            */}
           <Animated.View
             onLayout={(event) => setCardSlotHeight(event.nativeEvent.layout.height)}
+            pointerEvents={replying ? "none" : "auto"}
             className="absolute right-5 left-5"
             // The card moves with the task line when the line comes or goes, so it never jumps.
             style={{
               bottom: dockHeight + DOCK_GAP,
+              opacity: replying ? 0 : 1,
               transform: [{ translateY: -taskRoom }],
               transitionProperty: "transform",
               transitionDuration: TASK_LINE_MS,
@@ -437,11 +498,11 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           </Animated.View>
           {/* The way back to the newest message, as in the web client. It stands over a card, and the picker takes its place. */}
           <Animated.View
-            pointerEvents={farFromNewest && !pickerOpen ? "box-none" : "none"}
+            pointerEvents={jumpShown ? "box-none" : "none"}
             className="absolute right-0 left-0 items-center"
             style={{
               bottom: dockHeight + cardRoom + DOCK_GAP,
-              opacity: farFromNewest && !pickerOpen ? 1 : 0,
+              opacity: jumpShown ? 1 : 0,
               transform: [
                 { translateY: (jumpRests ? 0 : 8) - taskRoom },
                 { scale: jumpRests ? 1 : 0.95 },
@@ -468,6 +529,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             bot={bot}
             skills={skills}
             bots={bots}
+            replying={replying}
+            field={field}
             onPickerOpenChange={setPickerOpen}
             working={thread.live.status === "working"}
             onSend={(text, files) => void send(text, files)}

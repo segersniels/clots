@@ -1,24 +1,15 @@
-import { requireNativeView } from "expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ComponentRef, RefObject } from "react";
-import { View, type ViewProps } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { HeaderBlur } from "@/components/ui/header-blur";
+import { VariableBlur } from "@/components/ui/variable-blur";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { appFocused } from "@/utils/app-focus";
 import { translucent } from "@/utils/translucent";
-
-/**
- * Blurs the content behind it, most at its top edge and not at all at its bottom edge, with no tint.
- * It is iOS only. See `modules/variable-blur`.
- */
-const VariableBlur =
-  process.env.EXPO_OS === "ios"
-    ? requireNativeView<ViewProps & { maxBlurRadius: number }>("VariableBlur")
-    : null;
 
 /** How far the fade reaches under the header. */
 const FADE_UNDER_HEADER = 16;
@@ -91,7 +82,7 @@ export function TopFade({
   const solidHeight = solidBelowHeader === 0 ? top : headerHeight + solidBelowHeader;
 
   // iOS blurs the content behind the header, more towards the top, as ChatGPT does.
-  if (VariableBlur && behindHeader) {
+  if (process.env.EXPO_OS === "ios" && behindHeader) {
     return (
       <View
         // iOS rebuilds the blur's own filters when the app comes back, which drops the variable blur. A new view applies it again.
