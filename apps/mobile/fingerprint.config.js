@@ -14,6 +14,9 @@ const config = {
     "AutolinkingConfigPaths",
     "PackageJsonScriptsAll",
   ],
+
+  // Expo hashes only the package.json of a library, so it does not see a change of its native code.
+  extraSources: [{ type: "dir", filePath: "../../patches", reasons: ["patchedDependencies"] }],
 };
 
 module.exports = config;
