@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { ClotsConfig } from "../config.ts";
 import { MigrationsLayer } from "../persistence/Migrations.ts";
 import { BotRepository, searchSnippet } from "./BotRepository.ts";
+import { createTeammate } from "./BotSessions.ts";
 
 const newScout = { name: "Scout", instructions: "", color: "blue", shape: "drop" } as const;
 const newAtlas = { ...newScout, name: "Atlas" };
@@ -426,4 +427,77 @@ test("a pinned bot keeps its project and goes after the other pinned bots", asyn
     ["Scout", "site"],
   ]);
   expect(unpinned).toEqual([["Scout", "site"]]);
+});
+
+test("a bot creates a full teammate in its current project, with a look that no other bot there has", async () => {
+  const { created, strong } = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO projects (id, name, directory, created_at) VALUES ('site', 'Site', NULL, 0)`;
+      const scout = yield* bots.create(newScout);
+      yield* bots.setProject(scout.id, "site");
+
+      return {
+        created: yield* createTeammate(bots, scout.id, { name: "QA", instructions: "Test it." }),
+        strong: yield* createTeammate(bots, scout.id, {
+          name: "Judge",
+          instructions: "",
+          model: "fable",
+        }),
+      };
+    }).pipe(Effect.orDie),
+  );
+
+  // Without a parent and an orchestrator, the bot is no clone, so delete_bot refuses it.
+  expect(created).toMatchObject({
+    name: "QA",
+    instructions: "Test it.",
+    model: "opus",
+    projectId: "site",
+    clonedFrom: null,
+    orchestratedBy: null,
+  });
+  expect(strong).toMatchObject({ model: "fable" });
+
+  const looks = [newScout, created, strong].map((bot) =>
+    typeof bot === "string" ? bot : bot.color + bot.shape,
+  );
+  expect(new Set(looks).size).toBe(3);
+});
+
+test("a teammate cannot take a name of the project, but can take one from another project", async () => {
+  const { taken, free, names } = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO projects (id, name, directory, created_at) VALUES ('site', 'Site', NULL, 0)`;
+      const scout = yield* bots.create(newScout);
+      yield* bots.create({ ...newAtlas, projectId: "site" });
+      const taken = yield* createTeammate(bots, scout.id, { name: "scout", instructions: "" });
+      const free = yield* createTeammate(bots, scout.id, { name: "Atlas", instructions: "" });
+
+      return { taken, free, names: (yield* bots.list).map((bot) => bot.name) };
+    }).pipe(Effect.orDie),
+  );
+
+  expect(taken).toBe("Another bot in your project is called scout already. Pick another name.");
+  expect(free).toMatchObject({ name: "Atlas", projectId: null });
+  expect(names).toEqual(["Scout", "Atlas", "Atlas"]);
+});
+
+test("a clone cannot create a teammate", async () => {
+  const { refused, count } = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const scout = yield* bots.create(newScout);
+      const clone = yield* bots.create({ ...newScout, name: "Clone", clonedFrom: scout.id });
+      const refused = yield* createTeammate(bots, clone.id, { name: "QA", instructions: "" });
+
+      return { refused, count: (yield* bots.list).length };
+    }),
+  );
+
+  expect(refused).toBe("A clone cannot create bots. Ask your orchestrator instead.");
+  expect(count).toBe(2);
 });

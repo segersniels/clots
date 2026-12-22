@@ -62,3 +62,17 @@ export const lookUpBot = <Bot extends ReachableBot>(
 
   return named;
 };
+
+/**
+ * Checks whether a bot in the project of `botId` has a name already. Bots find each other by name,
+ * so two of them must not share one. Pass the bot itself as `renamed` when it is the one to get the name.
+ */
+export const isNameTaken = (
+  bots: ReadonlyArray<ReachableBot>,
+  botId: BotId,
+  name: string,
+  renamed?: BotId,
+) =>
+  botsInProjectOf(bots, botId).some(
+    (bot) => bot.id !== renamed && bot.name.toLowerCase() === name.toLowerCase(),
+  );

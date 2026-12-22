@@ -45,7 +45,7 @@ Because servers and clients can update independently, new fields are added as op
 - **Approvals**: Sessions run in `auto` permission mode. When Claude Code's classifier cannot decide on a tool call, the SDK's `canUseTool` callback publishes a pending approval to the thread's live state and waits for the operator's decision.
 - **In-process `clots` MCP tools** (`bots/BotSessions.ts`): Every session receives a local MCP server exposing:
   - Browser interaction: `request_handoff` (pause for manual browser takeover) and `request_login` (ask to copy another bot's site login).
-  - Teamwork (scoped to the bot's project): `list_bots`, `read_bot_thread`, `send_bot_message`, `clone_bot`, `delete_bot`.
+  - Teamwork (scoped to the bot's project): `list_bots`, `read_bot_thread`, `send_bot_message`, `create_bot` (a lasting teammate, only when the operator asks), `clone_bot`, `delete_bot` (clones only).
   - Self-management: `update_bot`, `save_bot_skill`, `create_routine`, `list_routines`, `update_routine`, `delete_routine`.
 - **Bot skills** (`bots/BotPlugin.ts`): Stores a bot's private skills as a local Claude Code plugin in `~/.clots/bots/<bot id>/plugin/skills/<name>/SKILL.md` so only that bot (and its clones) loads them.
 - **Scheduler** (`schedules/Scheduler.ts`): Polls every 15 seconds for due routines and dispatches them either into the bot's main thread or into a dedicated routine clone.

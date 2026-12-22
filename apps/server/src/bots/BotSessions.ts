@@ -17,7 +17,6 @@ import type {
   ApprovalDecision,
   Attachment,
   BotId,
-  BotModel,
   BotStatus,
   LoginDecision,
   LoginRequest,
@@ -33,6 +32,9 @@ import type {
   Upload,
 } from "@clots/contracts";
 import {
+  BotColor,
+  BotModel,
+  BotShape,
   CloneIsReadOnly,
   InvalidCron,
   LoginCopyFailed,
@@ -76,7 +78,7 @@ import {
   makeBrowserEnvironment,
 } from "../browser/BrowserEnvironment.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
-import { botsInProjectOf, lookUpBot } from "./BotLookup.ts";
+import { botsInProjectOf, isNameTaken, lookUpBot } from "./BotLookup.ts";
 import { isAlive, killProcesses, treeOf } from "./ProcessTree.ts";
 import { Peers, type RemoteBot } from "./Peers.ts";
 import {
@@ -200,6 +202,57 @@ const uniqueName = (wanted: string, bots: ReadonlyArray<StoredBot>) => {
     }
   }
 };
+
+/** Picks the first option that no bot of the project has. When all are in use, it goes through them in turn. */
+const pickUnused = <Option>(options: ReadonlyArray<Option>, used: ReadonlyArray<Option>) =>
+  options.find((option) => !used.includes(option)) ?? options[used.length % options.length]!;
+
+/** What a bot chooses for a teammate that it creates. */
+interface NewTeammate {
+  readonly name: string;
+  readonly instructions: string;
+  readonly model?: BotModel | undefined;
+}
+
+/**
+ * Creates a full bot, not a clone, in the project of the bot that asks. Gives the reason instead
+ * when it cannot.
+ */
+export const createTeammate = (
+  repository: BotRepository["Service"],
+  creatorId: BotId,
+  { name, instructions, model }: NewTeammate,
+) =>
+  Effect.gen(function* () {
+    // A session keeps the bot as it was at its start, and its project can have changed since.
+    const bots = yield* repository.list;
+    const creator = bots.find((bot) => bot.id === creatorId);
+
+    if (creator === undefined || creator.clonedFrom !== null) {
+      return "A clone cannot create bots. Ask your orchestrator instead.";
+    }
+
+    if (isNameTaken(bots, creatorId, name)) {
+      return `Another bot in your project is called ${name} already. Pick another name.`;
+    }
+
+    const teammates = botsInProjectOf(bots, creatorId).filter((bot) => bot.clonedFrom === null);
+
+    return yield* repository.create({
+      name,
+      instructions,
+      color: pickUnused(
+        BotColor.literals,
+        teammates.map((bot) => bot.color),
+      ),
+      shape: pickUnused(
+        BotShape.literals,
+        teammates.map((bot) => bot.shape),
+      ),
+      projectId: creator.projectId,
+      ...(model === undefined ? {} : { model }),
+    });
+  });
 
 /** Builds the text that a tool returns. */
 const toolText = (text: string) => ({ content: [{ type: "text" as const, text }] });
@@ -1058,6 +1111,52 @@ export class BotSessions extends Context.Service<
               },
             ),
             tool(
+              "create_bot",
+              "Create a new clots bot in your project: a lasting teammate with its own instructions, thread and notes. Do it only when the operator asks for a new bot. To split your own work, use clone_bot instead. Only the operator can delete the new bot.",
+              {
+                name: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .describe("A short name that no bot in your project has, such as QA."),
+                instructions: z
+                  .string()
+                  .describe(
+                    "The bot's part of its system prompt: its role, how it works, and what it must not do.",
+                  ),
+                model: z
+                  .enum(BotModel.literals)
+                  .optional()
+                  .describe("The model class. Leave it out unless the operator names one."),
+                message: z
+                  .string()
+                  .trim()
+                  .min(1)
+                  .optional()
+                  .describe(
+                    `A first message that starts the bot's work. Without one, the bot waits for a message. ${BOT_MESSAGE_STYLE}`,
+                  ),
+              },
+              async ({ message, ...teammate }) => {
+                const created = await Effect.runPromise(
+                  createTeammate(repository, self.id, teammate),
+                );
+
+                if (typeof created === "string") {
+                  return toolText(created);
+                }
+
+                // The bot list shows the new bot.
+                PubSub.publishUnsafe(statusChanges, undefined);
+
+                if (message !== undefined) {
+                  await Effect.runPromise(send(created, "bot", `@${self.name}: ${message}`));
+                }
+
+                return toolText(`Created @${created.name} (id ${created.id}).`);
+              },
+            ),
+            tool(
               "delete_bot",
               "Delete a clone: a clone that you made, or yourself when you are a clone and the operator asked you to in their message. Never do it on your own after a task. It deletes the clone's thread, notes and browser. A bot that the operator made cannot be deleted this way.",
               { bot: z.string().describe("The clone's id or name, or your own.") },
@@ -1408,13 +1507,9 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
-                // Bots find the bots of their project by name, so two of them must not share one.
                 const bots = await Effect.runPromise(repository.list);
                 const nameTaken =
-                  name !== undefined &&
-                  botsInProjectOf(bots, target.id).some(
-                    (bot) => bot.id !== target.id && bot.name.toLowerCase() === name.toLowerCase(),
-                  );
+                  name !== undefined && isNameTaken(bots, target.id, name, target.id);
 
                 if (nameTaken) {
                   return toolText(
