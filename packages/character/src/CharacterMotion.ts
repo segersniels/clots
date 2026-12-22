@@ -27,7 +27,10 @@ export class CharacterMotion implements Animated {
   private readonly pose: CharacterPose;
   private readonly idleBreath: Animation;
 
-  constructor(box: HTMLElement, props: () => MotionProps) {
+  constructor(
+    private readonly box: HTMLElement,
+    props: () => MotionProps,
+  ) {
     const svg = box.querySelector("svg")!;
     this.layers = [...svg.querySelectorAll<SVGGElement>("g[data-grow]")].map((group) => ({
       grow: Number(group.dataset.grow),
@@ -55,6 +58,12 @@ export class CharacterMotion implements Animated {
       delay: -this.pose.phase * 1000,
     });
     this.idleBreath.cancel();
+  }
+
+  /** Draws the resting pose once, for a character that never moves. Such a character needs no layer of its own. */
+  drawStill() {
+    this.box.style.willChange = "";
+    this.draw(performance.now(), false);
   }
 
   /** Stops the idle breath when the character leaves the page. */

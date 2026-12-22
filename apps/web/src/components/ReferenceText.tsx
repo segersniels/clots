@@ -47,7 +47,7 @@ export function ReferenceChip({
       {kind === "skill" && <BoxIcon className="size-3.5 shrink-0 translate-y-0.5" aria-hidden />}
       {bot !== undefined && (
         <span className="translate-y-0.5" aria-hidden>
-          <Character shape={bot.shape} color={bot.color} mood="idle" size={14} />
+          <Character shape={bot.shape} color={bot.color} size={14} still />
         </span>
       )}
       {name}

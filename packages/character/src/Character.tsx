@@ -34,6 +34,7 @@ export function Character({
   gaze,
   hops = 0,
   dimmedOn,
+  still = false,
   className,
 }: {
   shape: CharacterShape;
@@ -51,6 +52,8 @@ export function Character({
    * color but still hides what lies under it, such as the clone connector of a bot row.
    */
   dimmedOn?: string | undefined;
+  /** Keeps the character in its resting pose, for a small one that only shows who someone is. */
+  still?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/[^\w-]/g, "");
@@ -74,15 +77,24 @@ export function Character({
     wake();
   }, [mood, shape, hops, gaze?.x, gaze?.y]);
 
+  // A still character has no motion that follows its shape, so each new shape draws it again.
+  const stillShape = still ? shape : undefined;
+
   useEffect(() => {
     const motion = new CharacterMotion(box.current!, () => props.current);
+    if (stillShape !== undefined) {
+      motion.drawStill();
+
+      return;
+    }
+
     const stop = animate(motion);
 
     return () => {
       stop();
       motion.dispose();
     };
-  }, []);
+  }, [stillShape]);
 
   const circles = (grow: number) =>
     Array.from({ length: CIRCLES }, (_, index) => {

@@ -651,7 +651,7 @@ function OtherBotMessage({
         {parts !== null && showsHeader && (
           <MessageHeader className="justify-end gap-1 px-3.5 leading-4">
             {sender !== undefined && (
-              <Character shape={sender.shape} color={sender.color} mood="idle" size={16} />
+              <Character shape={sender.shape} color={sender.color} size={16} still />
             )}
             <span className="truncate">
               {parts.name}
