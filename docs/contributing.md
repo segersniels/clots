@@ -119,7 +119,7 @@ See [Architecture](./architecture.md) for how these pieces fit together.
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description` in lowercase imperative mood. Valid scopes are package names: `server`, `web`, `desktop`, `mobile`, `sidecar`, `relay`, `website`, `contracts`, `client-runtime`, `character`, `oxlint`.
+- Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): description` in lowercase imperative mood. Valid scopes are package names: `server`, `web`, `desktop`, `mobile`, `sidecar`, `relay`, `demo`, `website`, `contracts`, `client-runtime`, `character`, `oxlint`.
 - Keep one logical change per commit so it is easy to review and revert.
 - Describe *what* changed and *why* in your pull request.
 
@@ -158,6 +158,19 @@ bun run --cwd apps/relay deploy
 ```
 
 The worker reads its Expo access token from the `EXPO_ACCESS_TOKEN` secret (preserved across deploys). Update it with `bunx wrangler secret put EXPO_ACCESS_TOKEN` inside `apps/relay`.
+
+### Turning the demo server on for a review
+
+An app store reviewer has no clots server of their own. The Cloudflare Worker in `apps/demo` gives them one at `demo.clots.app`, with scripted bots that run no AI model. Turn it on only during a review, because it shares the daily request limit of the Cloudflare account with the push relay:
+
+```shell
+bun run --cwd apps/demo on    # before you submit the app
+bun run --cwd apps/demo off   # after the review; this also deletes what visitors changed
+```
+
+Give the reviewer `https://demo.clots.app` as the server address in the review notes. No login is necessary. Each IP address gets its own copy, which resets about 30 minutes after the last change.
+
+Run `bun run --cwd apps/demo start` to try it on your own computer. A new RPC in `packages/contracts` fails the typecheck of `apps/demo` until the demo answers it.
 
 ## Copied code
 

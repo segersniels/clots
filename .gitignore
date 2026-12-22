@@ -21,3 +21,6 @@ apps/desktop/build/clots-speech
 # Git worktrees for parallel work. Each one is a full checkout.
 .worktrees/
 .vercel
+
+# Local state of the Cloudflare workers
+.wrangler/

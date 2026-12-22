@@ -1,0 +1,22 @@
+{
+  "name": "@clots/demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bunx wrangler dev",
+    "on": "bunx wrangler deploy",
+    "off": "bunx wrangler delete",
+    "lint": "oxlint . && bun fmt --check .",
+    "lint:fix": "oxlint . --fix && bun fmt .",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@clots/contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,25 @@
+name = "clots-demo"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+# The address that the App Store review notes give.
+routes = [{ pattern = "demo.clots.app", custom_domain = true }]
+
+# Each visitor, by their IP address, can make this many requests in a minute.
+[[ratelimits]]
+name = "VISITOR_LIMIT"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 120
+period = 60
+
+[[durable_objects.bindings]]
+name = "VISITOR"
+class_name = "Visitor"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Visitor"]

@@ -12,6 +12,17 @@
         "typescript": "catalog:",
       },
     },
+    "apps/demo": {
+      "name": "@clots/demo",
+      "dependencies": {
+        "@clots/contracts": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "apps/desktop": {
       "name": "@clots/desktop",
       "version": "0.1.0",
@@ -443,6 +454,8 @@
     "@clots/client-runtime": ["@clots/client-runtime@workspace:packages/client-runtime"],
 
     "@clots/contracts": ["@clots/contracts@workspace:packages/contracts"],
+
+    "@clots/demo": ["@clots/demo@workspace:apps/demo"],
 
     "@clots/desktop": ["@clots/desktop@workspace:apps/desktop"],
 

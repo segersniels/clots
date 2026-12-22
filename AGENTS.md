@@ -12,6 +12,7 @@ clots is a Bun and Turborepo monorepo that runs Claude Code bots behind a web, d
 | `apps/mobile` | The Expo app for iOS and Android |
 | `apps/sidecar` | The Go proxy for remote access over Tailscale |
 | `apps/relay` | The Cloudflare worker that sends push notifications |
+| `apps/demo` | The Cloudflare worker with the demo server for app store reviews |
 | `packages/contracts` | The Effect Schema types and the RPC group that server and clients share |
 | `packages/client-runtime` | The connection and the client state |
 

@@ -12,6 +12,7 @@ apps/
   mobile/          Expo (React Native) app for iOS and Android
   sidecar/         Go tsnet reverse proxy for Tailscale remote access
   relay/           Cloudflare Worker that forwards mobile push notifications to Expo
+  demo/            Cloudflare Worker with a scripted demo server for app store reviews
   website/         Marketing site (clots.app) and llms.txt
 packages/
   contracts/       Shared Effect Schema domain types and the RPC group
