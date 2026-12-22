@@ -207,11 +207,16 @@ const uniqueName = (wanted: string, bots: ReadonlyArray<StoredBot>) => {
 const pickUnused = <Option>(options: ReadonlyArray<Option>, used: ReadonlyArray<Option>) =>
   options.find((option) => !used.includes(option)) ?? options[used.length % options.length]!;
 
+/** Describes the `muted` field of the tools that make or change a bot. */
+const MUTED_DESCRIPTION =
+  'Whether the bot is muted: the operator hears from it only when it waits for them, not when a turn ends. Set it only when the operator asks, now or in a standing instruction such as "mute the helpers that you make".';
+
 /** What a bot chooses for a teammate that it creates. */
 interface NewTeammate {
   readonly name: string;
   readonly instructions: string;
   readonly model?: BotModel | undefined;
+  readonly muted?: boolean | undefined;
 }
 
 /**
@@ -221,7 +226,7 @@ interface NewTeammate {
 export const createTeammate = (
   repository: BotRepository["Service"],
   creatorId: BotId,
-  { name, instructions, model }: NewTeammate,
+  { name, instructions, model, muted = false }: NewTeammate,
 ) =>
   Effect.gen(function* () {
     // A session keeps the bot as it was at its start, and its project can have changed since.
@@ -250,6 +255,7 @@ export const createTeammate = (
         teammates.map((bot) => bot.shape),
       ),
       projectId: creator.projectId,
+      muted,
       ...(model === undefined ? {} : { model }),
     });
   });
@@ -1128,6 +1134,7 @@ export class BotSessions extends Context.Service<
                   .enum(BotModel.literals)
                   .optional()
                   .describe("The model class. Leave it out unless the operator names one."),
+                muted: z.boolean().optional().describe(MUTED_DESCRIPTION),
                 message: z
                   .string()
                   .trim()
@@ -1481,7 +1488,7 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               "update_bot",
-              "Change the name or the instructions of a clots bot: yourself, or another bot in your project. Do it only when the operator asks for it. The bot gets the change with its next message, after its current work.",
+              "Change the name or the instructions of a clots bot, or mute or unmute it: yourself, or another bot in your project. Do it only when the operator asks for it. The bot gets the change with its next message, after its current work.",
               {
                 bot: z
                   .string()
@@ -1494,8 +1501,9 @@ export class BotSessions extends Context.Service<
                   .describe(
                     "The new instructions, in full: they replace the old ones. They are the bot's part of its system prompt.",
                   ),
+                muted: z.boolean().optional().describe(MUTED_DESCRIPTION),
               },
-              async ({ bot: reference, name, instructions }) => {
+              async ({ bot: reference, name, instructions, muted }) => {
                 const target = await Effect.runPromise(findBot(self.id, reference ?? self.id));
                 if (typeof target === "string") {
                   return toolText(target);
@@ -1507,6 +1515,12 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
+                if (muted !== undefined && target.clonedFrom !== null) {
+                  return toolText(
+                    `@${target.name} is a clone and follows @${target.parentName}. Mute or unmute that bot instead.`,
+                  );
+                }
+
                 const bots = await Effect.runPromise(repository.list);
                 const nameTaken =
                   name !== undefined && isNameTaken(bots, target.id, name, target.id);
@@ -1515,6 +1529,10 @@ export class BotSessions extends Context.Service<
                   return toolText(
                     `Another bot in your project is called ${name} already. Pick another name.`,
                   );
+                }
+
+                if (muted !== undefined) {
+                  await Effect.runPromise(repository.setMuted(target.id, muted));
                 }
 
                 const changes = { name, instructions };
@@ -2045,7 +2063,7 @@ export class BotSessions extends Context.Service<
 
             // The operator did not see the turn end, so the sidebar marks the bot.
             if (runtime.viewers === 0) {
-              yield* repository.setUnread(botId, true);
+              yield* repository.markUnseenTurn(botId);
               needsStatus = true;
             }
 

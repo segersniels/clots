@@ -31,6 +31,16 @@ test("a bot notifies once when it starts to wait for the operator", () => {
   expect(notified(waiting, working)).toEqual([]);
 });
 
+test("a muted bot notifies when it starts to wait, not when a turn ends", () => {
+  const muted = (status: BotSummary["status"], turnEndedAt?: number) => ({
+    ...bot("a", status, turnEndedAt),
+    muted: true,
+  });
+
+  expect(notified([muted("working")], [muted("idle", 1)])).toEqual([]);
+  expect(notified([muted("working")], [muted("waiting")])).toEqual(["a"]);
+});
+
 test("a new bot and a server restart notify nobody", () => {
   expect(notified([], [bot("a", "idle", 1), bot("b", "waiting")])).toEqual([]);
   expect(notified([bot("a", "idle", 1)], [bot("a", "idle")])).toEqual([]);

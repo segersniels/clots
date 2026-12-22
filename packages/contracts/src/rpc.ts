@@ -298,6 +298,12 @@ export class ClotsRpcs extends RpcGroup.make(
     error: BotNotFound,
   }),
 
+  /** Mutes a bot and its clones, or unmutes them. A clone cannot be muted on its own. */
+  Rpc.make("SetBotMuted", {
+    payload: { botId: BotId, muted: Schema.Boolean },
+    error: Schema.Union([BotNotFound, CloneIsReadOnly]),
+  }),
+
   /** Creates a bot with the settings of another bot. The copy starts with an empty thread and no notes. */
   Rpc.make("DuplicateBot", {
     payload: { botId: BotId },

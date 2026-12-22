@@ -222,7 +222,13 @@ test("a bot call goes to the bot's own server", () => {
   void servers.setBotPinned("m1" as BotId, true);
   void servers.setBotPinned("t1" as BotId, true);
 
-  expect(calls).toEqual(['mbp setBotPinned ["m1",true]', 'titus setBotPinned ["t1",true]']);
+  void servers.setBotMuted("m1" as BotId, true);
+
+  expect(calls).toEqual([
+    'mbp setBotPinned ["m1",true]',
+    'titus setBotPinned ["t1",true]',
+    'mbp setBotMuted ["m1",true]',
+  ]);
   expect(servers.serverOfBot("m1" as BotId)?.name).toBe("mbp");
 });
 

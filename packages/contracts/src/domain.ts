@@ -71,6 +71,12 @@ export const BotSummary = Schema.Struct({
   unread: Schema.Boolean,
   /** The operator pinned the bot to the top of the sidebar. It keeps its project. */
   pinned: Schema.Boolean,
+  /**
+   * The operator muted the bot: a turn that ends gives no notification and no unread mark. It still
+   * calls the operator when it waits for them. A clone follows its bot. An older server leaves it out,
+   * and cannot mute.
+   */
+  muted: Schema.optional(Schema.Boolean),
   /** When the bot's last turn ended, in Unix milliseconds. Its work in the background can run on after that. A server restart forgets it. */
   turnEndedAt: Schema.optional(Schema.Number),
 });

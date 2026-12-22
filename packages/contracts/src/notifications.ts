@@ -3,6 +3,7 @@ import type { BotSummary } from "./domain.ts";
 /**
  * Finds the bots that the operator must hear about since the last bot list: a bot whose turn ended,
  * also while its work in the background runs on, and a bot that started to wait for the operator.
+ * A muted bot is heard only when it waits.
  */
 export const botsToNotify = (
   before: ReadonlyArray<BotSummary>,
@@ -19,7 +20,7 @@ export const botsToNotify = (
     const turnEnded = bot.turnEndedAt !== undefined && bot.turnEndedAt !== previous.turnEndedAt;
     const startedWaiting = bot.status === "waiting" && previous.status !== "waiting";
 
-    return turnEnded || startedWaiting;
+    return startedWaiting || (turnEnded && bot.muted !== true);
   });
 
 /**

@@ -123,6 +123,7 @@ export interface StoredBot extends Bot {
   readonly lastMessageAt: number | null;
   readonly unread: boolean;
   readonly pinned: boolean;
+  readonly muted: boolean;
   /** The bot that made this clone. It gets the clone's reports and can delete it. */
   readonly orchestratedBy: BotId | null;
   /** The name of the bot that this clone mirrors. */
@@ -132,15 +133,17 @@ export interface StoredBot extends Bot {
 }
 
 /** A bot as SQLite returns it: the flags are integers. */
-interface BotRow extends Omit<StoredBot, "unread" | "pinned"> {
+interface BotRow extends Omit<StoredBot, "unread" | "pinned" | "muted"> {
   readonly unread: number;
   readonly pinned: number;
+  readonly muted: number;
 }
 
 const toStoredBot = (row: BotRow): StoredBot => ({
   ...row,
   unread: row.unread === 1,
   pinned: row.pinned === 1,
+  muted: row.muted === 1,
 });
 
 /** A message as SQLite returns it: the attachment list is JSON text. */
@@ -157,7 +160,9 @@ const toMessage = (row: MessageRow): Message => ({
 
 /** A new bot, plus the fields that a copy or a clone brings of its own. */
 type NewBotCopy = NewBot &
-  Partial<Pick<Bot, "model" | "projectId" | "clonedFrom"> & Pick<StoredBot, "orchestratedBy">>;
+  Partial<
+    Pick<Bot, "model" | "projectId" | "clonedFrom"> & Pick<StoredBot, "orchestratedBy" | "muted">
+  >;
 
 export class BotRepository extends Context.Service<
   BotRepository,
@@ -169,8 +174,11 @@ export class BotRepository extends Context.Service<
     /** Deletes the bot, its thread, its routines and its notes directory. */
     remove(bot: StoredBot): Effect.Effect<void>;
     setUnread(botId: BotId, unread: boolean): Effect.Effect<void>;
+    /** Marks the bot as unread after a turn that nobody saw. A muted bot, or a clone of one, stays as it is. */
+    markUnseenTurn(botId: BotId): Effect.Effect<void>;
     /** Pins or unpins a bot. A bot that gets pinned goes to the end of the order, after the other pinned bots. */
     setPinned(botId: BotId, pinned: boolean): Effect.Effect<void>;
+    setMuted(botId: BotId, muted: boolean): Effect.Effect<void>;
     setSdkSessionId(botId: BotId, sdkSessionId: string): Effect.Effect<void>;
     setClaudePid(botId: BotId, pid: number | null): Effect.Effect<void>;
     setSyncedUuid(botId: BotId, uuid: string): Effect.Effect<void>;
@@ -229,6 +237,7 @@ export class BotRepository extends Context.Service<
           COALESCE(parent.color, bots.color) AS color,
           COALESCE(parent.shape, bots.shape) AS shape,
           COALESCE(parent.model, bots.model) AS model,
+          COALESCE(parent.muted, bots.muted) AS muted,
           bots.project_id AS projectId,
           bots.cloned_from AS clonedFrom,
           bots.orchestrated_by AS orchestratedBy,
@@ -280,6 +289,7 @@ export class BotRepository extends Context.Service<
         projectId = null,
         clonedFrom = null,
         orchestratedBy = null,
+        muted = false,
       }: NewBotCopy) =>
         Effect.gen(function* () {
           const id = crypto.randomUUID() as BotId;
@@ -288,9 +298,9 @@ export class BotRepository extends Context.Service<
           mkdirSync(workingDirectory, { recursive: true });
 
           yield* sql`
-            INSERT INTO bots (id, name, instructions, color, shape, model, project_id, cloned_from, orchestrated_by, working_directory, browser_stream_port, sort_order, created_at)
+            INSERT INTO bots (id, name, instructions, color, shape, model, project_id, cloned_from, orchestrated_by, muted, working_directory, browser_stream_port, sort_order, created_at)
             SELECT
-              ${id}, ${name}, ${instructions}, ${color}, ${shape}, ${model}, ${projectId}, ${clonedFrom}, ${orchestratedBy}, ${workingDirectory},
+              ${id}, ${name}, ${instructions}, ${color}, ${shape}, ${model}, ${projectId}, ${clonedFrom}, ${orchestratedBy}, ${muted ? 1 : 0}, ${workingDirectory},
               COALESCE(MAX(browser_stream_port) + 1, ${firstBrowserStreamPort(config.port)}),
               COALESCE(MAX(sort_order), 0) + 1,
               ${createdAt}
@@ -321,6 +331,22 @@ export class BotRepository extends Context.Service<
 
       const setUnread = (botId: BotId, unread: boolean) =>
         sql`UPDATE threads SET unread = ${unread ? 1 : 0} WHERE bot_id = ${botId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        );
+
+      const markUnseenTurn = (botId: BotId) =>
+        sql`
+          UPDATE threads SET unread = 1
+          WHERE bot_id = ${botId} AND NOT (
+            SELECT COALESCE(parent.muted, bots.muted) FROM bots
+            LEFT JOIN bots AS parent ON parent.id = bots.cloned_from
+            WHERE bots.id = ${botId}
+          )
+        `.pipe(Effect.asVoid, Effect.orDie);
+
+      const setMuted = (botId: BotId, muted: boolean) =>
+        sql`UPDATE bots SET muted = ${muted ? 1 : 0} WHERE id = ${botId}`.pipe(
           Effect.asVoid,
           Effect.orDie,
         );
@@ -508,6 +534,8 @@ export class BotRepository extends Context.Service<
         remove,
         setUnread,
         setPinned,
+        markUnseenTurn,
+        setMuted,
         update,
         setSdkSessionId,
         setClaudePid,

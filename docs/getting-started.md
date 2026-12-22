@@ -57,6 +57,7 @@ Other shortcuts:
 Right-click a bot in the sidebar to:
 
 - **Mark as unread** / **Mark as read**: unread bots show an indicator dot.
+- **Mute** / **Unmute**: a muted bot gives no notification and no indicator dot when it finishes a reply. It still calls you when it needs you. Its clones follow it.
 - **Pin** / **Unpin**: pin favorite bots to the top of the sidebar while keeping them in their project.
 - **Move to**: move a bot to another project or **Personal**. Its clones move with it (clones cannot be moved independently).
 - **Rename**: rename the bot inline.

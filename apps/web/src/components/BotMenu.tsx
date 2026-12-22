@@ -3,6 +3,8 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   BellDotIcon,
   BellIcon,
+  BellOffIcon,
+  BellRingIcon,
   CheckCheckIcon,
   FolderInputIcon,
   PencilIcon,
@@ -110,6 +112,13 @@ export function BotMenu({
             {bot.pinned ? <PinOffIcon className={ICON} /> : <PinIcon className={ICON} />}
             {bot.pinned ? "Unpin" : "Pin"}
           </ContextMenuItem>
+          {/* A clone follows its bot, and an older server cannot mute. */}
+          {bot.clonedFrom === null && bot.muted !== undefined && (
+            <ContextMenuItem onClick={() => client.setBotMuted(bot.id, !bot.muted)}>
+              {bot.muted ? <BellRingIcon className={ICON} /> : <BellOffIcon className={ICON} />}
+              {bot.muted ? "Unmute" : "Mute"}
+            </ContextMenuItem>
+          )}
 
           {/* A clone stays in the project of its bot. */}
           {bot.clonedFrom === null && (

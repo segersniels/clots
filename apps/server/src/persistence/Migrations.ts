@@ -218,6 +218,13 @@ const peers = Effect.gen(function* () {
   yield* sql`CREATE TABLE peers (url TEXT PRIMARY KEY, created_at INTEGER NOT NULL)`;
 });
 
+const mutes = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // A muted bot calls the operator only when it waits for them.
+  yield* sql`ALTER TABLE bots ADD COLUMN muted INTEGER NOT NULL DEFAULT 0`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -237,5 +244,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0014_pins": pins,
     "0015_push_devices": pushDevices,
     "0016_peers": peers,
+    "0017_mutes": mutes,
   }),
 });

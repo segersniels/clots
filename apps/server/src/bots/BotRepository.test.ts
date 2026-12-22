@@ -444,6 +444,7 @@ test("a bot creates a full teammate in its current project, with a look that no 
           name: "Judge",
           instructions: "",
           model: "fable",
+          muted: true,
         }),
       };
     }).pipe(Effect.orDie),
@@ -457,8 +458,9 @@ test("a bot creates a full teammate in its current project, with a look that no 
     projectId: "site",
     clonedFrom: null,
     orchestratedBy: null,
+    muted: false,
   });
-  expect(strong).toMatchObject({ model: "fable" });
+  expect(strong).toMatchObject({ model: "fable", muted: true });
 
   const looks = [newScout, created, strong].map((bot) =>
     typeof bot === "string" ? bot : bot.color + bot.shape,
@@ -500,4 +502,38 @@ test("a clone cannot create a teammate", async () => {
 
   expect(refused).toBe("A clone cannot create bots. Ask your orchestrator instead.");
   expect(count).toBe(2);
+});
+
+test("an unseen turn leaves a muted bot and its clones read, until the operator unmutes the bot", async () => {
+  const { whileMuted, afterUnmute } = await run(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const scout = yield* bots.create({ ...newScout, muted: true });
+      const clone = yield* bots.create({ ...newScout, name: "Clone", clonedFrom: scout.id });
+      const atlas = yield* bots.create(newAtlas);
+      const endTurns = Effect.forEach([scout, clone, atlas], (bot) => bots.markUnseenTurn(bot.id));
+      const states = Effect.map(bots.list, (list) =>
+        list.map((bot) => [bot.name, bot.muted, bot.unread]),
+      );
+
+      yield* endTurns;
+      const whileMuted = yield* states;
+
+      yield* bots.setMuted(scout.id, false);
+      yield* endTurns;
+
+      return { whileMuted, afterUnmute: yield* states };
+    }),
+  );
+
+  expect(whileMuted).toEqual([
+    ["Scout", true, false],
+    ["Clone", true, false],
+    ["Atlas", false, true],
+  ]);
+  expect(afterUnmute).toEqual([
+    ["Scout", false, true],
+    ["Clone", false, true],
+    ["Atlas", false, true],
+  ]);
 });

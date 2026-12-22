@@ -1158,6 +1158,7 @@ export const makeServers = (options: {
           }
         }),
     setBotPinned: (botId, pinned) => forBot(botId).setBotPinned(botId, pinned),
+    setBotMuted: (botId, muted) => forBot(botId).setBotMuted(botId, muted),
 
     reorderBots: async (botIds) => {
       // The order belongs to this device, so the bots of several servers can mix in a group. Other groups keep theirs.

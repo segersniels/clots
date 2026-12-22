@@ -43,6 +43,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Link, useParams } from "@tanstack/react-router";
 import {
+  BellOffIcon,
   ChevronDownIcon,
   InboxIcon,
   LoaderCircleIcon,
@@ -346,10 +347,19 @@ function BotRow({
                   className="font-medium"
                 />
               ) : (
-                <span
-                  className={`min-w-0 flex-1 truncate ${bot.unread ? "font-semibold" : "font-medium"}`}
-                >
-                  {bot.name}
+                <span className="flex min-w-0 flex-1 items-center">
+                  <span className={`truncate ${bot.unread ? "font-semibold" : "font-medium"}`}>
+                    {bot.name}
+                  </span>
+                  {/* The place of the icon opens and closes, so the name does not jump. */}
+                  <span
+                    role="img"
+                    aria-label="Muted"
+                    aria-hidden={!bot.muted}
+                    className={`flex shrink-0 justify-end overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-[opacity] ${bot.muted ? "w-4.5 opacity-100" : "w-0 opacity-0"}`}
+                  >
+                    <BellOffIcon className="size-3 shrink-0 text-muted-foreground" />
+                  </span>
                 </span>
               )}
               {bot.lastMessageAt !== null && (
@@ -632,6 +642,14 @@ function PinnedTile({ bot }: { bot: BotSummary }) {
         >
           <Character shape={bot.shape} color={bot.color} mood={moodOf(bot)} size={CHARACTER_SIZE} />
           <span className="w-full truncate text-center text-xs">{bot.name}</span>
+          <BellOffIcon
+            role="img"
+            aria-label="Muted"
+            aria-hidden={!bot.muted}
+            className={`absolute top-1.5 left-1.5 size-3 text-muted-foreground transition-[scale,opacity] duration-200 ease-out motion-reduce:scale-100 ${
+              bot.muted ? "scale-100 opacity-100" : "scale-50 opacity-0"
+            }`}
+          />
           {/* The same dot as a row: the bot waits for the operator or has an unread reply. An offline bot shows its icon instead. The tile's `*:opacity-50` beats `opacity-0`, so the dot of an offline bot is also invisible. */}
           <span
             aria-hidden
