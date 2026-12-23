@@ -1,6 +1,5 @@
 import * as Haptics from "expo-haptics";
 import { Pressable } from "react-native";
-import { KeyboardController } from "react-native-keyboard-controller";
 
 import type { BubbleMenuProps } from "./bubble-menu";
 import { NativeMenu } from "./native-menu";
@@ -24,8 +23,6 @@ export function BubbleMenu({ actions, disabled, side, children }: BubbleMenuProp
         disabled={disabled}
         // The system draws a gray band over a bubble that takes the focus of a hardware keyboard.
         focusable={false}
-        // This pressable takes the tap from the thread, which closes the keyboard.
-        onPress={() => void KeyboardController.dismiss()}
       >
         {children}
       </Pressable>

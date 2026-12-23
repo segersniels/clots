@@ -6,6 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, View, type FlatList } from "react-native";
+import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import {
   KeyboardAvoidingView,
   KeyboardController,
@@ -312,6 +313,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     }
   };
 
+  /**
+   * Closes the keyboard on a tap in the messages, and the composer then shrinks. The list does not
+   * do this itself, because it only knows the text fields of React Native, and the composer is a
+   * native view. A tap on a message still does what it does.
+   */
+  const closeKeyboard = useTapGesture({
+    cancelsTouchesInView: false,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(dismissKeyboard);
+    },
+  });
+
   const closeReply = () => {
     field.current?.blur();
     void reply.close({ sent: false });
@@ -349,20 +363,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             />
           )}
           {!offlineEmpty && !empty && (
-            /**
-             * A tap in the messages closes the keyboard. The list does not do this itself, because it
-             * only knows the text fields of React Native, and the composer is a native view. This is a
-             * press and no gesture, because the menu of a bubble on iOS stops a gesture around it.
-             */
-            <Pressable
-              accessible={false}
-              android_disableSound
-              focusable={false}
-              onPress={dismissKeyboard}
-              // A long press opens the menu of a bubble, so it must not count as a tap.
-              onLongPress={() => {}}
-              style={{ flex: 1 }}
-            >
+            <GestureDetector gesture={closeKeyboard}>
               <Animated.FlatList
                 ref={list}
                 inverted
@@ -410,7 +411,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 keyboardDismissMode="interactive"
                 contentContainerClassName="gap-1 px-5 py-3"
               />
-            </Pressable>
+            </GestureDetector>
           )}
         </KeyboardAvoidingView>
       </BlurTarget>
