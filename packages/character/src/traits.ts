@@ -182,6 +182,7 @@ export const CHARACTER_COLORS = [
   "purple",
   "pink",
   "gray",
+  "white",
 ] as const;
 export type CharacterColor = (typeof CHARACTER_COLORS)[number];
 
@@ -196,4 +197,6 @@ export const COLOR_HEX: Record<CharacterColor, string> = {
   purple: "#8b5cf6",
   pink: "#ec4899",
   gray: "#737373",
+  // Not pure white, so it shows on the light background too.
+  white: "#e6e6f0",
 };
