@@ -7,8 +7,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HeaderBlur } from "@/components/ui/header-blur";
 import { VariableBlur } from "@/components/ui/variable-blur";
 import { useCssVariable } from "@/hooks/use-css-variable";
-import { useStore } from "@/hooks/use-store";
-import { appFocused } from "@/utils/app-focus";
 import { translucent } from "@/utils/translucent";
 
 /** How far the fade reaches under the header. */
@@ -51,7 +49,6 @@ export function TopFade({
   const background = useCssVariable("--background");
   const headerHeight = useHeaderHeight();
   const { top } = useSafeAreaInsets();
-  const focused = useStore(appFocused);
 
   // Android blurs the content behind the header in bands, as the iOS blur below does in one view.
   if (blurTarget && behindHeader && process.env.EXPO_OS === "android") {
@@ -85,8 +82,6 @@ export function TopFade({
   if (process.env.EXPO_OS === "ios" && behindHeader) {
     return (
       <View
-        // iOS rebuilds the blur's own filters when the app comes back, which drops the variable blur. A new view applies it again.
-        key={focused ? "focused" : "away"}
         pointerEvents="none"
         style={{
           position: "absolute",
