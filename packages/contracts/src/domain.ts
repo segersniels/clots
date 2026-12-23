@@ -1,5 +1,5 @@
 import { CHARACTER_COLORS, CHARACTER_SHAPES } from "@clots/character/traits";
-import { Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 export const BotId = Schema.String.pipe(Schema.brand("BotId"));
 export type BotId = typeof BotId.Type;
@@ -11,6 +11,14 @@ export type BotStatus = typeof BotStatus.Type;
 /** The colors that a bot character can have. */
 export const BotColor = Schema.Literals(CHARACTER_COLORS);
 export type BotColor = typeof BotColor.Type;
+
+/**
+ * The color of a bot that a server sends. A newer server can have a color that this client does not
+ * know. That bot shows as gray, because a failed decode would leave out the whole bot list.
+ */
+const ReceivedBotColor = BotColor.pipe(
+  Schema.catchDecoding(() => Effect.succeed(Option.some("gray" as const))),
+);
 
 /** The shapes that a bot character can have. */
 export const BotShape = Schema.Literals(CHARACTER_SHAPES);
@@ -48,7 +56,7 @@ export const Bot = Schema.Struct({
   id: BotId,
   name: Schema.String,
   instructions: Schema.String,
-  color: BotColor,
+  color: ReceivedBotColor,
   shape: BotShape,
   model: BotModel,
   projectId: Schema.NullOr(Schema.String),
@@ -196,7 +204,7 @@ export type Handoff = typeof Handoff.Type;
 export const LoginSource = Schema.Struct({
   botId: BotId,
   name: Schema.String,
-  color: BotColor,
+  color: ReceivedBotColor,
   shape: BotShape,
   /** The time of its latest cookie change on the site. */
   updatedAt: Schema.Number,

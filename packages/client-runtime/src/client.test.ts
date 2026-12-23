@@ -38,7 +38,7 @@ interface RecordedUpload {
 }
 
 /** Starts a lightweight test server speaking the clots `/rpc` JSON protocol and `POST /attachments/:botId`. */
-const startMockServer = (serverInfo: ServerInfo) => {
+const startMockServer = (serverInfo: ServerInfo, bots: ReadonlyArray<unknown> = []) => {
   const uploads: Array<RecordedUpload> = [];
   const sends: Array<RecordedSend> = [];
 
@@ -88,6 +88,12 @@ const startMockServer = (serverInfo: ServerInfo) => {
               values: [serverInfo],
             }),
           );
+
+          return;
+        }
+
+        if (message._tag === "Request" && message.tag === "WatchBots") {
+          ws.send(JSON.stringify({ _tag: "Chunk", requestId: message.id, values: [bots] }));
 
           return;
         }
@@ -478,5 +484,43 @@ test("visibility handler skips resubscribe on short switches while connected, an
     unsubscribe();
   } finally {
     await client.dispose();
+  }
+});
+
+test("a bot in a color that this client does not know shows as gray, and the other bots stay", async () => {
+  const bot = {
+    id: "bot-1",
+    name: "Lead",
+    instructions: "",
+    color: "white",
+    shape: "drop",
+    model: "opus",
+    projectId: null,
+    clonedFrom: null,
+    createdAt: 0,
+    status: "idle",
+    statusLine: "",
+    lastMessageAt: null,
+    unread: false,
+    pinned: false,
+  };
+  const server = startMockServer({ name: "newer", links: [] }, [
+    bot,
+    { ...bot, id: "bot-2", color: "a color of a later version" },
+  ]);
+  const client = makeClotsClient(server.origin);
+
+  try {
+    const stop = client.bots.subscribe(() => {});
+    for (let tries = 0; tries < 100 && client.bots.get().length === 0; tries += 1) {
+      await Bun.sleep(10);
+    }
+
+    stop();
+
+    expect(client.bots.get().map(({ color }) => color)).toEqual(["white", "gray"]);
+  } finally {
+    await client.dispose();
+    server.stop();
   }
 });
