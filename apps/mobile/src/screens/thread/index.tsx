@@ -70,7 +70,7 @@ interface SentMessage {
 /** The space between the dock and the keyboard or the edge of the screen, and between the dock and the newest message. */
 const DOCK_GAP = 8;
 
-/** The height of the fade above the dock, as in the web client. */
+/** The height over which the messages fade out behind the message field, or above the task line. */
 const DOCK_FADE = 24;
 
 /** How far from the newest message the thread is before the button that goes back there shows. */
@@ -106,8 +106,8 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const cardRoom = cardSlotHeight > 0 ? cardSlotHeight + DOCK_GAP : 0;
   const roomOverField = taskRoom + cardRoom;
   const listInset = dockHeight + roomOverField + DOCK_GAP;
-  // A little background stays above the task line, so the fading messages do not touch it.
-  const dockCover = taskRoom > 0 ? dockHeight + taskRoom + DOCK_GAP / 2 : dockHeight;
+  // The messages go behind the message field and fade out there. The task line has no surface, so they fade out above it.
+  const dockCover = taskRoom > 0 ? dockHeight + taskRoom + DOCK_GAP / 2 + DOCK_FADE : dockHeight;
   const animatedRoom = useSharedValue(0);
   const animatedRoomStyle = useAnimatedStyle(() => ({ paddingBottom: animatedRoom.get() }));
 
@@ -163,7 +163,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     }
   });
 
-  /** The fade above the dock shows only while older messages are in view: the newest message rests clear of the dock. */
+  /** The fade at the dock shows only while older messages are in view: the newest message rests clear of the dock. */
   const dockFadeStyle = useAnimatedStyle(() => ({
     opacity: withTiming(awayFromNewest.get(), {
       duration: 150,
@@ -451,17 +451,17 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         offset={{ closed: 0, opened: insets.bottom }}
         style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
       >
-        {/* The messages scroll under the dock. They fade out above it, and no text shows around the message field or behind the task line. */}
+        {/* The messages scroll under the dock. No text shows below the message field or behind the task line. */}
         <Animated.View
           pointerEvents="none"
           style={[
-            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockCover + DOCK_FADE },
+            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockCover },
             dockFadeStyle,
           ]}
         >
           <LinearGradient
             colors={[translucent(background, 0), background, background]}
-            locations={[0, DOCK_FADE / (dockCover + DOCK_FADE), 1]}
+            locations={[0, DOCK_FADE / Math.max(dockCover, DOCK_FADE), 1]}
             style={{ flex: 1 }}
           />
         </Animated.View>
