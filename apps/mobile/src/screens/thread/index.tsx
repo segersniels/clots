@@ -455,13 +455,20 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         <Animated.View
           pointerEvents="none"
           style={[
-            { position: "absolute", right: 0, bottom: 0, left: 0, height: dockCover },
+            // It reaches past the edge of the screen, because rounding can leave a strip of the messages there.
+            {
+              position: "absolute",
+              right: 0,
+              bottom: -DOCK_GAP,
+              left: 0,
+              height: dockCover + DOCK_GAP,
+            },
             dockFadeStyle,
           ]}
         >
           <LinearGradient
             colors={[translucent(background, 0), background, background]}
-            locations={[0, DOCK_FADE / Math.max(dockCover, DOCK_FADE), 1]}
+            locations={[0, DOCK_FADE / Math.max(dockCover + DOCK_GAP, DOCK_FADE), 1]}
             style={{ flex: 1 }}
           />
         </Animated.View>
