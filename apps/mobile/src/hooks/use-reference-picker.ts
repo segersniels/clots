@@ -3,6 +3,7 @@ import {
   knownNames,
   matchItems,
   mentionableBots,
+  botsByMention,
   type KnownNames,
   type ReferenceKind,
 } from "@clots/client-runtime";
@@ -19,8 +20,8 @@ export interface PickerItem {
   readonly name: string;
   readonly description: string;
   readonly bot?: BotSummary;
-  /** Follows the reference in the text, to tell apart bots with the same name. */
-  readonly suffix?: string;
+  /** The name in the text, when it is not the listed name, such as `Engineer (Site)`. */
+  readonly mention?: string;
 }
 
 /** The caret or the selected part of a text. */
@@ -82,10 +83,10 @@ export function useReferencePicker({
 
   const source: ReadonlyArray<PickerItem> =
     kind === "bot"
-      ? mentionableBots(bots, projects, botId, projectId).map((mention) => ({
-          ...mention,
-          id: mention.bot.id,
-          name: mention.bot.name,
+      ? mentionableBots(bots, projects, botId, projectId).map((item) => ({
+          ...item,
+          id: item.bot.id,
+          name: item.bot.name,
         }))
       : (skills ?? []).map((skill) => ({ ...skill, id: skill.name }));
   const items = query === null ? [] : matchItems(source, query.query).slice(0, MAX_LISTED_ITEMS);
@@ -95,7 +96,7 @@ export function useReferencePicker({
       return;
     }
 
-    const reference = `${kind === "bot" ? "@" : "/"}${item.name}${item.suffix ?? ""} `;
+    const reference = `${kind === "bot" ? "@" : "/"}${item.mention ?? item.name} `;
     const position = query.start + reference.length;
 
     void Haptics.selectionAsync();
@@ -103,6 +104,8 @@ export function useReferencePicker({
     setCaret(position);
     setCaretAfterPick(position);
   };
+
+  const mentionedBots = botsByMention(bots, projects, projectId);
 
   let emptyText = "No skill matches.";
   if (kind === "bot") {
@@ -133,9 +136,9 @@ export function useReferencePicker({
       },
       known: knownNames(
         (skills ?? []).map((skill) => skill.name),
-        bots.map((bot) => bot.name),
+        mentionedBots.map((bot) => bot.name),
       ),
-      bots,
+      bots: mentionedBots,
     },
   };
 }

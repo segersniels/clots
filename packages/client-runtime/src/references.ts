@@ -70,12 +70,27 @@ export const matchItems = <T extends { readonly name: string; readonly descripti
   return [...startsWith, ...contains];
 };
 
+type ProjectName = Pick<Project, "id" | "name">;
+
+const projectNameOf = (bot: BotSummary, projects: ReadonlyArray<ProjectName>) =>
+  projects.find(({ id }) => id === bot.projectId)?.name ?? "Personal";
+
+/** Names a bot in a mention. The project follows a name that a bot of another project has too, such as `Engineer (Site)`. */
+const mentionName = (
+  bot: BotSummary,
+  bots: ReadonlyArray<BotSummary>,
+  projects: ReadonlyArray<ProjectName>,
+) =>
+  bots.some((other) => other.name === bot.name && other.projectId !== bot.projectId)
+    ? `${bot.name} (${projectNameOf(bot, projects)})`
+    : bot.name;
+
 /** A bot that a text can mention, as the picker lists it. */
 export interface MentionableBot {
   readonly bot: BotSummary;
   readonly description: string;
-  /** Follows the mention when another listed bot has the same name, such as ` (Site)`. The bot reads there which one is meant. */
-  readonly suffix: string;
+  /** The name that goes into the text after the `@`. */
+  readonly mention: string;
 }
 
 /**
@@ -85,7 +100,7 @@ export interface MentionableBot {
  */
 export const mentionableBots = (
   bots: ReadonlyArray<BotSummary>,
-  projects: ReadonlyArray<Pick<Project, "id" | "name">>,
+  projects: ReadonlyArray<ProjectName>,
   botId: BotId | null,
   projectId: string | null,
 ): ReadonlyArray<MentionableBot> => {
@@ -93,20 +108,34 @@ export const mentionableBots = (
   if (projectId !== null) {
     return others
       .filter((bot) => bot.projectId === projectId)
-      .map((bot) => ({ bot, description: bot.statusLine, suffix: "" }));
+      .map((bot) => ({ bot, description: bot.statusLine, mention: bot.name }));
   }
 
-  return others.map((bot) => {
-    const project = projects.find(({ id }) => id === bot.projectId)?.name ?? "Personal";
-    const sharesName = others.some((other) => other.id !== bot.id && other.name === bot.name);
-
-    return {
-      bot,
-      description: `${project} · ${bot.statusLine}`,
-      suffix: sharesName ? ` (${project})` : "",
-    };
-  });
+  return others.map((bot) => ({
+    bot,
+    description: `${projectNameOf(bot, projects)} · ${bot.statusLine}`,
+    mention: mentionName(bot, bots, projects),
+  }));
 };
+
+/**
+ * Lists the bots by the names that a mention can have, so that a chip finds the character of its bot
+ * by the name. A shared name alone means the bot of the thread's own project, so those bots come
+ * first. With the project, such as `Engineer (Site)`, it means the bot of that project.
+ */
+export const botsByMention = (
+  bots: ReadonlyArray<BotSummary>,
+  projects: ReadonlyArray<ProjectName>,
+  projectId: string | null,
+): ReadonlyArray<BotSummary> => [
+  ...bots.filter((bot) => bot.projectId === projectId),
+  ...bots.filter((bot) => bot.projectId !== projectId),
+  ...bots.flatMap((bot) => {
+    const name = mentionName(bot, bots, projects);
+
+    return name === bot.name ? [] : [{ ...bot, name }];
+  }),
+];
 
 /** Marks inline code that stands for a chip. The parser never reads a chip's own text, which can hold markdown characters. */
 export const CHIP_MARK = "\uE000";

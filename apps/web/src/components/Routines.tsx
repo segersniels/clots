@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 
 import { client, useStore } from "../client.ts";
-import { knownNames, type KnownNames } from "@clots/client-runtime";
+import { botsByMention, knownNames, type KnownNames } from "@clots/client-runtime";
 import {
   CUSTOM_SCHEDULE,
   DEFAULT_SCHEDULE,
@@ -275,6 +275,7 @@ function RoutineForm({
 function RoutineRow({
   schedule,
   known,
+  mentionedBots,
   removing,
   readOnly,
   onEdit,
@@ -282,13 +283,12 @@ function RoutineRow({
 }: {
   schedule: Schedule;
   known: KnownNames;
+  mentionedBots: ReadonlyArray<BotSummary>;
   removing: boolean;
   readOnly: boolean;
   onEdit: () => void;
   onRemove: () => void;
 }) {
-  const bots = useStore(client.bots);
-
   // The next run comes first, so the narrow pane cuts off the rule and not the next run.
   const rule = scheduleRule(schedule.cron);
   const when = schedule.paused
@@ -322,7 +322,7 @@ function RoutineRow({
         title={schedule.prompt}
         className={`col-start-2 truncate transition-opacity ${schedule.paused ? "opacity-50" : ""}`}
       >
-        <ReferenceText text={schedule.prompt} known={known} bots={bots} />
+        <ReferenceText text={schedule.prompt} known={known} bots={mentionedBots} />
       </span>
       <span className="col-start-2 row-start-2 truncate text-[0.8125rem] text-muted-foreground tabular-nums">
         {when}
@@ -339,9 +339,11 @@ export function Routines({ bot }: { bot: BotSummary }) {
   const schedules = useStore(client.schedules(bot.id));
   const skills = useStore(client.skills(bot.id));
   const bots = useStore(client.bots);
+  const projects = useStore(client.projects);
+  const mentionedBots = botsByMention(bots, projects, bot.projectId);
   const known = knownNames(
     skills.map((skill) => skill.name),
-    bots.map((other) => other.name),
+    mentionedBots.map((other) => other.name),
   );
   const [editing, setEditing] = useState<{ schedule: Schedule | undefined; round: number } | null>(
     null,
@@ -390,6 +392,7 @@ export function Routines({ bot }: { bot: BotSummary }) {
               key={schedule.id}
               schedule={schedule}
               known={known}
+              mentionedBots={mentionedBots}
               removing={removing.has(schedule.id)}
               readOnly={isClone}
               onEdit={() => openEditor(schedule)}

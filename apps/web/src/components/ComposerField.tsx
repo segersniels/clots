@@ -1,5 +1,5 @@
 import { Character } from "@clots/character";
-import type { BotId } from "@clots/contracts";
+import type { BotId, BotSummary } from "@clots/contracts";
 import {
   mergeAttributes,
   Node,
@@ -18,7 +18,7 @@ import {
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { BoxIcon } from "lucide-react";
-import { useImperativeHandle, useState, type Ref } from "react";
+import { createContext, use, useImperativeHandle, useState, type Ref } from "react";
 
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
@@ -29,6 +29,7 @@ import {
   findReferenceQuery,
   knownNames,
   matchItems,
+  botsByMention,
   mentionableBots,
   pullRequestChipOf,
   splitReferences,
@@ -68,10 +69,13 @@ interface ReferenceAttributes {
 const referenceText = ({ kind, name }: ReferenceAttributes) =>
   `${kind === "skill" ? "/" : "@"}${name}`;
 
+/** The bots by the names that a mention can have. The chips in the field find their character in it. */
+const MentionedBots = createContext<ReadonlyArray<BotSummary>>([]);
+
 /** Draws a reference in the field as the same chip that a sent message shows. */
 function ReferenceNodeView({ node }: NodeViewProps) {
   const { kind, name } = node.attrs as { kind: ReferenceKind; name: string };
-  const bot = useStore(client.bots).find((candidate) => kind === "bot" && candidate.name === name);
+  const bot = use(MentionedBots).find((candidate) => kind === "bot" && candidate.name === name);
 
   return (
     <NodeViewWrapper as="span" contentEditable={false}>
@@ -418,9 +422,10 @@ export function ComposerField({
   const projectId = bots.find((bot) => bot.id === botId)?.projectId ?? null;
   const projects = useStore(client.projects);
   const mentionable = mentionableBots(bots, projects, botId, projectId);
+  const mentionedBots = botsByMention(bots, projects, projectId);
   const known = knownNames(
     skills.map((skill) => skill.name),
-    mentionable.map(({ bot }) => bot.name),
+    mentionable.map(({ mention }) => mention),
   );
 
   const [query, setQuery] = useState<ReturnType<typeof queryAt>>(null);
@@ -434,11 +439,11 @@ export function ComposerField({
     id: skill.name,
     icon: <BoxIcon className="text-skill" />,
   }));
-  const botItems = mentionable.map(({ bot, description, suffix }) => ({
+  const botItems = mentionable.map(({ bot, description, mention }) => ({
     id: bot.id,
     name: bot.name,
     description,
-    suffix,
+    mention,
     icon: <Character shape={bot.shape} color={bot.color} mood="idle" size={16} />,
   }));
   const pickerSource: ReadonlyArray<PickerItem> = query?.kind === "bot" ? botItems : skillItems;
@@ -526,7 +531,7 @@ export function ComposerField({
   // Skills load after the field opens, so a known reference in the first text becomes a chip once they are there.
   const knownKey = [
     ...skills.map((skill) => skill.name),
-    ...mentionable.map(({ bot }) => bot.name),
+    ...mentionable.map(({ mention }) => mention),
   ].join("\n");
 
   useImperativeHandle(ref, () => ({
@@ -583,8 +588,8 @@ export function ComposerField({
       .chain()
       .focus()
       .insertContentAt({ from: query.from, to: query.to }, [
-        { type: "reference", attrs: { kind: query.kind, name: item.name } },
-        { type: "text", text: `${item.suffix ?? ""} ` },
+        { type: "reference", attrs: { kind: query.kind, name: item.mention ?? item.name } },
+        { type: "text", text: " " },
       ])
       .run();
   };
@@ -709,7 +714,9 @@ export function ComposerField({
         onHover={setActiveItem}
         className={pickerClassName}
       />
-      <EditorContent editor={editor} className={className} />
+      <MentionedBots value={mentionedBots}>
+        <EditorContent editor={editor} className={className} />
+      </MentionedBots>
       {/* useEditor can swap its editor for a new one after the field mounts, so each editor gets its own run. */}
       {editor !== null && (
         <KnownReferences

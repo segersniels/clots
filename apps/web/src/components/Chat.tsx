@@ -55,7 +55,7 @@ import { PullRequestRow } from "./PullRequestRow.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
 import { MessageAttachments } from "./MessageAttachments.tsx";
-import { knownNames, type KnownNames } from "@clots/client-runtime";
+import { botsByMention, knownNames, type KnownNames } from "@clots/client-runtime";
 
 /** The text of the thread's bubbles: a tighter line height than the shadcn default. */
 export const BUBBLE = "text-sm leading-normal";
@@ -978,23 +978,25 @@ export function Chat({
 
   const skills = useStore(client.skills(botId));
   const bots = useStore(client.bots);
+  const projects = useStore(client.projects);
   const bot = bots.find((candidate) => candidate.id === botId);
   /**
    * The names and characters that the chips in the messages show. The bot summaries change with
    * every message and status, so the references change only when a name or a character does. The
    * messages then stay as they are while a bot works.
    */
+  const mentionedBots = botsByMention(bots, projects, bot?.projectId ?? null);
   const referencesKey = JSON.stringify([
     skills.map((skill) => skill.name),
-    bots.map((bot) => [bot.name, bot.shape, bot.color]),
+    mentionedBots.map((bot) => [bot.name, bot.shape, bot.color]),
   ]);
   const currentReferences = () => ({
     key: referencesKey,
     known: knownNames(
       skills.map((skill) => skill.name),
-      bots.map((bot) => bot.name),
+      mentionedBots.map((bot) => bot.name),
     ),
-    bots,
+    bots: mentionedBots,
   });
   const [references, setReferences] = useState(currentReferences);
   if (references.key !== referencesKey) {

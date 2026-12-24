@@ -1,4 +1,5 @@
 import {
+  botsByMention,
   knownNames,
   newestReceipt,
   replyTargetOf,
@@ -90,12 +91,13 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const skills = useStore(client.skills(bot.id));
   const bots = useStore(client.bots);
   const projects = useStore(client.projects);
+  const mentionedBots = botsByMention(bots, projects, bot.projectId);
   const references = {
     known: knownNames(
       skills.map((skill) => skill.name),
-      bots.map((other) => other.name),
+      mentionedBots.map((other) => other.name),
     ),
-    bots,
+    bots: mentionedBots,
   };
   const botServer = useBotServer(bot.id);
   const field = useRef<ReferenceFieldHandle>(null);

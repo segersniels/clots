@@ -2,6 +2,7 @@ import type { BotId, BotSummary } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
 import {
+  botsByMention,
   CHIP_MARK,
   knownNames,
   mentionableBots,
@@ -51,7 +52,7 @@ test("a Personal bot can mention the bots of all projects, and a shared name get
   ];
   const listed = (botId: string, projectId: string | null) =>
     mentionableBots(bots, projects, botId as BotId, projectId).map(
-      ({ bot: { name }, suffix, description }) => `@${name}${suffix} | ${description}`,
+      ({ mention, description }) => `@${mention} | ${description}`,
     );
 
   expect(listed("helper", null)).toEqual([
@@ -60,4 +61,22 @@ test("a Personal bot can mention the bots of all projects, and a shared name get
     "@Writer | Blog · Ready",
   ]);
   expect(listed("blog-writer", "blog")).toEqual(["@Engineer | Ready"]);
+
+  const mentioned = (text: string, projectId: string | null) => {
+    const named = botsByMention(bots, projects, projectId);
+    const names = knownNames(
+      [],
+      named.map((each) => each.name),
+    );
+
+    return splitReferences(text, names)
+      .flatMap((part) => part.reference ?? [])
+      .map((reference) => named.find((each) => each.name === reference.name)?.id as string);
+  };
+
+  expect(mentioned("Ask @Engineer (Blog) and @Engineer (Site)", null)).toEqual([
+    "blog-engineer",
+    "site-engineer",
+  ]);
+  expect(mentioned("Ask @Engineer", "blog")).toEqual(["blog-engineer"]);
 });

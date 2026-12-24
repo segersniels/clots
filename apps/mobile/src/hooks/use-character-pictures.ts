@@ -13,8 +13,8 @@ let drawings: ReadonlyMap<string, string> = new Map();
 const listeners = new Set<() => void>();
 
 /**
- * Draws the character of each bot as a picture. Gives the pictures by the name of the bot. A bot
- * has no picture until its drawing is ready.
+ * Draws the character of each bot as a picture. Gives the pictures by the name of the bot. The
+ * first bot with a name wins. A bot has no picture until its drawing is ready.
  */
 export function useCharacterPictures(bots: ReadonlyArray<BotSummary>) {
   const subscribe = (onDrawn: () => void) => {
@@ -43,7 +43,7 @@ export function useCharacterPictures(bots: ReadonlyArray<BotSummary>) {
 
   for (const bot of bots) {
     const picture = drawn.get(`${bot.shape}:${bot.color}`);
-    if (picture !== undefined) {
+    if (picture !== undefined && !pictures.has(bot.name)) {
       pictures.set(bot.name, picture);
     }
   }

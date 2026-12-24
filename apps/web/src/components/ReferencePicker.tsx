@@ -9,8 +9,8 @@ export interface PickerItem {
   readonly name: string;
   readonly description: string;
   readonly icon: ReactNode;
-  /** Follows the reference in the text, to tell apart bots with the same name. */
-  readonly suffix?: string;
+  /** The name in the text, when it is not the listed name, such as `Engineer (Site)`. */
+  readonly mention?: string;
 }
 
 /** Scrolls the active row into view when it becomes the active row. */
