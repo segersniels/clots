@@ -63,7 +63,7 @@ export function ReferencePicker({ picker }: { picker: ReferencePickerState }) {
         )}
         {shown.items.map((item) => (
           <Pressable
-            key={item.name}
+            key={item.id}
             accessibilityRole="button"
             onPress={() => picker.pick(item)}
             className="min-h-11 flex-row items-center gap-2 rounded-[14px] px-2.5 active:bg-accent"

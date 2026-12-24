@@ -130,10 +130,10 @@ clots copies only the cookies and site data for that single domain and reloads t
 
 ## Bots working together
 
-Bots in the same project can collaborate (bots under **Personal** form their own group, and bots cannot reach bots in other projects):
+Bots in the same project can collaborate. A bot under **Personal** can also read and message the bots of all your projects, so it can keep an overview for you. A project bot cannot reach Personal or other projects.
 
-- **Messaging**: a bot can list the other bots in its project, read their threads, and send them messages. Mention a bot with `@` to refer to it clearly. Sending a message starts a turn in the other bot's thread, where its reply stays.
-- **Cloning**: a bot can clone any bot in its project to split work in parallel (for example, one clone per pull request). Clones appear nested under their parent bot in the sidebar, inherit its instructions, skills, character, model, and browser logins, and report back when finished.
+- **Messaging**: a bot can list the other bots that it reaches, read their threads, and send them messages. Mention a bot with `@` to refer to it clearly. Sending a message starts a turn in the other bot's thread, where its reply stays.
+- **Cloning**: a bot, also one under **Personal**, can clone any bot in its own project to split work in parallel (for example, one clone per pull request). Clones appear nested under their parent bot in the sidebar, inherit its instructions, skills, character, model, and browser logins, and report back when finished.
   - A bot can have up to **10 clones**. Clones cannot create further clones.
   - The bot that created a clone can delete it. A clone will only delete itself if you explicitly ask it to.
 

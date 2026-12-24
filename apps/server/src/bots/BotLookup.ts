@@ -8,56 +8,71 @@ interface ReachableBot {
   readonly projectName: string | null;
 }
 
-/**
- * Lists the bots that a bot reaches with the clots tools: those in its project now, and itself.
- * Bots without a project are a group of their own. A linked server's ids are its own, so its bots
- * are reached by the project name instead, Personal with Personal.
- */
+/** Lists the bots of a bot's own project, which it can clone, change and delete: those in its project now, and itself. */
 export const botsInProjectOf = <Bot extends ReachableBot>(
   bots: ReadonlyArray<Bot>,
   callerId: BotId,
-  linkedBots: ReadonlyArray<Bot> = [],
+) => {
+  const caller = bots.find((bot) => bot.id === callerId);
+
+  return caller === undefined ? [] : bots.filter((bot) => bot.projectId === caller.projectId);
+};
+
+/**
+ * Lists the bots that a bot can read and message. A Personal bot helps the operator with everything,
+ * so it reaches the bots of all projects. A project bot reaches only its own project. A linked
+ * server's ids are its own, so its bots are reached by the project name instead.
+ */
+export const reachableBots = <Bot extends ReachableBot>(
+  bots: ReadonlyArray<Bot>,
+  callerId: BotId,
+  linkedBots: ReadonlyArray<Bot>,
 ) => {
   const caller = bots.find((bot) => bot.id === callerId);
   if (caller === undefined) {
     return [];
   }
 
+  if (caller.projectId === null) {
+    return [...bots, ...linkedBots];
+  }
+
   return [
-    ...bots.filter((bot) => bot.projectId === caller.projectId),
+    ...botsInProjectOf(bots, callerId),
     ...linkedBots.filter((bot) => bot.projectName === caller.projectName),
   ];
 };
 
+/** Names the project of a bot for another bot. */
+export const projectLabel = ({ projectName }: Pick<ReachableBot, "projectName">) =>
+  projectName === null ? "no project" : `project ${projectName}`;
+
 /**
- * Finds a bot that the caller reaches, by its id or by its name, which the operator writes as `@Name`.
- * Gives the reason for the caller when the reference does not point to exactly one bot.
+ * Finds a bot in a list, by its id or by its name, which the operator writes as `@Name`. Gives the
+ * reason for the caller when the reference does not point to exactly one bot.
  */
 export const lookUpBot = <Bot extends ReachableBot>(
-  bots: ReadonlyArray<Bot>,
-  callerId: BotId,
+  candidates: ReadonlyArray<Bot>,
   reference: string,
-  linkedBots: ReadonlyArray<Bot> = [],
 ): Bot | string => {
-  const reachable = botsInProjectOf(bots, callerId, linkedBots);
-  const byId = reachable.find((bot) => bot.id === reference);
+  const byId = candidates.find((bot) => bot.id === reference);
 
   if (byId !== undefined) {
     return byId;
   }
 
   const name = reference.replace(/^@/, "").toLowerCase();
-  const [named, ...others] = reachable.filter((bot) => bot.name.toLowerCase() === name);
+  const [named, ...others] = candidates.filter((bot) => bot.name.toLowerCase() === name);
 
   if (named === undefined) {
-    return `No bot in your project has the name or id ${reference}. You reach only the bots of your own project, which list_bots shows.`;
+    return `No bot that you can use here has the name or id ${reference}. You can read and message the bots that list_bots shows. You can clone, change or delete only the bots of your own project.`;
   }
 
-  // The operator can give two bots of a project the same name, and a guess could reach the wrong one.
+  // Bots of one project or of several projects can have the same name, and a guess could reach the wrong one.
   if (others.length > 0) {
-    const ids = [named, ...others].map((bot) => bot.id).join(", ");
+    const ids = [named, ...others].map((bot) => `${bot.id} (${projectLabel(bot)})`).join(", ");
 
-    return `More than one bot in your project is called ${named.name}. Use an id instead: ${ids}.`;
+    return `More than one bot is called ${named.name}. Use an id instead: ${ids}. If you do not know which one the operator means, ask.`;
   }
 
   return named;

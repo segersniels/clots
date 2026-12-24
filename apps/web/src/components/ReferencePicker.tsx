@@ -5,9 +5,12 @@ import { Button } from "@/components/ui/button";
 
 /** One row of the picker: a skill or a bot. */
 export interface PickerItem {
+  readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly icon: ReactNode;
+  /** Follows the reference in the text, to tell apart bots with the same name. */
+  readonly suffix?: string;
 }
 
 /** Scrolls the active row into view when it becomes the active row. */
@@ -53,7 +56,7 @@ export function ReferencePicker({
       )}
       {items.map((item, index) => (
         <Button
-          key={item.name}
+          key={item.id}
           variant="ghost"
           role="option"
           aria-selected={index === activeIndex}

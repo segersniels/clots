@@ -81,7 +81,13 @@ import {
   makeBrowserEnvironment,
 } from "../browser/BrowserEnvironment.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
-import { botsInProjectOf, isNameTaken, lookUpBot } from "./BotLookup.ts";
+import {
+  botsInProjectOf,
+  isNameTaken,
+  lookUpBot,
+  projectLabel,
+  reachableBots,
+} from "./BotLookup.ts";
 import { isAlive, killProcesses, treeOf } from "./ProcessTree.ts";
 import { Peers, type RemoteBot } from "./Peers.ts";
 import {
@@ -809,15 +815,20 @@ export class BotSessions extends Context.Service<
             });
           });
 
-      /** Finds a bot for a clots tool. The list is read anew, because the caller's project can have changed since its session started. */
+      /** Finds a bot of the caller's own project, to clone, change or delete it. The list is read anew, because the caller's project can have changed since its session started. */
       const findBot = (callerId: BotId, reference: string) =>
-        repository.list.pipe(Effect.map((bots) => lookUpBot(bots, callerId, reference)));
+        repository.list.pipe(
+          Effect.map((bots) => lookUpBot(botsInProjectOf(bots, callerId), reference)),
+        );
 
-      /** Finds a bot to read or message: a bot of this server, or one on a linked server in the project with the same name. */
+      /** Finds a bot to read or message, on this server or on a linked one. */
       const findReachableBot = (callerId: BotId, reference: string) =>
         repository.list.pipe(
           Effect.map((bots) =>
-            lookUpBot<StoredBot | RemoteBot>(bots, callerId, reference, peers.bots()),
+            lookUpBot(
+              reachableBots<StoredBot | RemoteBot>(bots, callerId, peers.bots()),
+              reference,
+            ),
           ),
         );
 
@@ -1397,27 +1408,29 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               "list_bots",
-              "List the other clots bots of your project with their id, status, project and Claude Code session.",
+              "List the other clots bots that you can read and message, with their id, status, project and Claude Code session: the bots of your project, or the bots of all projects when you have no project.",
               {},
               async () => {
                 const bots = await Effect.runPromise(repository.list);
-                const reachable = botsInProjectOf<StoredBot | RemoteBot>(
-                  bots,
-                  self.id,
-                  peers.bots(),
-                );
+                const reachable = reachableBots<StoredBot | RemoteBot>(bots, self.id, peers.bots());
                 const describe = (bot: StoredBot | RemoteBot) => {
                   if ("server" in bot) {
                     const status = bot.online ? bot.status : "offline";
 
-                    return [`@${bot.name}`, `id ${bot.id}`, status, `on ${bot.server}`];
+                    return [
+                      `@${bot.name}`,
+                      `id ${bot.id}`,
+                      status,
+                      projectLabel(bot),
+                      `on ${bot.server}`,
+                    ];
                   }
 
                   return [
                     `@${bot.name}`,
                     `id ${bot.id}`,
                     runtimes.get(bot.id)?.live.status ?? "idle",
-                    bot.projectName === null ? "no project" : `project ${bot.projectName}`,
+                    projectLabel(bot),
                     bot.sdkSessionId === null ? "no session yet" : `session ${bot.sdkSessionId}`,
                   ];
                 };
@@ -1425,12 +1438,12 @@ export class BotSessions extends Context.Service<
                   .filter((bot) => bot.id !== self.id)
                   .map((bot) => describe(bot).join(" | "));
 
-                return toolText(lines.join("\n") || "There are no other bots in your project.");
+                return toolText(lines.join("\n") || "There are no other bots that you can reach.");
               },
             ),
             tool(
               "read_bot_thread",
-              "Read the recent messages and the live status of another clots bot of your project, to see what it works on.",
+              "Read the recent messages and the live status of another clots bot that list_bots shows, to see what it works on.",
               {
                 bot: z.string().describe("The bot's id, or its name such as @Engineer."),
                 count: z
@@ -1490,7 +1503,7 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               "send_bot_message",
-              "Send a message to another clots bot of your project. It arrives in that bot's thread and starts its turn. Its answer stays in its own thread: read it later with read_bot_thread.",
+              "Send a message to another clots bot that list_bots shows. It arrives in that bot's thread and starts its turn. Its answer stays in its own thread: read it later with read_bot_thread.",
               {
                 bot: z.string().describe("The bot's id, or its name such as @Engineer."),
                 text: z
@@ -1518,8 +1531,11 @@ export class BotSessions extends Context.Service<
                     return toolText(`Not sent to @${bot.name}: ${delivered.failure}`);
                   }
 
+                  // A project bot cannot message a Personal bot, so its answer stays in its thread.
+                  const canAnswer = bot.projectName === self.projectName;
+
                   return toolText(
-                    `Sent to @${bot.name} on ${bot.server}. Its answer arrives as a message from it.`,
+                    `Sent to @${bot.name} on ${bot.server}. ${canAnswer ? "Its answer arrives as a message from it." : "Read its answer later with read_bot_thread."}`,
                   );
                 }
 
@@ -2407,7 +2423,7 @@ export class BotSessions extends Context.Service<
                * only when it cannot decide.
                */
               permissionMode: "auto",
-              // The clots tools reach only bots of the bot's own project, so the classifier does not judge them.
+              // The clots tools check themselves which bots a bot can reach, so the classifier does not judge them.
               allowedTools: ["mcp__clots"],
               canUseTool: canUseToolFor(runtime),
               mcpServers: { clots: clotsServerFor(runtime, bot) },
@@ -2565,25 +2581,33 @@ export class BotSessions extends Context.Service<
       const mentionNote = (text: string, sender: StoredBot) =>
         repository.list.pipe(
           Effect.map((bots) => {
-            // Bots in other projects can share a name, so a mention reaches only the sender's own project.
-            const mentioned = bots.filter(
-              (bot) =>
-                bot.id !== sender.id &&
-                bot.projectId === sender.projectId &&
-                mentions(text, bot.name),
-            );
+            const mentioned = reachableBots<StoredBot | RemoteBot>(
+              bots,
+              sender.id,
+              peers.bots(),
+            ).filter((bot) => bot.id !== sender.id && mentions(text, bot.name));
 
             if (mentioned.length === 0) {
               return "";
             }
 
-            const lines = mentioned.map((bot) =>
-              bot.sdkSessionId === null
-                ? `- @${bot.name}: bot id ${bot.id}, no Claude Code session yet.`
-                : `- @${bot.name}: bot id ${bot.id}, Claude Code session ${bot.sdkSessionId}, transcript ${transcriptPath(bot, bot.sdkSessionId)}`,
-            );
+            const lines = mentioned.map((bot) => {
+              const who = `- @${bot.name}: bot id ${bot.id}, ${projectLabel(bot)}`;
 
-            return `\n\nMentioned clots bots. Use the clots tools read_bot_thread and send_bot_message to see what a bot does or to message it.\n${lines.join("\n")}`;
+              if ("server" in bot) {
+                return `${who}, on ${bot.server}`;
+              }
+
+              return bot.sdkSessionId === null
+                ? `${who}, no Claude Code session yet.`
+                : `${who}, Claude Code session ${bot.sdkSessionId}, transcript ${transcriptPath(bot, bot.sdkSessionId)}`;
+            });
+            const sharesName = new Set(mentioned.map((bot) => bot.name)).size < mentioned.length;
+            const sharedNameNote = sharesName
+              ? " Some of these bots have the same name: use the id, and ask the operator when the message does not say which project it means."
+              : "";
+
+            return `\n\nMentioned clots bots. Use the clots tools read_bot_thread and send_bot_message to see what a bot does or to message it.${sharedNameNote}\n${lines.join("\n")}`;
           }),
         );
 
@@ -2678,7 +2702,8 @@ export class BotSessions extends Context.Service<
             knownSkills.map((skill) => skill.name),
           );
           const origins: Partial<Record<MessageRole, string>> = {
-            bot: "\n\n(This came from another clots bot. Answer with send_bot_message only when it needs an answer.)",
+            // A project bot cannot message a Personal bot back, so the sender reads the answer in this thread.
+            bot: "\n\n(This came from another clots bot. Answer with send_bot_message only when it needs an answer. When list_bots does not show the sender, answer here: it can read this thread.)",
             // Without this, a bot that gets its routine's prompt can set the routine up again instead of doing it.
             routine:
               "\n\n(This is one of your clots routines firing on its schedule. Do the task now. Do not create, list or change routines unless the task asks.)",

@@ -2,6 +2,9 @@ import {
   MARKDOWN_CODE,
   splitReferences,
   type KnownNames,
+  type BotId,
+  type BotSummary,
+  type Project,
   type ReferenceKind,
 } from "@clots/contracts";
 
@@ -65,6 +68,44 @@ export const matchItems = <T extends { readonly name: string; readonly descripti
   }
 
   return [...startsWith, ...contains];
+};
+
+/** A bot that a text can mention, as the picker lists it. */
+export interface MentionableBot {
+  readonly bot: BotSummary;
+  readonly description: string;
+  /** Follows the mention when another listed bot has the same name, such as ` (Site)`. The bot reads there which one is meant. */
+  readonly suffix: string;
+}
+
+/**
+ * Lists the bots that a text for a bot can mention, by the rule of the server: a Personal bot reaches
+ * the bots of all projects, and a project bot only its own project. The list of a Personal bot names
+ * the project of each bot, because bots of several projects can share a name.
+ */
+export const mentionableBots = (
+  bots: ReadonlyArray<BotSummary>,
+  projects: ReadonlyArray<Pick<Project, "id" | "name">>,
+  botId: BotId | null,
+  projectId: string | null,
+): ReadonlyArray<MentionableBot> => {
+  const others = bots.filter((bot) => bot.id !== botId);
+  if (projectId !== null) {
+    return others
+      .filter((bot) => bot.projectId === projectId)
+      .map((bot) => ({ bot, description: bot.statusLine, suffix: "" }));
+  }
+
+  return others.map((bot) => {
+    const project = projects.find(({ id }) => id === bot.projectId)?.name ?? "Personal";
+    const sharesName = others.some((other) => other.id !== bot.id && other.name === bot.name);
+
+    return {
+      bot,
+      description: `${project} · ${bot.statusLine}`,
+      suffix: sharesName ? ` (${project})` : "",
+    };
+  });
 };
 
 /** Marks inline code that stands for a chip. The parser never reads a chip's own text, which can hold markdown characters. */

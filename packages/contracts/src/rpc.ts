@@ -407,7 +407,7 @@ export class ClotsRpcs extends RpcGroup.make(
   /**
    * Gives a bot a message from a bot on another clots server of the operator, as `send_bot_message`
    * does on one server. `from.server` names the sender's server, so the bot knows where to answer.
-   * Linked servers reach the bots of the project with the same name.
+   * A Personal bot reaches the bots of all projects, and a project bot those of the project with the same name.
    */
   Rpc.make("DeliverBotMessage", {
     payload: {
@@ -416,7 +416,7 @@ export class ClotsRpcs extends RpcGroup.make(
         id: BotId,
         name: Schema.String,
         server: Schema.String,
-        /** The name of the sender's project, or null for Personal. The receiver refuses a bot of another project. */
+        /** The name of the sender's project, or null for Personal. The receiver refuses a project bot of another project. */
         project: Schema.NullOr(Schema.String),
       }),
       text: Schema.String,

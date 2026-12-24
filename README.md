@@ -57,7 +57,7 @@ Each bot has a name, a clot character (it breathes when idle, rolls a droplet wh
 - **Routines**: Schedule recurring prompts (for example, "Morning briefing" every day at 9:00), either in the bot's main thread or in a dedicated clone thread.
 - **Approvals**: Bots run in Claude Code's `auto` permission mode and ask you in chat before running anything the classifier isn't sure about.
 - **Live browser**: Every bot has its own Chrome profile with persistent logins. Watch its screen live, take over for logins or captchas, or share a site login from another bot in the same project.
-- **Teamwork**: Bots in the same project can message each other, read each other's threads, and spin up clones to split work in parallel.
+- **Teamwork**: Bots in the same project can message each other, read each other's threads, and spin up clones to split work in parallel. A personal bot can read and message the bots of every project.
 - **Notifications & search**: Get desktop or mobile notifications when a bot replies or needs you, and search across all bots and message history with `⌘K` / `Ctrl+K`.
 
 ## Documentation

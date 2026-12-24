@@ -29,6 +29,7 @@ import {
   findReferenceQuery,
   knownNames,
   matchItems,
+  mentionableBots,
   pullRequestChipOf,
   splitReferences,
   type KnownNames,
@@ -415,11 +416,11 @@ export function ComposerField({
   const skills = useStore(client.skills(botId));
   const bots = useStore(client.bots);
   const projectId = bots.find((bot) => bot.id === botId)?.projectId ?? null;
-  // A bot mentions only the other bots of its own project, so a bot with the same name in another project stays out.
-  const otherBots = bots.filter((bot) => bot.id !== botId && bot.projectId === projectId);
+  const projects = useStore(client.projects);
+  const mentionable = mentionableBots(bots, projects, botId, projectId);
   const known = knownNames(
     skills.map((skill) => skill.name),
-    otherBots.map((bot) => bot.name),
+    mentionable.map(({ bot }) => bot.name),
   );
 
   const [query, setQuery] = useState<ReturnType<typeof queryAt>>(null);
@@ -430,11 +431,14 @@ export function ComposerField({
 
   const skillItems = skills.map((skill) => ({
     ...skill,
+    id: skill.name,
     icon: <BoxIcon className="text-skill" />,
   }));
-  const botItems = otherBots.map((bot) => ({
+  const botItems = mentionable.map(({ bot, description, suffix }) => ({
+    id: bot.id,
     name: bot.name,
-    description: bot.statusLine,
+    description,
+    suffix,
     icon: <Character shape={bot.shape} color={bot.color} mood="idle" size={16} />,
   }));
   const pickerSource: ReadonlyArray<PickerItem> = query?.kind === "bot" ? botItems : skillItems;
@@ -520,9 +524,10 @@ export function ComposerField({
   });
 
   // Skills load after the field opens, so a known reference in the first text becomes a chip once they are there.
-  const knownKey = [...skills.map((skill) => skill.name), ...otherBots.map((bot) => bot.name)].join(
-    "\n",
-  );
+  const knownKey = [
+    ...skills.map((skill) => skill.name),
+    ...mentionable.map(({ bot }) => bot.name),
+  ].join("\n");
 
   useImperativeHandle(ref, () => ({
     clear: () => editor?.commands.clearContent(true),
@@ -579,7 +584,7 @@ export function ComposerField({
       .focus()
       .insertContentAt({ from: query.from, to: query.to }, [
         { type: "reference", attrs: { kind: query.kind, name: item.name } },
-        { type: "text", text: " " },
+        { type: "text", text: `${item.suffix ?? ""} ` },
       ])
       .run();
   };

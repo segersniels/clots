@@ -410,9 +410,9 @@ export const HandlersLayer = ClotsRpcs.toLayer(
 
       DeliverBotMessage: ({ botId, from, text }) =>
         requireBot(botId).pipe(
-          // A linked server reaches only the bots of the project with the same name, Personal with Personal.
+          // A Personal bot of a linked server reaches each bot here. A project bot reaches only the project with the same name.
           Effect.filterOrFail(
-            (bot) => bot.projectName === from.project,
+            (bot) => from.project === null || bot.projectName === from.project,
             () => new BotNotFound({ botId }),
           ),
           Effect.flatMap((bot) =>

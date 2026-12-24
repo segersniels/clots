@@ -54,6 +54,7 @@ export function RoutineForm({
   schedule: Schedule | undefined;
 }) {
   const bots = useStore(client.bots);
+  const projects = useStore(client.projects);
   const skills = useStore(client.skills(bot.id));
   const muted = useCssVariable("--muted");
   const fieldFill = { backgroundColor: translucent(muted, 0.6) };
@@ -78,6 +79,7 @@ export function RoutineForm({
   const picker = useReferencePicker({
     skills,
     bots,
+    projects,
     botId: bot.id,
     projectId: bot.projectId,
     text: prompt,

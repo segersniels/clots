@@ -147,6 +147,7 @@ function SkillPreviewScene({
           label="Skills"
           items={[
             {
+              id: "preview",
               name: shown.name || NAME_PLACEHOLDER,
               description: shown.when || WHEN_PLACEHOLDER,
               icon: <BoxIcon className="text-skill" />,

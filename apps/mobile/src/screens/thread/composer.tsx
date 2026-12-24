@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES, type BotSummary, type Skill } from "@clots/contracts";
+import { MAX_UPLOAD_BYTES, type BotSummary, type Project, type Skill } from "@clots/contracts";
 import * as DocumentPicker from "expo-document-picker";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -97,6 +97,7 @@ export function Composer({
   bot,
   skills,
   bots,
+  projects,
   working,
   replying,
   field,
@@ -107,6 +108,7 @@ export function Composer({
   bot: BotSummary;
   skills: ReadonlyArray<Skill>;
   bots: ReadonlyArray<BotSummary>;
+  projects: ReadonlyArray<Project>;
   working: boolean;
   /** The operator writes a reply to one message. */
   replying: boolean;
@@ -138,6 +140,7 @@ export function Composer({
   const picker = useReferencePicker({
     skills,
     bots,
+    projects,
     botId: bot.id,
     projectId: bot.projectId,
     text: draft,

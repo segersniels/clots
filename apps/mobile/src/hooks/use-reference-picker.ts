@@ -2,20 +2,25 @@ import {
   findReferenceQuery,
   knownNames,
   matchItems,
+  mentionableBots,
   type KnownNames,
   type ReferenceKind,
 } from "@clots/client-runtime";
-import type { BotId, BotSummary, Skill } from "@clots/contracts";
+import type { BotId, BotSummary, Project, Skill } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { useState } from "react";
+
 /** The most items that the picker lists at once. The operator narrows the list by typing. */
 const MAX_LISTED_ITEMS = 50;
 
 /** One row of the picker: a skill, or a bot with its character. */
 export interface PickerItem {
+  readonly id: string;
   readonly name: string;
   readonly description: string;
   readonly bot?: BotSummary;
+  /** Follows the reference in the text, to tell apart bots with the same name. */
+  readonly suffix?: string;
 }
 
 /** The caret or the selected part of a text. */
@@ -52,6 +57,7 @@ export interface ReferencePickerState {
 export function useReferencePicker({
   skills,
   bots,
+  projects,
   botId,
   projectId,
   text,
@@ -60,6 +66,7 @@ export function useReferencePicker({
   /** The skills of the bot. A field for a bot that does not exist yet has none, and passes `null`. */
   skills: ReadonlyArray<Skill> | null;
   bots: ReadonlyArray<BotSummary>;
+  projects: ReadonlyArray<Project>;
   botId: BotId | null;
   projectId: string | null;
   text: string;
@@ -73,12 +80,14 @@ export function useReferencePicker({
   const query = typed?.kind === "skill" && skills === null ? null : typed;
   const kind = query?.kind ?? "skill";
 
-  // A bot mentions only the other bots of its own project, so a bot with the same name in another project stays out.
-  const otherBots = bots.filter((bot) => bot.id !== botId && bot.projectId === projectId);
   const source: ReadonlyArray<PickerItem> =
     kind === "bot"
-      ? otherBots.map((bot) => ({ name: bot.name, description: bot.statusLine, bot }))
-      : (skills ?? []);
+      ? mentionableBots(bots, projects, botId, projectId).map((mention) => ({
+          ...mention,
+          id: mention.bot.id,
+          name: mention.bot.name,
+        }))
+      : (skills ?? []).map((skill) => ({ ...skill, id: skill.name }));
   const items = query === null ? [] : matchItems(source, query.query).slice(0, MAX_LISTED_ITEMS);
 
   const pick = (item: PickerItem) => {
@@ -86,7 +95,7 @@ export function useReferencePicker({
       return;
     }
 
-    const reference = `${kind === "bot" ? "@" : "/"}${item.name} `;
+    const reference = `${kind === "bot" ? "@" : "/"}${item.name}${item.suffix ?? ""} `;
     const position = query.start + reference.length;
 
     void Haptics.selectionAsync();

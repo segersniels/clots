@@ -89,6 +89,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const thread = useStore(client.thread(bot.id));
   const skills = useStore(client.skills(bot.id));
   const bots = useStore(client.bots);
+  const projects = useStore(client.projects);
   const references = {
     known: knownNames(
       skills.map((skill) => skill.name),
@@ -591,6 +592,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             bot={bot}
             skills={skills}
             bots={bots}
+            projects={projects}
             replying={replying}
             field={field}
             onPickerOpenChange={setPickerOpen}

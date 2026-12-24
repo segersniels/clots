@@ -1,6 +1,13 @@
+import type { BotId, BotSummary } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { CHIP_MARK, knownNames, prepareReferences, splitReferences } from "./references.ts";
+import {
+  CHIP_MARK,
+  knownNames,
+  mentionableBots,
+  prepareReferences,
+  splitReferences,
+} from "./references.ts";
 
 const known = knownNames(["review"], ["Designer"]);
 
@@ -27,4 +34,30 @@ test("a reference in bold or in brackets is a chip, and one in an address or a p
   expect(chips("- **@Mobile Engineer** has 1")).toEqual(["Mobile Engineer"]);
   expect(chips("*@Bob* and (@Bob) and run **/review**")).toEqual(["Bob", "Bob", "review"]);
   expect(chips("mail me@Bob, open ./review or src/review")).toEqual([]);
+});
+
+test("a Personal bot can mention the bots of all projects, and a shared name gets the project", () => {
+  const bot = (id: string, name: string, projectId: string | null) =>
+    ({ id: id as BotId, name, projectId, statusLine: "Ready" }) as BotSummary;
+  const bots = [
+    bot("helper", "Helper", null),
+    bot("site-engineer", "Engineer", "site"),
+    bot("blog-engineer", "Engineer", "blog"),
+    bot("blog-writer", "Writer", "blog"),
+  ];
+  const projects = [
+    { id: "site", name: "Site" },
+    { id: "blog", name: "Blog" },
+  ];
+  const listed = (botId: string, projectId: string | null) =>
+    mentionableBots(bots, projects, botId as BotId, projectId).map(
+      ({ bot: { name }, suffix, description }) => `@${name}${suffix} | ${description}`,
+    );
+
+  expect(listed("helper", null)).toEqual([
+    "@Engineer (Site) | Site · Ready",
+    "@Engineer (Blog) | Blog · Ready",
+    "@Writer | Blog · Ready",
+  ]);
+  expect(listed("blog-writer", "blog")).toEqual(["@Engineer | Ready"]);
 });

@@ -120,45 +120,53 @@ test("only a focused view counts as the operator who looks at the conversation",
   expect(focus).toEqual({ inBackground: false, inFront: true, afterBlur: false });
 });
 
-test("a linked server's bot reaches no bot of another project, and Personal reaches no project bot", async () => {
+test("a linked server's project bot reaches only the project with its name, and its Personal bot reaches all", async () => {
+  const delivered: Array<string> = [];
+
+  // The real sessions would start Claude for an accepted message.
+  const recorder: Partial<BotSessions["Service"]> = {
+    send: (bot, _role, text) => Effect.sync(() => void delivered.push(`${bot.name}: ${text}`)),
+  };
+  const sessions = Layer.succeed(BotSessions, recorder as BotSessions["Service"]);
   const program = Effect.gen(function* () {
     const bots = yield* BotRepository;
     const projects = yield* ProjectRepository;
     const rpc = yield* RpcTest.makeClient(ClotsRpcs);
     const site = yield* projects.create("Site", null);
-    const scout = yield* bots.create({
-      name: "Scout",
-      instructions: "",
-      color: "blue",
-      shape: "drop",
-      projectId: site.id,
-    });
-    const from = (project: string | null) => ({
-      id: scout.id,
-      name: "Writer",
-      server: "mbp",
-      project,
-    });
+    const look = { instructions: "", color: "blue", shape: "drop" } as const;
+    const scout = yield* bots.create({ ...look, name: "Scout", projectId: site.id });
+    const helper = yield* bots.create({ ...look, name: "Helper" });
+    const deliver = (bot: typeof scout, project: string | null) =>
+      rpc.DeliverBotMessage({
+        botId: bot.id,
+        from: { id: scout.id, name: "Writer", server: "mbp", project },
+        text: `from ${project}`,
+      });
 
-    // An accepted message would start a Claude session, so the test checks the refusals only.
-    const fromOtherProject = yield* Effect.flip(
-      rpc.DeliverBotMessage({ botId: scout.id, from: from("Blog"), text: "hi" }),
-    );
-    const fromPersonal = yield* Effect.flip(
-      rpc.DeliverBotMessage({ botId: scout.id, from: from(null), text: "hi" }),
-    );
+    yield* deliver(scout, "Site");
+    yield* deliver(scout, null);
+    yield* deliver(helper, null);
+    const toOtherProject = yield* Effect.flip(deliver(scout, "Blog"));
+    const toPersonal = yield* Effect.flip(deliver(helper, "Site"));
 
-    return [fromOtherProject._tag, fromPersonal._tag];
+    return [toOtherProject._tag, toPersonal._tag];
   });
 
   const refusals = await Effect.runPromise(
     program.pipe(
       Effect.scoped,
-      Effect.provide(HandlersLayer.pipe(Layer.provideMerge(makeServices()))),
+      Effect.provide(
+        HandlersLayer.pipe(Layer.provideMerge(sessions), Layer.provideMerge(makeServices())),
+      ),
     ),
   );
 
   expect(refusals).toEqual(["BotNotFound", "BotNotFound"]);
+  expect(delivered).toEqual([
+    "Scout: @Writer (on mbp): from Site",
+    "Scout: @Writer (on mbp): from null",
+    "Helper: @Writer (on mbp): from null",
+  ]);
 });
 
 test("a project name is stored without spaces around it, so same-name projects merge", async () => {

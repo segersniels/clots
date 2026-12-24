@@ -15,9 +15,11 @@ export function useBotInstructions(client: ClotsClient, bot: BotSummary) {
   const [saved, setSaved] = useState(bot.instructions);
   const skills = useStore(client.skills(bot.id));
   const bots = useStore(client.bots);
+  const projects = useStore(client.projects);
   const picker = useReferencePicker({
     skills,
     bots,
+    projects,
     botId: bot.id,
     projectId: bot.projectId,
     text: instructions,
