@@ -1,6 +1,6 @@
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { ComponentProps, ReactNode } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import { View, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
@@ -9,9 +9,6 @@ import { translucent } from "@/utils/translucent";
 
 /** The glass as a view that a layout animation can move, so the glass keeps the size of the surface while it grows or shrinks. */
 const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
-
-/** The width of the rim of the glass. The content keeps clear of it. */
-const GLASS_RIM = 1;
 
 /**
  * Draws the round surface of a control that the app builds itself, such as a button of a sheet
@@ -58,37 +55,20 @@ export function GlassSurface({
   }
 
   return (
-    <View>
-      {/* The glass lies behind the content. A menu that opens from a button inside a glass view grows out of the whole glass. */}
-      <AnimatedGlassView
-        {...layoutProps}
-        pointerEvents="none"
-        glassEffectStyle="regular"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            // The glass draws its own edge, so it needs the shape of the surface.
-            borderRadius: radius,
-            overflow: "hidden",
-            // A bar item of the system has a rim and a soft shadow, which the glass alone does not draw.
-            borderWidth: GLASS_RIM,
-            borderColor: translucent(foreground, 0.08),
-            boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
-          },
-        ]}
-      />
-      {/* The content has the size and the motion of the glass, so it never shows outside the glass while that grows. */}
-      <Animated.View
-        {...layoutProps}
-        style={{
-          overflow: "hidden",
-          borderRadius: radius,
-          borderWidth: GLASS_RIM,
-          borderColor: "transparent",
-        }}
-      >
-        {content}
-      </Animated.View>
-    </View>
+    <AnimatedGlassView
+      {...layoutProps}
+      glassEffectStyle="regular"
+      style={{
+        // The glass draws its own edge, so it needs the shape of the surface.
+        borderRadius: radius,
+        overflow: "hidden",
+        // A bar item of the system has a rim and a soft shadow, which the glass alone does not draw.
+        borderWidth: 1,
+        borderColor: translucent(foreground, 0.08),
+        boxShadow: "0 2px 10px rgba(0, 0, 0, 0.08)",
+      }}
+    >
+      {content}
+    </AnimatedGlassView>
   );
 }

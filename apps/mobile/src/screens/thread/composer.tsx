@@ -34,6 +34,9 @@ const MAX_FIELD_HEIGHT = LINE_HEIGHT * 4;
 /** Half the height of the one-row surface with its border, so the row is a pill. */
 const SURFACE_RADIUS = 23;
 
+/** The border of the surface. The attach button lies next to the surface, so it keeps clear of the border itself. */
+const SURFACE_BORDER = 1;
+
 /** Moves the surface to its new height line by line, with no motion when the operator asked for less. */
 const HEIGHT_SPRING = LinearTransition.springify()
   .dampingRatio(1)
@@ -252,104 +255,105 @@ export function Composer({
             A file is larger than 10 MB and was left out.
           </Text>
         )}
-        <View>
-          {/* A press anywhere on the surface starts the message. */}
-          <Pressable
-            accessible={false}
-            onPress={() => field.current?.focus()}
-            className="min-h-11 justify-center"
-          >
-            {/* The field keeps its place in the tree in both layouts, so it keeps the focus and the draft. */}
-            <View
-              style={
-                wraps
-                  ? {
-                      paddingHorizontal: 14,
-                      paddingTop: 11,
-                      paddingBottom: 4,
-                      marginBottom: BUTTON_ROOM,
-                    }
-                  : { paddingLeft: 4, paddingRight: 10, marginHorizontal: BUTTON_ROOM }
-              }
-            >
-              <ReferenceField
-                ref={field}
-                value={draft}
-                onChangeText={(text) => keepDraft(text, files)}
-                {...picker.fieldProps}
-                onPasteImages={(uris) => void pasteImages(uris)}
-                placeholder={placeholder}
-                editable={!botServer.offline}
-                fontSize={FONT_SIZE}
-                lineHeight={LINE_HEIGHT}
-                minHeight={LINE_HEIGHT}
-                maxHeight={MAX_FIELD_HEIGHT}
-                onTextHeightChange={(height) => {
-                  // A second line moves the buttons under the field, so the text gets the full width.
-                  if (height > LINE_HEIGHT * 1.5) {
-                    setWraps(true);
-                  }
-                }}
-              />
-            </View>
-            <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={stops ? "Stop" : "Send"}
-                disabled={sendDisabled}
-                onPress={press}
-                hitSlop={8}
-                pressRetentionOffset={12}
-              >
-                {({ pressed }) => (
-                  <Animated.View
-                    className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
-                    style={{
-                      transform: [{ scale: pressed ? 0.97 : 1 }],
-                      transitionProperty: "transform",
-                      transitionDuration: 120,
-                      transitionTimingFunction: "ease-out",
-                    }}
-                  >
-                    {stops ? (
-                      <View className="size-3 rounded-[2px] bg-primary-foreground" />
-                    ) : (
-                      <ArrowUp size={18} color={primaryForeground} />
-                    )}
-                  </Animated.View>
-                )}
-              </Pressable>
-            </View>
-          </Pressable>
-          {/* The menu lies outside the pressable. A tap on it would also focus the field, and the keyboard would close the menu of iOS. */}
+        {/* A press anywhere on the surface starts the message. */}
+        <Pressable
+          accessible={false}
+          onPress={() => field.current?.focus()}
+          className="min-h-11 justify-center"
+        >
+          {/* The field keeps its place in the tree in both layouts, so it keeps the focus and the draft. */}
           <View
-            pointerEvents={botServer.offline ? "none" : "auto"}
-            className={`absolute size-8 ${botServer.offline ? "opacity-50" : ""}`}
-            style={{ left: BUTTON_INSET, bottom: BUTTON_INSET }}
+            style={
+              wraps
+                ? {
+                    paddingHorizontal: 14,
+                    paddingTop: 11,
+                    paddingBottom: 4,
+                    marginBottom: BUTTON_ROOM,
+                  }
+                : { paddingLeft: 4, paddingRight: 10, marginHorizontal: BUTTON_ROOM }
+            }
           >
-            <NativeMenu
-              actions={[
-                { id: "photos", title: "Photos", image: "photo" },
-                { id: "files", title: "Files", image: "doc" },
-              ]}
-              onPressAction={(event) =>
-                void (event.nativeEvent.event === "photos" ? pickPhotos() : pickFiles())
-              }
-            >
-              <View
-                accessibilityRole="button"
-                accessibilityLabel="Attach files"
-                accessibilityState={{ disabled: botServer.offline }}
-                hitSlop={8}
-                className="size-8 items-center justify-center"
-              >
-                {/* A plain mark on the glass, as the "+" of the system's message fields. */}
-                <Plus size={24} strokeWidth={1.75} color={foreground} />
-              </View>
-            </NativeMenu>
+            <ReferenceField
+              ref={field}
+              value={draft}
+              onChangeText={(text) => keepDraft(text, files)}
+              {...picker.fieldProps}
+              onPasteImages={(uris) => void pasteImages(uris)}
+              placeholder={placeholder}
+              editable={!botServer.offline}
+              fontSize={FONT_SIZE}
+              lineHeight={LINE_HEIGHT}
+              minHeight={LINE_HEIGHT}
+              maxHeight={MAX_FIELD_HEIGHT}
+              onTextHeightChange={(height) => {
+                // A second line moves the buttons under the field, so the text gets the full width.
+                if (height > LINE_HEIGHT * 1.5) {
+                  setWraps(true);
+                }
+              }}
+            />
           </View>
-        </View>
+          <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={stops ? "Stop" : "Send"}
+              disabled={sendDisabled}
+              onPress={press}
+              hitSlop={8}
+              pressRetentionOffset={12}
+            >
+              {({ pressed }) => (
+                <Animated.View
+                  className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
+                  style={{
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                    transitionProperty: "transform",
+                    transitionDuration: 120,
+                    transitionTimingFunction: "ease-out",
+                  }}
+                >
+                  {stops ? (
+                    <View className="size-3 rounded-[2px] bg-primary-foreground" />
+                  ) : (
+                    <ArrowUp size={18} color={primaryForeground} />
+                  )}
+                </Animated.View>
+              )}
+            </Pressable>
+          </View>
+        </Pressable>
       </GlassSurface>
+      {/**
+       * The menu lies next to the surface, not in it. In the glass, iOS can grow the menu out of
+       * the whole field, and in the pressable, a tap on the button also focuses the field.
+       */}
+      <View
+        pointerEvents={botServer.offline ? "none" : "auto"}
+        className={`absolute ${botServer.offline ? "opacity-50" : ""}`}
+        style={{ left: SURFACE_BORDER, bottom: SURFACE_BORDER }}
+      >
+        <NativeMenu
+          actions={[
+            { id: "photos", title: "Photos", image: "photo" },
+            { id: "files", title: "Files", image: "doc" },
+          ]}
+          onPressAction={(event) =>
+            void (event.nativeEvent.event === "photos" ? pickPhotos() : pickFiles())
+          }
+        >
+          <View
+            accessibilityRole="button"
+            accessibilityLabel="Attach files"
+            accessibilityState={{ disabled: botServer.offline }}
+            // The menu of iOS takes a tap only on this view, so the view is as large as a touch target.
+            className="size-11 items-center justify-center"
+          >
+            {/* A plain mark on the glass, as the "+" of the system's message fields. */}
+            <Plus size={24} strokeWidth={1.75} color={foreground} />
+          </View>
+        </NativeMenu>
+      </View>
     </View>
   );
 }
