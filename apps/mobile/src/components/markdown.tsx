@@ -159,21 +159,35 @@ function MarkdownMedia({
   return <ImageAttachment url={url} name={name} />;
 }
 
-/** Matches fenced code, and inline code with its text. */
-const CODE = /```[\s\S]*?(?:```|$)|`([^`\n]+)`/g;
+/**
+ * Matches fenced code, and inline code with its text. Inline code includes the marks around it,
+ * such as `**`, when a space can stand on their outer side.
+ */
+const CODE = /```[\s\S]*?(?:```|$)|(?:(?<!\S)[*_~]+)?`([^`\n]+)`(?:[*_~]+(?![\p{L}\p{N}]))?/gu;
 
 /** A space of a quarter of the font size. With the space of the sentence, it makes room for the padding of the fill of inline code. */
 const CODE_ROOM = "\u2005";
 
+/** Matches a character of the marks that make text bold, italic or struck through. */
+const STYLE_MARK = /[*_~]/;
+
 /**
  * Puts a narrow space before and after inline code. The patch of the renderer draws the fill of
  * inline code 4 wider at each end, as the padding of the web client, and the narrow space is the
- * room for it. A fence stays as it is.
+ * room for it. A fence stays as it is. A mark such as `**` gets no narrow space on its inner side,
+ * because it would not make the text bold then.
  */
 const makeRoomForCode = (markdown: string) =>
-  markdown.replace(CODE, (match, code?: string) =>
-    code === undefined ? match : `${CODE_ROOM}${match}${CODE_ROOM}`,
-  );
+  markdown.replace(CODE, (match, code: string | undefined, offset: number) => {
+    if (code === undefined) {
+      return match;
+    }
+
+    const roomBefore = STYLE_MARK.test(markdown.charAt(offset - 1)) ? "" : CODE_ROOM;
+    const roomAfter = STYLE_MARK.test(markdown.charAt(offset + match.length)) ? "" : CODE_ROOM;
+
+    return `${roomBefore}${match}${roomAfter}`;
+  });
 
 /** Leaves only the actions of the system in the toolbar of a selection. */
 const SELECTION_MENU = { copyAsMarkdown: { enabled: false } };
