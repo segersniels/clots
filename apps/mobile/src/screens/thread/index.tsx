@@ -30,7 +30,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
+import { runOnUISync, scheduleOnRN } from "react-native-worklets";
 
 import { GlassSurface } from "@/components/ui/glass-surface";
 import { BlurTarget } from "@/components/ui/header-blur";
@@ -46,7 +46,7 @@ import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
 import { CardSlot } from "./card-slot";
-import { Composer } from "./composer";
+import { Composer, HEIGHT_SPRING } from "./composer";
 import { EmptyThread } from "./empty-thread";
 import { readAsBase64, type DraftFile } from "./draft-files";
 import { OfflineThread } from "./offline-thread";
@@ -124,8 +124,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
 
   /**
    * More room comes at once, so a card never shows over a message. Less room comes with a spring, so
-   * the thread does not jump when a card leaves. The room of the message field itself has no motion:
-   * the field shrinks at a send, and the new message would start too high and slide down.
+   * the thread does not jump when a card leaves.
    */
   useAnimatedReaction(
     () => roomOverField,
@@ -136,16 +135,46 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
         return;
       }
 
-      animatedRoom.set(
-        withSpring(room, {
-          duration: 300,
-          dampingRatio: 1,
-          reduceMotion: ReduceMotion.System,
-        }),
-      );
+      animatedRoom.set(withSpring(room, HEIGHT_SPRING));
     },
   );
+
   const insets = useSafeAreaInsets();
+  const dockTarget = useSharedValue(0);
+  const animatedDock = useSharedValue(0);
+  const animatedDockStyle = useAnimatedStyle(() => ({
+    paddingBottom: animatedDock.get() + DOCK_GAP,
+  }));
+  const overDockStyle = useAnimatedStyle(() => ({ bottom: animatedDock.get() + DOCK_GAP }));
+  const fieldSent = useSharedValue(false);
+
+  /**
+   * Moves the thread with the message field while the text in it grows or shrinks. A line of the
+   * field is as high as a line of a message, so without motion each line lands where the last one
+   * stood, and the text of the message seems to change. A send shrinks the field at once, or the new
+   * message would start too high and slide down.
+   */
+  const moveWithDock = (height: number) => {
+    "worklet";
+
+    // The field starts the move, and the layout reports the same height again a moment later.
+    if (Math.abs(height - dockTarget.get()) < 1) {
+      return;
+    }
+
+    const opens = dockTarget.get() === 0;
+    const grows = height > dockTarget.get();
+    dockTarget.set(height);
+
+    // After a send, the field shrinks in more than one step. It grows again only for the next message.
+    if (grows) {
+      fieldSent.set(false);
+    }
+
+    animatedDock.set(opens || fieldSent.get() ? height : withSpring(height, HEIGHT_SPRING));
+  };
+
+  useAnimatedReaction(() => dockHeight, moveWithDock);
   const headerHeight = useHeaderHeight();
   const background = useCssVariable("--background");
   const foreground = useCssVariable("--foreground");
@@ -299,6 +328,12 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       midTurn: thread.live.status !== "idle",
       ...(repliedTo !== undefined && { replyTo: replyTargetOf(repliedTo) }),
     };
+
+    // The field already shrinks in the render of this send, and a normal write to a shared value comes after that.
+    runOnUISync(() => {
+      "worklet";
+      fieldSent.set(true);
+    });
     setSent((current) => [...current, message]);
 
     if (repliedTo !== undefined) {
@@ -423,9 +458,9 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                 )}
                 ListHeaderComponent={
                   // The messages scroll under the dock, so the newest one rests above it.
-                  <View style={{ paddingBottom: dockHeight + DOCK_GAP }}>
+                  <Animated.View style={animatedDockStyle}>
                     <Animated.View style={animatedRoomStyle} />
-                  </View>
+                  </Animated.View>
                 }
                 // The oldest message scrolls clear of the header that lies over the list on iOS, and of the name pill under the bar.
                 ListFooterComponent={<View style={{ height: headerHeight + TITLE_OVERHANG }} />}
@@ -530,16 +565,16 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           style={{ paddingBottom: insets.bottom + DOCK_GAP }}
         >
           {/* Force stop and the background tasks run in one line each over the message field, and the cards stand above them. The lines start on the icon column of the traces, as on desktop. */}
-          <View
+          <Animated.View
             onLayout={(event) => setTaskLineHeight(event.nativeEvent.layout.height)}
             className="absolute right-5 left-6 gap-2"
             // The lines and the card only turn clear during a reply. Without their room, the message would lose its place in the thread.
             pointerEvents={replying ? "none" : "auto"}
-            style={{ bottom: dockHeight + DOCK_GAP, opacity: replying ? 0 : 1 }}
+            style={[{ opacity: replying ? 0 : 1 }, overDockStyle]}
           >
             {!pickerOpen && <StopLine client={client} botId={bot.id} stop={thread.live.stop} />}
             {!pickerOpen && <TaskLine botId={bot.id} tasks={thread.live.tasks} />}
-          </View>
+          </Animated.View>
           {/**
            * The card sits over the message field and out of its flow. The field then keeps its
            * place when a card comes or goes, and a card that leaves fades where it was.
@@ -549,14 +584,16 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             pointerEvents={replying ? "none" : "auto"}
             className="absolute right-5 left-5"
             // The card moves with the task line when the line comes or goes, so it never jumps.
-            style={{
-              bottom: dockHeight + DOCK_GAP,
-              opacity: replying ? 0 : 1,
-              transform: [{ translateY: -taskRoom }],
-              transitionProperty: "transform",
-              transitionDuration: TASK_LINE_MS,
-              transitionTimingFunction: "ease-in-out",
-            }}
+            style={[
+              {
+                opacity: replying ? 0 : 1,
+                transform: [{ translateY: -taskRoom }],
+                transitionProperty: "transform",
+                transitionDuration: TASK_LINE_MS,
+                transitionTimingFunction: "ease-in-out",
+              },
+              overDockStyle,
+            ]}
           >
             {/* The picker of the message field takes the place of a card while it is open. */}
             {!pickerOpen && <CardSlot client={client} bot={bot} live={thread.live} />}
@@ -565,17 +602,20 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           <Animated.View
             pointerEvents={jumpShown ? "box-none" : "none"}
             className="absolute right-0 left-0 items-center"
-            style={{
-              bottom: dockHeight + cardRoom + DOCK_GAP,
-              opacity: jumpShown ? 1 : 0,
-              transform: [
-                { translateY: (jumpRests ? 0 : 8) - taskRoom },
-                { scale: jumpRests ? 1 : 0.95 },
-              ],
-              transitionProperty: ["opacity", "transform"],
-              transitionDuration: 200,
-              transitionTimingFunction: "ease-out",
-            }}
+            style={[
+              {
+                marginBottom: cardRoom,
+                opacity: jumpShown ? 1 : 0,
+                transform: [
+                  { translateY: (jumpRests ? 0 : 8) - taskRoom },
+                  { scale: jumpRests ? 1 : 0.95 },
+                ],
+                transitionProperty: ["opacity", "transform"],
+                transitionDuration: 200,
+                transitionTimingFunction: "ease-out",
+              },
+              overDockStyle,
+            ]}
           >
             <GlassSurface className="size-9">
               <Pressable
@@ -598,6 +638,10 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             replying={replying}
             field={field}
             onPickerOpenChange={setPickerOpen}
+            onHeightChange={(height) => {
+              "worklet";
+              moveWithDock(height + insets.bottom + DOCK_GAP);
+            }}
             working={thread.live.status === "working"}
             onSend={(text, files) => void send(text, files)}
             onStop={() => void client.interruptBot(bot.id)}

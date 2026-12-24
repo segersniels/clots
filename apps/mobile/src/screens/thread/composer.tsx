@@ -41,27 +41,8 @@ const SURFACE_RADIUS = 23;
 /** The border of the surface. The buttons lie next to the surface, so they keep clear of the border themselves. */
 const SURFACE_BORDER = 1;
 
-/** The spring of the top edge of the surface, with no motion when the operator asked for less. */
-const HEIGHT_SPRING = { dampingRatio: 1, duration: 300, reduceMotion: ReduceMotion.System };
-
-/**
- * Moves only the top edge of the surface to its new height. The bottom edge stands on the keyboard or
- * the edge of the screen, so it keeps its place there, and so do the buttons on it.
- */
-const growUpward = (values: LayoutAnimationsValues) => {
-  "worklet";
-
-  return {
-    initialValues: {
-      originY: values.targetOriginY + values.targetHeight - values.currentHeight,
-      height: values.currentHeight,
-    },
-    animations: {
-      originY: withSpring(values.targetOriginY, HEIGHT_SPRING),
-      height: withSpring(values.targetHeight, HEIGHT_SPRING),
-    },
-  };
-};
+/** The spring of the top edge of the surface, and of the thread over it. It has no motion when the operator asked for less. */
+export const HEIGHT_SPRING = { dampingRatio: 1, duration: 300, reduceMotion: ReduceMotion.System };
 
 /**
  * Puts each 32 button in the middle of the one-row surface. The row is 44 high inside its border,
@@ -102,6 +83,7 @@ export function Composer({
   replying,
   field,
   onPickerOpenChange,
+  onHeightChange,
   onSend,
   onStop,
 }: {
@@ -116,6 +98,8 @@ export function Composer({
   field: RefObject<ReferenceFieldHandle | null>;
   /** Tells the thread that the picker shows or hides, because the picker takes the place of a card. */
   onPickerOpenChange: (open: boolean) => void;
+  /** Tells the thread the new height at the moment that the field starts to move there. It is a worklet, so the two move together. */
+  onHeightChange: (height: number) => void;
   onSend: (text: string, files: ReadonlyArray<DraftFile>) => void;
   onStop: () => void;
 }) {
@@ -135,6 +119,27 @@ export function Composer({
     setFiles(kept);
     draftFiles.set(bot.id, kept);
     saveDraft(bot.id, { text, fileCount: kept.length });
+  };
+
+  /**
+   * Moves only the top edge of the surface to its new height. The bottom edge stands on the keyboard or
+   * the edge of the screen, so it keeps its place there, and so do the buttons on it.
+   */
+  const growUpward = (values: LayoutAnimationsValues) => {
+    "worklet";
+
+    onHeightChange(values.targetHeight);
+
+    return {
+      initialValues: {
+        originY: values.targetOriginY + values.targetHeight - values.currentHeight,
+        height: values.currentHeight,
+      },
+      animations: {
+        originY: withSpring(values.targetOriginY, HEIGHT_SPRING),
+        height: withSpring(values.targetHeight, HEIGHT_SPRING),
+      },
+    };
   };
 
   const picker = useReferencePicker({
