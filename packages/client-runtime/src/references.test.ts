@@ -80,3 +80,13 @@ test("a Personal bot can mention the bots of all projects, and a shared name get
   ]);
   expect(mentioned("Ask @Engineer", "blog")).toEqual(["blog-engineer"]);
 });
+
+test("a shared name means the Personal bot in a project without a bot of that name", () => {
+  const bot = (id: string, projectId: string | null) =>
+    ({ id: id as BotId, name: "Bob", projectId }) as BotSummary;
+  const projects = [{ id: "site", name: "Site" }];
+  const [first] = botsByMention([bot("site-bob", "site"), bot("my-bob", null)], projects, "blog");
+
+  // Only a Personal bot reaches other projects.
+  expect(first?.id as string).toBe("my-bob");
+});

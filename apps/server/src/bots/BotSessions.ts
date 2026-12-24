@@ -87,6 +87,7 @@ import {
   lookUpBot,
   projectLabel,
   reachableBots,
+  senderName,
 } from "./BotLookup.ts";
 import { isAlive, killProcesses, treeOf } from "./ProcessTree.ts";
 import {
@@ -1622,7 +1623,10 @@ export class BotSessions extends Context.Service<
                   );
                 }
 
-                await Effect.runPromise(send(bot, "bot", `@${self.name}: ${text}`));
+                const bots = await Effect.runPromise(repository.list);
+                await Effect.runPromise(
+                  send(bot, "bot", `@${senderName(bots, self, bot)}: ${text}`),
+                );
 
                 return toolText(
                   `Sent to @${bot.name}. Read its answer later with read_bot_thread.`,

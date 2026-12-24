@@ -91,3 +91,16 @@ export const isNameTaken = (
   botsInProjectOf(bots, botId).some(
     (bot) => bot.id !== renamed && bot.name.toLowerCase() === name.toLowerCase(),
   );
+
+/**
+ * Names the sender of a message to another bot. When the receiver's project has a bot with the same
+ * name, the sender's project follows it, such as `Bob (Personal)`. The clients know a bot by that name too.
+ */
+export const senderName = (
+  bots: ReadonlyArray<ReachableBot>,
+  sender: ReachableBot,
+  receiver: ReachableBot,
+) =>
+  sender.projectId !== receiver.projectId && isNameTaken(bots, receiver.id, sender.name)
+    ? `${sender.name} (${sender.projectName ?? "Personal"})`
+    : sender.name;

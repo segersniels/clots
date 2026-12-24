@@ -121,7 +121,7 @@ export const mentionableBots = (
 /**
  * Lists the bots by the names that a mention can have, so that a chip finds the character of its bot
  * by the name. A shared name alone means the bot of the thread's own project, so those bots come
- * first. With the project, such as `Engineer (Site)`, it means the bot of that project.
+ * first. The Personal bots come next, because only they reach other projects. With the project, such as `Engineer (Site)`, it means the bot of that project.
  */
 export const botsByMention = (
   bots: ReadonlyArray<BotSummary>,
@@ -129,7 +129,8 @@ export const botsByMention = (
   projectId: string | null,
 ): ReadonlyArray<BotSummary> => [
   ...bots.filter((bot) => bot.projectId === projectId),
-  ...bots.filter((bot) => bot.projectId !== projectId),
+  ...bots.filter((bot) => bot.projectId !== projectId && bot.projectId === null),
+  ...bots.filter((bot) => bot.projectId !== projectId && bot.projectId !== null),
   ...bots.flatMap((bot) => {
     const name = mentionName(bot, bots, projects);
 

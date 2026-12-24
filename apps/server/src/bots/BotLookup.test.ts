@@ -1,7 +1,7 @@
 import type { BotId } from "@clots/contracts";
 import { expect, test } from "bun:test";
 
-import { botsInProjectOf, isNameTaken, lookUpBot, reachableBots } from "./BotLookup.ts";
+import { botsInProjectOf, isNameTaken, lookUpBot, reachableBots, senderName } from "./BotLookup.ts";
 import type { StoredBot } from "./BotRepository.ts";
 
 /** Builds a bot with only the fields that the lookup reads. */
@@ -100,4 +100,16 @@ test("a bot that moved reaches the bots of its current project", () => {
 
   expect(reach("clots-designer", "Engineer", moved)).toBe("yapper-engineer");
   expect(reach("clots-designer", "clots-engineer", moved)).toStartWith("No bot that you can use");
+});
+
+test("a sender gets its project only when the receiver's project has the same name", () => {
+  const helper = bot("personal-bob", "Bob", null);
+  const teammate = bot("clots-bob", "Bob", "clots");
+  const receiver = bot("clots-designer", "Designer", "clots");
+  const elsewhere = bot("site-designer", "Designer", "site");
+  const list = [helper, teammate, receiver, elsewhere];
+
+  expect(senderName(list, helper, receiver)).toBe("Bob (Personal)");
+  expect(senderName(list, teammate, receiver)).toBe("Bob");
+  expect(senderName(list, helper, elsewhere)).toBe("Bob");
 });
