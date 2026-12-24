@@ -23,7 +23,13 @@ import {
   CodeBlockHeader,
   CodeBlockTitle,
 } from "@/components/ui/code-block";
-import { FONT_FAMILY, MEDIUM_FONT_FAMILY, MONO_FAMILY } from "@/components/ui/text";
+import {
+  BOLD_FONT_FAMILY,
+  FONT_FAMILY,
+  MEDIUM_FONT_FAMILY,
+  MONO_FAMILY,
+  SEMIBOLD_FONT_FAMILY,
+} from "@/components/ui/text";
 import { useCharacterPictures } from "@/hooks/use-character-pictures";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
@@ -219,7 +225,7 @@ export function Markdown({
   const sidebar = useCssVariable("--sidebar");
 
   const heading = (kind: TextKind) => ({
-    fontFamily: FONT_FAMILY,
+    fontFamily: SEMIBOLD_FONT_FAMILY,
     fontSize: kind.size,
     lineHeight: kind.lineHeight,
     fontWeight: String(kind.weight),
@@ -244,7 +250,11 @@ export function Markdown({
     h4: heading(BLOCK_TEXT.heading4!),
     h5: heading(BLOCK_TEXT.heading5!),
     h6: heading(BLOCK_TEXT.heading6!),
-    strong: { fontFamily: FONT_FAMILY, fontWeight: "bold" },
+    strong: {
+      // Android finds the bold weight in the variable font, and would thicken a font that is bold itself.
+      fontFamily: process.env.EXPO_OS === "ios" ? BOLD_FONT_FAMILY : FONT_FAMILY,
+      fontWeight: "bold",
+    },
     em: { fontFamily: FONT_FAMILY },
     link: { fontFamily: FONT_FAMILY, color: foreground, underline: true },
     linkVariants: {
@@ -293,7 +303,7 @@ export function Markdown({
     thematicBreak: { color: border, height: 1, marginTop: 8, marginBottom: 8 + BLOCK_GAP },
     table: {
       fontFamily: FONT_FAMILY,
-      headerFontFamily: FONT_FAMILY,
+      headerFontFamily: SEMIBOLD_FONT_FAMILY,
       fontSize: BLOCK_TEXT.td!.size,
       lineHeight: BLOCK_TEXT.td!.lineHeight,
       color: foreground,

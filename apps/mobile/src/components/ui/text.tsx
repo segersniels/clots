@@ -19,6 +19,12 @@ export const FONT_FAMILY = "Allo";
  */
 export const MEDIUM_FONT_FAMILY = "Allo Medium";
 
+/** The app font at the weight of a heading, as a font of its own for the markdown view on iOS. */
+export const SEMIBOLD_FONT_FAMILY = "Allo SemiBold";
+
+/** The app font at the bold weight, as a font of its own for the markdown view on iOS. */
+export const BOLD_FONT_FAMILY = "Allo Bold";
+
 /** The font of code. The web client uses the monospace font of the system too. */
 export const MONO_FAMILY = Platform.select({ ios: "Menlo", default: "monospace" });
 
