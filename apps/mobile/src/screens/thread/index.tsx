@@ -5,7 +5,7 @@ import { ArrowDown } from "lucide-react-native";
 import { type ComponentRef, useRef, useState } from "react";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { LinearGradient } from "expo-linear-gradient";
-import { Pressable, View, type FlatList } from "react-native";
+import { Pressable, StyleSheet, View, type FlatList } from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import {
   KeyboardAvoidingView,
@@ -336,8 +336,13 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       {/* The header blur of Android reads the messages from this view. */}
       {/* The blur reads only what is inside the target, so the target needs the background of the page. */}
       <BlurTarget ref={messagesView} style={{ flex: 1, backgroundColor: background }}>
+        {/**
+         * The keyboard moves the whole list, and the padding changes once for each opening, so the list
+         * has no new height on each frame. This view stays in an empty thread too: one that mounts
+         * while the keyboard is open does not know that it has to move.
+         */}
         <KeyboardAvoidingView
-          behavior="padding"
+          behavior="translate-with-padding"
           /**
            * On iOS the screen starts under the header, so the header takes no room from it. The dock
            * hides its safe area room behind an open keyboard, so the list gives that room back too.
@@ -346,22 +351,6 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           // The class name layer does not reach this component, so its size is a style.
           style={{ flex: 1 }}
         >
-          {offlineEmpty && (
-            <OfflineThread
-              bot={bot}
-              serverName={botServer.name}
-              topRoom={headerHeight + TITLE_OVERHANG}
-              bottomRoom={listInset}
-            />
-          )}
-          {!offlineEmpty && empty && (
-            <EmptyThread
-              client={client}
-              bot={bot}
-              topRoom={headerHeight + TITLE_OVERHANG}
-              bottomRoom={listInset}
-            />
-          )}
           {!offlineEmpty && !empty && (
             <GestureDetector gesture={closeKeyboard}>
               <Animated.FlatList
@@ -414,6 +403,31 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
             </GestureDetector>
           )}
         </KeyboardAvoidingView>
+        {(offlineEmpty || empty) && (
+          // The welcome text stands in the middle of its room, so the room itself shrinks for the keyboard.
+          <KeyboardAvoidingView
+            behavior="padding"
+            keyboardVerticalOffset={-insets.bottom}
+            style={StyleSheet.absoluteFill}
+          >
+            {offlineEmpty && (
+              <OfflineThread
+                bot={bot}
+                serverName={botServer.name}
+                topRoom={headerHeight + TITLE_OVERHANG}
+                bottomRoom={listInset}
+              />
+            )}
+            {!offlineEmpty && (
+              <EmptyThread
+                client={client}
+                bot={bot}
+                topRoom={headerHeight + TITLE_OVERHANG}
+                bottomRoom={listInset}
+              />
+            )}
+          </KeyboardAvoidingView>
+        )}
       </BlurTarget>
       <ReplyHeader open={replying} onClose={closeReply} />
       {/* The messages scroll behind the header, which blurs them. */}
