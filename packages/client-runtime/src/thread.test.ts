@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 import {
   applyThreadEvent,
   emptyThread,
+  newestReceipt,
   SEED_MAX_AGE_MS,
   seedThreadState,
   unconfirmedMessages,
@@ -142,4 +143,34 @@ test("seedThreadState rejects a cache that is too old to resume from", () => {
   ).toBe(emptyThread);
   // A cache without a known time is never current.
   expect(seedThreadState(emptyThread, botId, cached, Number.NaN, cachedAt)).toBe(emptyThread);
+});
+
+test("a message goes from sending to seen when the bot was idle", () => {
+  const messages = [
+    message(1, "user", "old"),
+    message(2, "assistant", "a"),
+    message(3, "user", "b"),
+  ];
+
+  expect(newestReceipt(messages, "idle", new Set(["m3"]), new Set())).toEqual({
+    messageId: "m3",
+    receipt: "sending",
+  });
+  expect(newestReceipt(messages, "working", new Set(), new Set())?.receipt).toBe("seen");
+});
+
+test("a message that was sent in the middle of a turn stays delivered until the bot goes on after it", () => {
+  const sent = [message(1, "user", "a"), message(2, "user", "b")];
+  const midTurn = new Set(["m2"]);
+  const receipt = (messages: ReadonlyArray<Message>, status: "working" | "idle") =>
+    newestReceipt(messages, status, new Set(), midTurn)?.receipt;
+
+  expect(receipt(sent, "working")).toBe("delivered");
+  expect(receipt([...sent, message(3, "bot", "from another bot")], "working")).toBe("delivered");
+  expect(receipt([...sent, message(3, "trace", "")], "working")).toBe("seen");
+  expect(receipt(sent, "idle")).toBe("seen");
+});
+
+test("a thread without a message of the operator has no receipt", () => {
+  expect(newestReceipt([message(1, "routine", "a")], "idle", new Set(), new Set())).toBeUndefined();
 });

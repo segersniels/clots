@@ -150,3 +150,36 @@ export const unconfirmedMessages = <T extends { readonly id: string }>(
 
   return sent.filter((message) => !stored.has(message.id));
 };
+
+/** What became of a message of the operator: on its way, stored by the server, or taken by the bot. */
+export type Receipt = "sending" | "delivered" | "seen";
+
+/**
+ * Finds the newest message of the operator and what became of it. An idle bot takes a message at
+ * once. A bot in the middle of a turn takes it at its next step, which shows only when the bot
+ * writes something after the message or ends the turn.
+ */
+export const newestReceipt = (
+  messages: ReadonlyArray<Pick<Message, "id" | "role">>,
+  status: ThreadState["live"]["status"],
+  sending: ReadonlySet<string>,
+  /** The messages that the operator sent while the bot was in the middle of a turn. */
+  sentMidTurn: ReadonlySet<string>,
+): { readonly messageId: string; readonly receipt: Receipt } | undefined => {
+  const index = messages.findLastIndex((message) => message.role === "user");
+  const newest = messages[index];
+  if (newest === undefined) {
+    return undefined;
+  }
+
+  if (sending.has(newest.id)) {
+    return { messageId: newest.id, receipt: "sending" };
+  }
+
+  const botWroteAfter = messages
+    .slice(index + 1)
+    .some((message) => message.role === "assistant" || message.role === "trace");
+  const waitsForNextStep = sentMidTurn.has(newest.id) && status !== "idle" && !botWroteAfter;
+
+  return { messageId: newest.id, receipt: waitsForNextStep ? "delivered" : "seen" };
+};

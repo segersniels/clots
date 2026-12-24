@@ -1,4 +1,9 @@
-import { knownNames, replyTargetOf, unconfirmedMessages } from "@clots/client-runtime";
+import {
+  knownNames,
+  newestReceipt,
+  replyTargetOf,
+  unconfirmedMessages,
+} from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage, ReplyTarget } from "@clots/contracts";
 import * as Crypto from "expo-crypto";
 import { ArrowDown } from "lucide-react-native";
@@ -66,6 +71,8 @@ interface SentMessage {
   readonly text: string;
   readonly createdAt: number;
   readonly replyTo?: ReplyTarget;
+  /** The bot was in the middle of a turn, so it takes the message at its next step. */
+  readonly midTurn: boolean;
 }
 
 /** The space between the dock and the keyboard or the edge of the screen, and between the dock and the newest message. */
@@ -205,6 +212,20 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
     message.sequence <= loadedUpTo ||
     message.id === settledMessage;
 
+  const newestSent = newestReceipt(
+    messages,
+    thread.live.status,
+    sendingIds,
+    new Set(sent.filter((message) => message.midTurn).map((message) => message.id)),
+  );
+  const newestMessage = messages.at(-1);
+  // An idle bot takes a message at once, so "Seen" waits for the message to settle, together with the activity.
+  const seenWaits =
+    newestSent?.receipt === "seen" &&
+    newestMessage?.id === newestSent.messageId &&
+    !isSettled(newestMessage);
+  const receipt = seenWaits ? "delivered" : newestSent?.receipt;
+
   // The list is inverted, so its first row is the newest one, at the bottom.
   const newestFirst = threadRows(messages, thread.live, isSettled).toReversed();
   const newestRow = newestFirst[0];
@@ -272,6 +293,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
       id: Crypto.randomUUID(),
       text,
       createdAt: Date.now(),
+      midTurn: thread.live.status !== "idle",
       ...(repliedTo !== undefined && { replyTo: replyTargetOf(repliedTo) }),
     };
     setSent((current) => [...current, message]);
@@ -372,6 +394,11 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
                     row={item}
                     previous={newestFirst[index + 1]?.message}
                     sending={item.message !== undefined && sendingIds.has(item.message.id)}
+                    receipt={
+                      item.message !== undefined && item.message.id === newestSent?.messageId
+                        ? receipt
+                        : undefined
+                    }
                     // The activity always shows a turn that runs now.
                     arrives={
                       loadedUpTo !== null && (item.message?.sequence ?? Infinity) > loadedUpTo

@@ -7,6 +7,7 @@ import {
   SENDER_LABELS,
   showsTimeLabel,
   type KnownNames,
+  type Receipt,
   type Servers,
 } from "@clots/client-runtime";
 import type { BotSummary, Message as ThreadMessage, ThreadLiveState } from "@clots/contracts";
@@ -25,6 +26,7 @@ import Animated, {
   FadeIn,
   FadeOut,
   Keyframe,
+  LayoutAnimationConfig,
   LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
@@ -162,6 +164,7 @@ export function ThreadItem({
   row,
   previous,
   sending,
+  receipt,
   arrives,
   origin,
   client,
@@ -177,6 +180,8 @@ export function ThreadItem({
   previous: ThreadMessage | undefined;
   /** The server has not stored the message yet. */
   sending: boolean;
+  /** What became of the message. Only the newest message of the operator shows it. */
+  receipt?: Receipt | undefined;
   /** The message came while the thread was open, so it comes in with motion. */
   arrives: boolean;
   /** The origin of the server, which serves the files of a message. */
@@ -313,7 +318,7 @@ export function ThreadItem({
             ))}
         </View>
       ) : (
-        <Message align="end" sending={sending}>
+        <Message align="end">
           {senderLabel !== undefined && (
             <Text className="text-xs text-muted-foreground">{senderLabel}</Text>
           )}
@@ -374,9 +379,41 @@ export function ThreadItem({
               </Bubble>
             </MessageMenu>
           )}
+          {receipt !== undefined && <ReceiptLabel receipt={receipt} />}
         </Message>
       )}
     </Animated.View>
+  );
+}
+
+/** The text for each state of a message. A message on its way shows none. */
+const RECEIPT_LABELS = { sending: undefined, delivered: "Delivered", seen: "Seen" } as const;
+
+/** Swaps one state for the next. A fade is not the motion that the setting for less motion turns off. */
+const RECEIPT_IN = FadeIn.duration(200).reduceMotion(ReduceMotion.Never);
+const RECEIPT_OUT = FadeOut.duration(150).reduceMotion(ReduceMotion.Never);
+
+/** Tells under a message whether the bot has it. The line has its height from the start, so a new state never moves the thread. */
+function ReceiptLabel({ receipt }: { receipt: Receipt }) {
+  const label = RECEIPT_LABELS[receipt];
+
+  return (
+    // The line ends at the text in the bubble, not at its edge.
+    <View className="h-4 w-24 px-4">
+      {/* A label that was there when the thread opened does not fade in. */}
+      <LayoutAnimationConfig skipEntering>
+        {label !== undefined && (
+          <Animated.View
+            key={label}
+            entering={RECEIPT_IN}
+            exiting={RECEIPT_OUT}
+            className="absolute right-4"
+          >
+            <Text className="text-xs leading-4 text-muted-foreground">{label}</Text>
+          </Animated.View>
+        )}
+      </LayoutAnimationConfig>
+    </View>
   );
 }
 

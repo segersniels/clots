@@ -14,16 +14,13 @@ export type BubbleVariant = keyof typeof VARIANTS;
 export function Message({
   children,
   align = "start",
-  sending = false,
 }: {
   children: ReactNode;
   align?: "start" | "end";
-  /** The server has not stored the message yet, so it shows quieter. */
-  sending?: boolean;
 }) {
   return (
     <View
-      className={`max-w-[85%] gap-1 ${align === "end" ? "items-end self-end" : "items-start self-start"} ${sending ? "opacity-60" : ""}`}
+      className={`max-w-[85%] gap-1 ${align === "end" ? "items-end self-end" : "items-start self-start"}`}
     >
       {children}
     </View>
