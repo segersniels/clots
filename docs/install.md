@@ -111,7 +111,7 @@ The server binds to `http://127.0.0.1:4587` (loopback only). Other devices conne
 
 ## Updating
 
-The app asks the server for a new release every 15 minutes. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. Active bots pick up where they left off after the restart.
+The app asks the server for a new release every 15 minutes. When an update is available, the sidebar shows **Update available**—click it and choose **Update** to download, install, and restart automatically. A bot that was working continues after the restart, and a bot that waited for background work, such as a check, hears that it stopped. The thread then shows **Continued after a server restart**. Idle bots stay idle.
 
 From the terminal:
 

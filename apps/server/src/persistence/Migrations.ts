@@ -232,6 +232,13 @@ const replies = Effect.gen(function* () {
   yield* sql`ALTER TABLE messages ADD COLUMN reply_to TEXT`;
 });
 
+const unfinishedWork = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+
+  // What the bot still had to do, as JSON, so it can go on after a server restart. An idle bot has none.
+  yield* sql`ALTER TABLE threads ADD COLUMN unfinished_work TEXT`;
+});
+
 /** Runs the pending migrations when the server starts. */
 export const MigrationsLayer = SqliteMigrator.layer({
   loader: SqliteMigrator.fromRecord({
@@ -253,5 +260,6 @@ export const MigrationsLayer = SqliteMigrator.layer({
     "0016_peers": peers,
     "0017_mutes": mutes,
     "0018_replies": replies,
+    "0019_unfinished_work": unfinishedWork,
   }),
 });

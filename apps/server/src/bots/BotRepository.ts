@@ -22,6 +22,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { ClotsConfig, DEFAULT_PORT } from "../config.ts";
+import type { UnfinishedWork } from "./UnfinishedWork.ts";
 
 /** The model of a new bot. The operator changes it per bot. */
 const DEFAULT_MODEL: BotModel = "opus";
@@ -117,6 +118,8 @@ export interface StoredBot extends Bot {
   readonly claudePid: number | null;
   /** The last transcript entry of the session that the thread has. */
   readonly syncedUuid: string | null;
+  /** What the bot still had to do when the server stopped. An idle bot has none. */
+  readonly unfinishedWork: UnfinishedWork | null;
   readonly projectName: string | null;
   /** The directory of the bot's project. The bot works there when it is set. */
   readonly projectDirectory: string | null;
@@ -133,8 +136,9 @@ export interface StoredBot extends Bot {
   readonly parentDirectory: string | null;
 }
 
-/** A bot as SQLite returns it: the flags are integers. */
-interface BotRow extends Omit<StoredBot, "unread" | "pinned" | "muted"> {
+/** A bot as SQLite returns it: the flags are integers, and the unfinished work is JSON text. */
+interface BotRow extends Omit<StoredBot, "unread" | "pinned" | "muted" | "unfinishedWork"> {
+  readonly unfinishedWork: string | null;
   readonly unread: number;
   readonly pinned: number;
   readonly muted: number;
@@ -142,6 +146,8 @@ interface BotRow extends Omit<StoredBot, "unread" | "pinned" | "muted"> {
 
 const toStoredBot = (row: BotRow): StoredBot => ({
   ...row,
+  unfinishedWork:
+    row.unfinishedWork === null ? null : (JSON.parse(row.unfinishedWork) as UnfinishedWork),
   unread: row.unread === 1,
   pinned: row.pinned === 1,
   muted: row.muted === 1,
@@ -185,6 +191,7 @@ export class BotRepository extends Context.Service<
     setSdkSessionId(botId: BotId, sdkSessionId: string): Effect.Effect<void>;
     setClaudePid(botId: BotId, pid: number | null): Effect.Effect<void>;
     setSyncedUuid(botId: BotId, uuid: string): Effect.Effect<void>;
+    setUnfinishedWork(botId: BotId, work: UnfinishedWork | null): Effect.Effect<void>;
     /** Changes only the given fields, so that two quick edits do not undo each other. */
     update(botId: BotId, changes: BotChanges): Effect.Effect<void>;
     setModel(botId: BotId, model: BotModel): Effect.Effect<void>;
@@ -257,6 +264,7 @@ export class BotRepository extends Context.Service<
           threads.sdk_session_id AS sdkSessionId,
           threads.claude_pid AS claudePid,
           threads.synced_uuid AS syncedUuid,
+          threads.unfinished_work AS unfinishedWork,
           threads.unread,
           bots.pinned,
           (
@@ -380,6 +388,12 @@ export class BotRepository extends Context.Service<
 
       const setSyncedUuid = (botId: BotId, uuid: string) =>
         sql`UPDATE threads SET synced_uuid = ${uuid} WHERE bot_id = ${botId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        );
+
+      const setUnfinishedWork = (botId: BotId, work: UnfinishedWork | null) =>
+        sql`UPDATE threads SET unfinished_work = ${work === null ? null : JSON.stringify(work)} WHERE bot_id = ${botId}`.pipe(
           Effect.asVoid,
           Effect.orDie,
         );
@@ -558,6 +572,7 @@ export class BotRepository extends Context.Service<
         setSdkSessionId,
         setClaudePid,
         setSyncedUuid,
+        setUnfinishedWork,
         setModel,
         setProject,
         reorder,

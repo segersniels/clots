@@ -3,7 +3,7 @@ import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { expect, test } from "bun:test";
 import { Effect, Fiber, Layer, PubSub, Stream } from "effect";
 import { RpcTest } from "effect/rpc";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,11 +19,15 @@ import { Sidecar } from "../sidecar/Sidecar.ts";
 import { HandlersLayer, plainStatusLine } from "./Handlers.ts";
 
 /** Builds the services of a server with an empty database, or with the database file of an earlier run. */
-const makeServices = (filename = ":memory:", home = mkdtempSync(join(tmpdir(), "clots-test-"))) => {
+const makeServices = (
+  filename = ":memory:",
+  home = mkdtempSync(join(tmpdir(), "clots-test-")),
+  claudePath = "claude",
+) => {
   const config = Layer.succeed(ClotsConfig, {
     home,
     port: 0,
-    claudePath: "claude",
+    claudePath,
     webRoot: undefined,
     webDevPort: undefined,
     tailnet: false,
@@ -277,6 +281,68 @@ test("a session that a restart stopped sends no notification when the server sta
   // Without a turn end or a wait, botsToNotify finds nothing to push.
   expect(result).toEqual({ turnEndedAt: undefined, status: "idle", pid: null });
 });
+
+test("a bot goes on with its cut-off work after a restart, but not after too many in a row", async () => {
+  const home = mkdtempSync(join(tmpdir(), "clots-test-"));
+  const filename = join(home, "clots.db");
+  const received = join(home, "received.txt");
+  const claudePath = join(home, "claude");
+
+  // Stands in for Claude Code: it only keeps what it receives.
+  writeFileSync(claudePath, `#!/bin/sh\nexec cat >> "${received}"\n`, { mode: 0o755 });
+
+  const startBot = (name: string, restarts: number | null) =>
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const bot = yield* bots.create({ name, instructions: "", color: "blue", shape: "drop" });
+      const message = yield* bots.appendMessage(bot.id, "user", `Publish for ${name}`);
+      if (restarts !== null) {
+        yield* bots.setUnfinishedWork(bot.id, {
+          turn: true,
+          messages: [message?.id ?? ""],
+          tasks: [`shell: Watch for ${name}`],
+          wakeUps: [],
+          restarts,
+        });
+      }
+
+      return bot.id;
+    });
+
+  const botIds = await Effect.runPromise(
+    Effect.all([startBot("Cut", 0), startBot("Idle", null), startBot("Looping", 3)]).pipe(
+      Effect.scoped,
+      Effect.provide(makeServices(filename, home)),
+    ),
+  );
+
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bots = yield* BotRepository;
+      const sessions = yield* BotSessions;
+      while (!existsSync(received) || !readFileSync(received, "utf8").includes("Publish for Cut")) {
+        yield* Effect.sleep("20 millis");
+      }
+
+      const list = yield* bots.list;
+
+      return {
+        statuses: botIds.map((id) => sessions.live(id).status),
+        lastMessages: list.map((bot) => bot.lastMessageText),
+        restarts: list.map((bot) => bot.unfinishedWork?.restarts),
+      };
+    }).pipe(Effect.scoped, Effect.provide(makeServices(filename, home, claudePath))),
+  );
+
+  const prompts = readFileSync(received, "utf8");
+  expect(prompts).toContain("> Publish for Cut");
+  expect(prompts).toContain("- shell: Watch for Cut");
+  expect(prompts).not.toContain("Idle");
+  expect(prompts).not.toContain("Looping");
+  expect(result.statuses).toEqual(["working", "idle", "idle"]);
+  expect(result.restarts).toEqual([1, undefined, undefined]);
+  expect(result.lastMessages[2]).toContain("Send a message to go on.");
+}, 10_000);
 
 test("a status line shows plain text, with a link shown by its text", () => {
   expect(plainStatusLine("## Done\n\nI **fixed** `it`.")).toBe("Done I fixed it.");
