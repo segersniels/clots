@@ -6,7 +6,11 @@ import { ArrowUp, Plus } from "lucide-react-native";
 import { type RefObject, useState } from "react";
 import { Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
-import Animated, { LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, {
+  ReduceMotion,
+  withSpring,
+  type LayoutAnimationsValues,
+} from "react-native-reanimated";
 
 import { ReferencePicker } from "@/components/reference-picker";
 import { GlassSurface } from "@/components/ui/glass-surface";
@@ -34,14 +38,30 @@ const MAX_FIELD_HEIGHT = LINE_HEIGHT * 4;
 /** Half the height of the one-row surface with its border, so the row is a pill. */
 const SURFACE_RADIUS = 23;
 
-/** The border of the surface. The attach button lies next to the surface, so it keeps clear of the border itself. */
+/** The border of the surface. The buttons lie next to the surface, so they keep clear of the border themselves. */
 const SURFACE_BORDER = 1;
 
-/** Moves the surface to its new height line by line, with no motion when the operator asked for less. */
-const HEIGHT_SPRING = LinearTransition.springify()
-  .dampingRatio(1)
-  .duration(300)
-  .reduceMotion(ReduceMotion.System);
+/** The spring of the top edge of the surface, with no motion when the operator asked for less. */
+const HEIGHT_SPRING = { dampingRatio: 1, duration: 300, reduceMotion: ReduceMotion.System };
+
+/**
+ * Moves only the top edge of the surface to its new height. The bottom edge stands on the keyboard or
+ * the edge of the screen, so it keeps its place there, and so do the buttons on it.
+ */
+const growUpward = (values: LayoutAnimationsValues) => {
+  "worklet";
+
+  return {
+    initialValues: {
+      originY: values.targetOriginY + values.targetHeight - values.currentHeight,
+      height: values.currentHeight,
+    },
+    animations: {
+      originY: withSpring(values.targetOriginY, HEIGHT_SPRING),
+      height: withSpring(values.targetHeight, HEIGHT_SPRING),
+    },
+  };
+};
 
 /**
  * Puts each 32 button in the middle of the one-row surface. The row is 44 high inside its border,
@@ -237,7 +257,7 @@ export function Composer({
         className=""
         radius={SURFACE_RADIUS}
         fallbackStyle={{ backgroundColor: popover, ...dockStyle }}
-        layout={HEIGHT_SPRING}
+        layout={growUpward}
       >
         {files.length > 0 && (
           <DraftFiles
@@ -294,36 +314,39 @@ export function Composer({
               }}
             />
           </View>
-          <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={stops ? "Stop" : "Send"}
-              disabled={sendDisabled}
-              onPress={press}
-              hitSlop={8}
-              pressRetentionOffset={12}
-            >
-              {({ pressed }) => (
-                <Animated.View
-                  className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
-                  style={{
-                    transform: [{ scale: pressed ? 0.97 : 1 }],
-                    transitionProperty: "transform",
-                    transitionDuration: 120,
-                    transitionTimingFunction: "ease-out",
-                  }}
-                >
-                  {stops ? (
-                    <View className="size-3 rounded-[2px] bg-primary-foreground" />
-                  ) : (
-                    <ArrowUp size={18} color={primaryForeground} />
-                  )}
-                </Animated.View>
-              )}
-            </Pressable>
-          </View>
         </Pressable>
       </GlassSurface>
+      <View
+        className="absolute size-8"
+        style={{ right: SURFACE_BORDER + BUTTON_INSET, bottom: SURFACE_BORDER + BUTTON_INSET }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={stops ? "Stop" : "Send"}
+          disabled={sendDisabled}
+          onPress={press}
+          hitSlop={8}
+          pressRetentionOffset={12}
+        >
+          {({ pressed }) => (
+            <Animated.View
+              className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
+              style={{
+                transform: [{ scale: pressed ? 0.97 : 1 }],
+                transitionProperty: "transform",
+                transitionDuration: 120,
+                transitionTimingFunction: "ease-out",
+              }}
+            >
+              {stops ? (
+                <View className="size-3 rounded-[2px] bg-primary-foreground" />
+              ) : (
+                <ArrowUp size={18} color={primaryForeground} />
+              )}
+            </Animated.View>
+          )}
+        </Pressable>
+      </View>
       {/**
        * The menu lies next to the surface, not in it. In the glass, iOS can grow the menu out of
        * the whole field, and in the pressable, a tap on the button also focuses the field.
