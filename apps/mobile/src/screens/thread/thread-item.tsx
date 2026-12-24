@@ -122,8 +122,8 @@ export type ThreadRow =
 export function threadRows(
   messages: ReadonlyArray<ThreadMessage>,
   live: ThreadLiveState,
-  /** The newest reply is old enough for a new activity to come under it. */
-  replySettled: boolean,
+  /** The message is old enough for a new activity to come under it. */
+  isSettled: (message: ThreadMessage) => boolean,
 ) {
   const rows: ThreadRow[] = [];
   let follows = "start";
@@ -142,8 +142,8 @@ export function threadRows(
     }
   }
 
-  // A turn usually ends right after its last reply, so a new activity waits a moment under a reply.
-  const waits = rows.at(-1)?.message?.role === "assistant" && !replySettled;
+  const newest = rows.at(-1)?.message;
+  const waits = newest !== undefined && !isSettled(newest);
 
   if (!waits && (live.status === "working" || live.steps.length > 0)) {
     rows.push({ key: `after:${follows}`, activity: live });
@@ -417,13 +417,29 @@ function ReplyText({ grows, children }: { grows: boolean; children: ReactNode })
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
-/** How long a new reply stays the newest row before a new activity can come under it. */
+/** A turn usually ends right after its last reply, so a new activity waits this long under a reply. */
 const REPLY_SETTLE_MS = 300;
 
-/** Waits until a new reply settled, then tells the thread. The thread keys it by the reply, so each reply waits once. */
-export function ReplySettle({ onSettled }: { onSettled: () => void }) {
+/** A sent message comes to rest first, so it and the activity of its answer do not compete. */
+const SENT_SETTLE_MS = 700;
+
+/**
+ * Tells whether a new activity waits under a new message of this role. The files of a trace and a
+ * divider come in the middle of a turn, so the activity stays under them.
+ */
+export const settles = ({ role }: ThreadMessage) =>
+  role !== "trace" && role !== "compact" && role !== "settings";
+
+/** Waits until a new message settled, then tells the thread. The thread keys it by the message, so each message waits once. */
+export function MessageSettle({
+  message,
+  onSettled,
+}: {
+  message: ThreadMessage;
+  onSettled: () => void;
+}) {
   useMountEffect(() => {
-    const timer = setTimeout(onSettled, REPLY_SETTLE_MS);
+    const timer = setTimeout(onSettled, isFromBot(message) ? REPLY_SETTLE_MS : SENT_SETTLE_MS);
 
     return () => clearTimeout(timer);
   });

@@ -50,7 +50,8 @@ import { TASK_LINE_MS, TaskLine } from "./task-line";
 import {
   ACTIVITY_SPACE_CLOSES,
   BUBBLE_GROWS,
-  ReplySettle,
+  MessageSettle,
+  settles,
   ThreadItem,
   threadRows,
 } from "./thread-item";
@@ -196,13 +197,19 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
   const offlineEmpty = botServer.offline && messages.length === 0;
   // A thread with no messages asks for the instructions of the bot, once the server sent its state.
   const empty = thread.synced && messages.length === 0;
-  // A new activity waits a moment under the newest reply, until `ReplySettle` marks the reply settled.
-  const newestReply = messages.at(-1)?.role === "assistant" ? messages.at(-1)?.id : undefined;
-  const [settledReply, setSettledReply] = useState<string>();
+  // A new activity waits a moment under a new message, until `MessageSettle` marks the message settled.
+  const [settledMessage, setSettledMessage] = useState<string>();
+  const isSettled = (message: ThreadMessage) =>
+    !settles(message) ||
+    loadedUpTo === null ||
+    message.sequence <= loadedUpTo ||
+    message.id === settledMessage;
 
   // The list is inverted, so its first row is the newest one, at the bottom.
-  const newestFirst = threadRows(messages, thread.live, newestReply === settledReply).toReversed();
+  const newestFirst = threadRows(messages, thread.live, isSettled).toReversed();
   const newestRow = newestFirst[0];
+  const settling =
+    newestRow?.message && !isSettled(newestRow.message) ? newestRow.message : undefined;
 
   // Remembers the newest activity and the row under it, so the thread knows when a turn ended with no message.
   const [lastActivity, setLastActivity] = useState<{ key: string; follows: string | undefined }>();
@@ -212,10 +219,7 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
 
   const activityLeftEmpty = lastActivity !== undefined && newestRow?.key === lastActivity.follows;
   // The newest reply took the row of the activity a moment ago, and the bubble still grows.
-  const activityBecomesReply =
-    newestRow?.message !== undefined &&
-    newestRow.key === lastActivity?.key &&
-    newestReply !== settledReply;
+  const activityBecomesReply = settling !== undefined && newestRow?.key === lastActivity?.key;
 
   /**
    * Picks how the rows move. They close the space of an activity that left with no message, and they
@@ -455,8 +459,12 @@ export function Thread({ server: { origin, client }, bot }: { server: Server; bo
           />
         </ReplyScreen>
       )}
-      {newestReply !== undefined && (
-        <ReplySettle key={newestReply} onSettled={() => setSettledReply(newestReply)} />
+      {settling !== undefined && (
+        <MessageSettle
+          key={settling.id}
+          message={settling}
+          onSettled={() => setSettledMessage(settling.id)}
+        />
       )}
       <NamePillPress bot={bot} />
 
