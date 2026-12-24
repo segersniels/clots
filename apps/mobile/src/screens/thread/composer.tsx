@@ -252,45 +252,76 @@ export function Composer({
             A file is larger than 10 MB and was left out.
           </Text>
         )}
-        {/* A press anywhere on the surface starts the message. */}
-        <Pressable
-          accessible={false}
-          onPress={() => field.current?.focus()}
-          className="min-h-11 justify-center"
-        >
-          {/* The field keeps its place in the tree in both layouts, so it keeps the focus and the draft. */}
-          <View
-            style={
-              wraps
-                ? {
-                    paddingHorizontal: 14,
-                    paddingTop: 11,
-                    paddingBottom: 4,
-                    marginBottom: BUTTON_ROOM,
-                  }
-                : { paddingLeft: 4, paddingRight: 10, marginHorizontal: BUTTON_ROOM }
-            }
+        <View>
+          {/* A press anywhere on the surface starts the message. */}
+          <Pressable
+            accessible={false}
+            onPress={() => field.current?.focus()}
+            className="min-h-11 justify-center"
           >
-            <ReferenceField
-              ref={field}
-              value={draft}
-              onChangeText={(text) => keepDraft(text, files)}
-              {...picker.fieldProps}
-              onPasteImages={(uris) => void pasteImages(uris)}
-              placeholder={placeholder}
-              editable={!botServer.offline}
-              fontSize={FONT_SIZE}
-              lineHeight={LINE_HEIGHT}
-              minHeight={LINE_HEIGHT}
-              maxHeight={MAX_FIELD_HEIGHT}
-              onTextHeightChange={(height) => {
-                // A second line moves the buttons under the field, so the text gets the full width.
-                if (height > LINE_HEIGHT * 1.5) {
-                  setWraps(true);
-                }
-              }}
-            />
-          </View>
+            {/* The field keeps its place in the tree in both layouts, so it keeps the focus and the draft. */}
+            <View
+              style={
+                wraps
+                  ? {
+                      paddingHorizontal: 14,
+                      paddingTop: 11,
+                      paddingBottom: 4,
+                      marginBottom: BUTTON_ROOM,
+                    }
+                  : { paddingLeft: 4, paddingRight: 10, marginHorizontal: BUTTON_ROOM }
+              }
+            >
+              <ReferenceField
+                ref={field}
+                value={draft}
+                onChangeText={(text) => keepDraft(text, files)}
+                {...picker.fieldProps}
+                onPasteImages={(uris) => void pasteImages(uris)}
+                placeholder={placeholder}
+                editable={!botServer.offline}
+                fontSize={FONT_SIZE}
+                lineHeight={LINE_HEIGHT}
+                minHeight={LINE_HEIGHT}
+                maxHeight={MAX_FIELD_HEIGHT}
+                onTextHeightChange={(height) => {
+                  // A second line moves the buttons under the field, so the text gets the full width.
+                  if (height > LINE_HEIGHT * 1.5) {
+                    setWraps(true);
+                  }
+                }}
+              />
+            </View>
+            <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={stops ? "Stop" : "Send"}
+                disabled={sendDisabled}
+                onPress={press}
+                hitSlop={8}
+                pressRetentionOffset={12}
+              >
+                {({ pressed }) => (
+                  <Animated.View
+                    className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
+                    style={{
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                      transitionProperty: "transform",
+                      transitionDuration: 120,
+                      transitionTimingFunction: "ease-out",
+                    }}
+                  >
+                    {stops ? (
+                      <View className="size-3 rounded-[2px] bg-primary-foreground" />
+                    ) : (
+                      <ArrowUp size={18} color={primaryForeground} />
+                    )}
+                  </Animated.View>
+                )}
+              </Pressable>
+            </View>
+          </Pressable>
+          {/* The menu lies outside the pressable. A tap on it would also focus the field, and the keyboard would close the menu of iOS. */}
           <View
             pointerEvents={botServer.offline ? "none" : "auto"}
             className={`absolute size-8 ${botServer.offline ? "opacity-50" : ""}`}
@@ -317,35 +348,7 @@ export function Composer({
               </View>
             </NativeMenu>
           </View>
-          <View className="absolute size-8" style={{ right: BUTTON_INSET, bottom: BUTTON_INSET }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={stops ? "Stop" : "Send"}
-              disabled={sendDisabled}
-              onPress={press}
-              hitSlop={8}
-              pressRetentionOffset={12}
-            >
-              {({ pressed }) => (
-                <Animated.View
-                  className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
-                  style={{
-                    transform: [{ scale: pressed ? 0.97 : 1 }],
-                    transitionProperty: "transform",
-                    transitionDuration: 120,
-                    transitionTimingFunction: "ease-out",
-                  }}
-                >
-                  {stops ? (
-                    <View className="size-3 rounded-[2px] bg-primary-foreground" />
-                  ) : (
-                    <ArrowUp size={18} color={primaryForeground} />
-                  )}
-                </Animated.View>
-              )}
-            </Pressable>
-          </View>
-        </Pressable>
+        </View>
       </GlassSurface>
     </View>
   );
