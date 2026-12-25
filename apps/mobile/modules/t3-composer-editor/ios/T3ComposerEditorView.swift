@@ -39,6 +39,7 @@ private struct ComposerControlledDocumentPayload: Decodable {
 private struct ComposerThemePayload: Decodable {
   let text: String
   let placeholder: String
+  var selection: String?
 }
 
 private enum ComposerEnterBehavior: String {
@@ -1243,7 +1244,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   private func applyTheme() {
     textView.textColor = UIColor(composerHex: theme.text) ?? .label
     placeholderLabel.textColor = UIColor(composerHex: theme.placeholder) ?? .placeholderText
-    tintColor = UIColor.systemBlue
+    tintColor = UIColor(composerHex: theme.selection) ?? .systemBlue
   }
 
   private func emitTextChange() {
