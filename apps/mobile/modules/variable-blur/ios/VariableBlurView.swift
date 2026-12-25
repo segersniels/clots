@@ -5,11 +5,7 @@ import UIKit
 /// Blurs the views behind it. The blur radius is largest at the top edge and zero at the bottom edge.
 /// Based on VariableBlurView by Janum Trivedi (MIT): https://github.com/jtrivedi/VariableBlurView
 public final class VariableBlurView: ExpoView {
-  /// Opaque at the top, where the blur is at full radius, and clear at the bottom.
-  private static let gradientMask = makeGradientMask()
-
-  private let effectView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
-  private var maxBlurRadius: CGFloat = 12
+  private let effectView = VariableBlurEffectView(effect: UIBlurEffect(style: .regular))
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -17,52 +13,96 @@ public final class VariableBlurView: ExpoView {
     effectView.frame = bounds
     effectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(effectView)
-
-    applyBlur()
-
-    // iOS restores the effect view's own filters and tint while the app is away. Coming to the foreground is the
-    // last moment before the app shows. The second call covers a change that iOS makes after that, or behind
-    // Control Center, which never sends the app to the background.
-    for name in [UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification] {
-      NotificationCenter.default.addObserver(self, selector: #selector(applyBlur), name: name, object: nil)
-    }
   }
 
   func setMaxBlurRadius(_ radius: CGFloat) {
-    maxBlurRadius = radius
+    effectView.maxBlurRadius = radius
+  }
+}
+
+/// An effect view with one variable blur in place of its own filters and tint. UIKit can put its own ones back,
+/// for example for a new color scheme, which it also sets for the app switcher pictures when the app goes away.
+/// So the view applies the blur again each time that UIKit can have changed it.
+private final class VariableBlurEffectView: UIVisualEffectView {
+  var maxBlurRadius: CGFloat = 12 {
+    didSet {
+      variableBlur = makeVariableBlur()
+      applyBlur()
+    }
+  }
+
+  private lazy var variableBlur: NSObject? = makeVariableBlur()
+
+  override init(effect: UIVisualEffect?) {
+    super.init(effect: effect)
+    applyBlur()
+
+    for name in [UIApplication.willEnterForegroundNotification, UIApplication.didBecomeActiveNotification] {
+      NotificationCenter.default.addObserver(self, selector: #selector(appReturns(_:)), name: name, object: nil)
+    }
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is not supported")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
     applyBlur()
   }
 
-  public override func didMoveToWindow() {
+  override func didMoveToWindow() {
     super.didMoveToWindow()
     applyBlur()
   }
 
-  /// Hides the effect view's own tint, and replaces its filters with one variable blur, whose radius follows a
-  /// vertical gradient mask.
-  @objc private func applyBlur() {
-    for tintView in effectView.subviews.dropFirst() {
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    applyBlurNowAndAfterLayout()
+  }
+
+  @objc private func appReturns(_ notification: Notification) {
+    applyBlurNowAndAfterLayout()
+  }
+
+  /// UIKit can delay its own change to the next layout, so the blur also goes on after that one.
+  private func applyBlurNowAndAfterLayout() {
+    applyBlur()
+    setNeedsLayout()
+  }
+
+  /// Hides the tint over the blur, and replaces the filters with the variable blur.
+  private func applyBlur() {
+    guard let backdropLayer = subviews.first?.layer, let variableBlur else { return }
+
+    for tintView in subviews.dropFirst() {
       tintView.alpha = 0
     }
 
     // Without the screen scale, the backdrop renders at 1x and the unblurred edge looks pixelated.
-    let backdropLayer = effectView.subviews.first?.layer
     if let window {
-      backdropLayer?.setValue(window.traitCollection.displayScale, forKey: "scale")
+      backdropLayer.setValue(window.traitCollection.displayScale, forKey: "scale")
     }
 
-    // CAFilter is private API, so its name is built at runtime.
-    guard let filterClass = NSClassFromString(String("retliFAC".reversed())) as? NSObject.Type else { return }
-    let selector = NSSelectorFromString(String(":epyThtiWretlif".reversed()))
-    guard let variableBlur = filterClass.perform(selector, with: "variableBlur")?.takeUnretainedValue() as? NSObject else { return }
-
-    variableBlur.setValue(maxBlurRadius, forKey: "inputRadius")
-    variableBlur.setValue(Self.gradientMask, forKey: "inputMaskImage")
-    variableBlur.setValue(true, forKey: "inputNormalizeEdges")
-    backdropLayer?.filters = [variableBlur]
+    backdropLayer.filters = [variableBlur]
   }
 
-  private static func makeGradientMask() -> CGImage? {
+  /// Makes a blur whose radius follows a vertical gradient mask.
+  private func makeVariableBlur() -> NSObject? {
+    // CAFilter is private API, so its name is built at runtime.
+    guard let filterClass = NSClassFromString(String("retliFAC".reversed())) as? NSObject.Type else { return nil }
+    let selector = NSSelectorFromString(String(":epyThtiWretlif".reversed()))
+    guard let variableBlur = filterClass.perform(selector, with: "variableBlur")?.takeUnretainedValue() as? NSObject else { return nil }
+
+    variableBlur.setValue(maxBlurRadius, forKey: "inputRadius")
+    variableBlur.setValue(makeGradientMask(), forKey: "inputMaskImage")
+    variableBlur.setValue(true, forKey: "inputNormalizeEdges")
+
+    return variableBlur
+  }
+
+  /// Draws the mask: opaque at the top, where the blur is at full radius, and clear at the bottom.
+  private func makeGradientMask() -> CGImage? {
     let gradient = CIFilter.linearGradient()
     gradient.color0 = CIColor.black
     gradient.color1 = CIColor.clear

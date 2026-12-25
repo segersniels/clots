@@ -2,6 +2,8 @@ import type { ComponentRef, RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { VariableBlur } from "@/components/ui/variable-blur";
+import { useStore } from "@/hooks/use-store";
+import { appFocused } from "@/utils/app-focus";
 
 /**
  * How many screens high the blur is. The radius of the native blur falls to zero at its bottom edge,
@@ -17,8 +19,15 @@ export function EvenBlur({
   target: RefObject<ComponentRef<typeof View> | null>;
   radius: number;
 }) {
+  const focused = useStore(appFocused);
+
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
+    <View
+      // iOS drops the blur when the app comes back, as in the blur of the header. A new view applies it again.
+      key={focused ? "focused" : "away"}
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}
+    >
       <VariableBlur
         // The middle of the screen has the radius that the caller asked for.
         maxBlurRadius={radius / (1 - 0.5 / SCREENS)}
