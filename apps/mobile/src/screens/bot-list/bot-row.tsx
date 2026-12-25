@@ -6,7 +6,7 @@ import {
   needsOperator,
 } from "@clots/client-runtime";
 import type { BotSummary } from "@clots/contracts";
-import { Link } from "expo-router";
+import { Link, useIsFocused } from "expo-router";
 import { BellOff, MonitorOff, PencilLine } from "lucide-react-native";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -88,6 +88,7 @@ export function BotRow({
   const unreadReply = bot.unread && moodOf(bot) === "waiting";
   const working = bot.status === "working";
   const reduceMotion = useReducedMotion();
+  const screenFocused = useIsFocused();
 
   return (
     <SwipeRow bot={bot}>
@@ -156,7 +157,7 @@ export function BotRow({
                 ) : (
                   <Animated.View
                     className="min-w-0 flex-1"
-                    style={working && !reduceMotion ? PULSE_STYLE : undefined}
+                    style={working && !reduceMotion && screenFocused ? PULSE_STYLE : undefined}
                   >
                     <Text
                       numberOfLines={1}

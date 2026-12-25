@@ -24,23 +24,15 @@ import {
   Skia,
 } from "@shopify/react-native-skia";
 import { File, Paths } from "expo-file-system";
+import { useIsFocused } from "expo-router";
 import { useEffectEvent, useState, type ComponentProps } from "react";
 import { PixelRatio, View } from "react-native";
-import Animated, { useDerivedValue, useSharedValue } from "react-native-reanimated";
+import { useDerivedValue, useSharedValue } from "react-native-reanimated";
 
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 
 const EYE_COLOR = "#141416";
-
-/** The squash of an idle breath, as the web character has it. */
-const IDLE_BREATH = {
-  from: { transform: [{ scaleX: 1.012 }, { scaleY: 0.978 }] },
-  to: { transform: [{ scaleX: 0.988 }, { scaleY: 1.022 }] },
-};
-
-/** The length of half an idle breath, in or out. */
-const IDLE_BREATH_MS = 1700;
 
 /** The width and the height of the picture of a still character, in pixels. A chip draws it at the size of its text. */
 const PICTURE_PIXELS = 64;
@@ -161,11 +153,14 @@ function CharacterArt({
   );
 
   return (
-    <Group transform={transform}>
-      {/* The backing is always drawn, because Skia does not draw a group that mounts before another one later. */}
-      <Group layer={goo}>
-        <Path path={body} color={backing ?? "transparent"} />
-      </Group>
+    // The key draws the whole art again with a new backing, because Skia does not draw a group that mounts before another one later.
+    <Group key={backing} transform={transform}>
+      {/* Only a dimmed character has a backing. The blur of the goo costs too much to draw it unseen. */}
+      {backing !== undefined && (
+        <Group layer={goo}>
+          <Path path={body} color={backing} />
+        </Group>
+      )}
       <Group layer={backing === undefined ? undefined : <Paint opacity={0.5} />}>
         <Group layer={goo}>
           <Path path={body} color={COLOR_HEX[color]} />
@@ -215,9 +210,10 @@ function WakeMotion() {
 }
 
 /**
- * Draws a clot: round lobes that melt together, with a sheen and a face. It breathes and blinks,
- * morphs when its shape changes and shows its mood with motion. The web character draws the same
- * poses, which come from `@clots/character`.
+ * Draws a clot: round lobes that melt together, with a sheen and a face. It blinks, morphs when
+ * its shape changes and shows its mood with motion. The web character draws the same poses, which
+ * come from `@clots/character`, and also breathes while it is idle. This one does not: an endless
+ * breath makes the phone draw every screen refresh, which drains the battery.
  */
 export function Character({
   shape,
@@ -250,7 +246,8 @@ export function Character({
     return new CharacterPose(() => first).frame(performance.now(), true)!;
   });
   const pose = useSharedValue<Pose>(firstPose);
-  const [breathes, setBreathes] = useState(mood === "idle");
+  // A screen under another one stays mounted, and its characters must not draw where nobody sees them.
+  const screenFocused = useIsFocused();
 
   // The motion reads the props of the last render on each frame.
   const latestProps = useEffectEvent((): MotionProps => ({
@@ -261,21 +258,25 @@ export function Character({
     hops,
   }));
 
+  const onFocusedScreen = useEffectEvent(() => screenFocused);
+
   useMountEffect(() => {
     const motion = new CharacterPose(() => latestProps());
 
     return animate({
       draw(now, focused) {
-        setBreathes(motion.breathesIdle());
+        if (!onFocusedScreen()) {
+          return;
+        }
 
         const next = motion.frame(now, focused);
         if (next !== undefined) {
           pose.set(next);
         }
       },
-      moves: () => motion.moves(),
-      nextMove: () => motion.nextMove(),
-      // The system stops the breath of an app that does not show.
+      moves: () => onFocusedScreen() && motion.moves(),
+      nextMove: () => (onFocusedScreen() ? motion.nextMove() : Infinity),
+      // There is no idle breath to hold.
       pause() {},
       resume: () => motion.resume(),
     });
@@ -293,21 +294,16 @@ export function Character({
 
   return (
     <View style={{ width: size, height: size }}>
-      <WakeMotion key={`${mood}:${shape}:${hops}:${gaze?.x}:${gaze?.y}`} />
-      {/* The breath moves the whole picture from the ground, so the canvas does not draw again for it. */}
-      <Animated.View
+      <WakeMotion key={`${screenFocused}:${mood}:${shape}:${hops}:${gaze?.x}:${gaze?.y}`} />
+      <View
         pointerEvents="none"
-        style={[
-          { position: "absolute", top: -pad, left: -pad, width: canvasSize, height: canvasSize },
-          { transformOrigin: [canvasSize / 2, pad + size, 0] },
-          breathes && {
-            animationName: IDLE_BREATH,
-            animationDuration: IDLE_BREATH_MS,
-            animationIterationCount: "infinite",
-            animationDirection: "alternate",
-            animationTimingFunction: "ease-in-out",
-          },
-        ]}
+        style={{
+          position: "absolute",
+          top: -pad,
+          left: -pad,
+          width: canvasSize,
+          height: canvasSize,
+        }}
       >
         <Canvas style={{ width: canvasSize, height: canvasSize }}>
           <CharacterArt
@@ -321,7 +317,7 @@ export function Character({
             backing={dimmed ? background : undefined}
           />
         </Canvas>
-      </Animated.View>
+      </View>
     </View>
   );
 }

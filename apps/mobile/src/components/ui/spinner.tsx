@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { LoaderCircle } from "lucide-react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 
@@ -12,7 +13,7 @@ const TURN = {
 /**
  * Shows that work is in progress, with the spinner of the web client. The turn runs on a view
  * around the icon, so the icon is not drawn again on each frame. With reduced motion, or when it is
- * not `turning`, the icon stays still.
+ * not `turning`, the icon stays still. It also holds still on a screen that another one covers.
  */
 export function Spinner({
   size = 14,
@@ -26,6 +27,7 @@ export function Spinner({
 }) {
   const foreground = useCssVariable("--foreground");
   const reduceMotion = useReducedMotion();
+  const screenFocused = useIsFocused();
 
   return (
     <Animated.View
@@ -36,6 +38,7 @@ export function Spinner({
               animationDuration: "1s",
               animationTimingFunction: "linear",
               animationIterationCount: "infinite",
+              animationPlayState: screenFocused ? "running" : "paused",
             }
           : undefined
       }
