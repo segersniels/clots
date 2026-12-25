@@ -1,7 +1,6 @@
 import type { BotSummary } from "@clots/contracts";
 
-import { PICKER_ROOM, ReferencePickerDock } from "@/components/reference-picker";
-import { Sheet, SheetBody, SheetField, SheetReferenceArea } from "@/components/ui/sheet";
+import { Sheet, SheetBody, SheetField } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { useCssVariable } from "@/hooks/use-css-variable";
 import { BotSkills } from "@/screens/bot-skills";
@@ -11,11 +10,8 @@ import type { Server } from "@/utils/server";
 import { translucent } from "@/utils/translucent";
 
 import { BotIdentity } from "./bot-identity";
-import { useBotInstructions } from "./bot-instructions";
+import { InstructionsPreview } from "./instructions-preview";
 import { ModelSelect } from "./model-select";
-
-/** The most height of the instructions. Longer instructions scroll in their field, so the skills and the routines stay near. */
-const INSTRUCTIONS_MAX_HEIGHT = 240;
 
 /**
  * Shows the details of one bot in a sheet over its thread, in the order of the details pane of the
@@ -23,25 +19,19 @@ const INSTRUCTIONS_MAX_HEIGHT = 240;
  */
 export function BotDetails({ server, bot }: { server: Server; bot: BotSummary }) {
   const { client } = server;
-  const instructions = useBotInstructions(client, bot);
   const muted = useCssVariable("--muted");
   const isClone = bot.clonedFrom !== null;
 
   return (
     <Sheet>
-      <SheetBody keyboardRoom={instructions.picker.open ? PICKER_ROOM : 16}>
+      <SheetBody>
         <BotIdentity client={client} bot={bot} />
         <ModelSelect client={client} bot={bot} />
         <ComputerCard key={`${server.origin}:${bot.id}`} server={server} bot={bot} inline />
 
         {!isClone && (
           <SheetField label="Instructions">
-            <SheetReferenceArea
-              {...instructions.fieldProps}
-              accessibilityLabel="Instructions"
-              placeholder="What this bot does and how it behaves"
-              maxHeight={INSTRUCTIONS_MAX_HEIGHT}
-            />
+            <InstructionsPreview bot={bot} />
           </SheetField>
         )}
 
@@ -61,7 +51,6 @@ export function BotDetails({ server, bot }: { server: Server; bot: BotSummary })
         <BotSkills server={server} bot={bot} />
         <Routines server={server} bot={bot} />
       </SheetBody>
-      <ReferencePickerDock picker={instructions.picker} />
     </Sheet>
   );
 }

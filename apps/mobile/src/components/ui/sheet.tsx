@@ -418,9 +418,10 @@ function SheetReferenceArea({
   const padding = 2 * REFERENCE_AREA.paddingVertical;
 
   return (
-    // A press on the padding starts the text too.
+    // A press on the padding starts the text too. In a field that scrolls, the end of a drag would count as a press.
     <Pressable
       accessible={false}
+      disabled={maxHeight !== undefined}
       onPress={() => field.current?.focus()}
       className="rounded-xl"
       style={{
