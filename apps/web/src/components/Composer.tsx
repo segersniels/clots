@@ -32,7 +32,12 @@ import { useVoiceInput } from "@/hooks/use-voice-input";
 import { client } from "../client.ts";
 import { drafts, saveDraft } from "../drafts.ts";
 import { followChatInserts } from "../pull-requests.ts";
-import { addSentMessage, confirmSentMessage, dropSentMessage } from "../sent-messages.ts";
+import {
+  addSentMessage,
+  confirmSentMessage,
+  dropSentMessage,
+  markSentMidTurn,
+} from "../sent-messages.ts";
 import { BackgroundTasks } from "./BackgroundTasks.tsx";
 import { StopLine } from "./StopLine.tsx";
 import { Collapse } from "./Collapse.tsx";
@@ -166,6 +171,10 @@ export function Composer({
     setFiles([]);
     keepDraft("", []);
     setTooLarge(false);
+
+    if (client.thread(botId).get().live.status !== "idle") {
+      markSentMidTurn(messageId);
+    }
 
     // The thread shows the message at once. The id lets the server's copy take its place.
     addSentMessage({

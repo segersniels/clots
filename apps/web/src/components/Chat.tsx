@@ -5,11 +5,13 @@ import {
   formatClock,
   LOGIN_RISK,
   messageSender,
+  newestReceipt,
   pullRequestsIn,
   replyQuote,
   SENDER_LABELS,
   showsTimeLabel,
   unconfirmedMessages,
+  type Receipt,
 } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
@@ -32,7 +34,7 @@ import { useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Message, MessageContent, MessageHeader } from "@/components/ui/message";
+import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -48,7 +50,12 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 
 import { client, useStore } from "../client.ts";
 import { windowFocused } from "../lib/window-focus.ts";
-import { retainSentPreviews, sentMessages, type SentMessage } from "../sent-messages.ts";
+import {
+  retainSentPreviews,
+  sentMessages,
+  sentMidTurn,
+  type SentMessage,
+} from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
 import { PullRequestRow } from "./PullRequestRow.tsx";
@@ -560,6 +567,32 @@ function RetainSentPreviews({ messageId }: { messageId: string }) {
   return null;
 }
 
+/** The states that show under a message. A message on its way shows none. */
+const RECEIPT_LABELS = [
+  ["delivered", "Delivered"],
+  ["seen", "Seen"],
+] as const;
+
+/**
+ * Tells under a message whether the bot has it. Both labels share one line that is there from the
+ * start, so a new state fades in over the old one and never moves the thread.
+ */
+function ReceiptLabel({ receipt }: { receipt: Receipt }) {
+  return (
+    <MessageFooter className="-mt-1.5 grid justify-items-end px-3.5 leading-4 font-normal">
+      {RECEIPT_LABELS.map(([state, label]) => (
+        <span
+          key={state}
+          aria-hidden={receipt !== state}
+          className={`col-start-1 row-start-1 transition-opacity duration-200 ease-out ${receipt === state ? "" : "opacity-0"}`}
+        >
+          {label}
+        </span>
+      ))}
+    </MessageFooter>
+  );
+}
+
 /**
  * Draws a message from the operator, or from another sender that writes on the operator's side.
  * Its chips name bots, so it renders again when the bots change.
@@ -567,22 +600,20 @@ function RetainSentPreviews({ messageId }: { messageId: string }) {
 function OperatorMessage({
   message,
   sending,
+  receipt,
   sent,
   known,
   bots,
 }: {
   message: ThreadMessage;
   sending: boolean;
+  receipt: Receipt | undefined;
   sent: SentMessage | undefined;
   known: KnownNames;
   bots: ReadonlyArray<BotSummary>;
 }) {
   return (
-    // A message that the server has not stored yet shows quieter.
-    <Message
-      align="end"
-      className={`transition-opacity duration-200 ease-out ${sending ? "opacity-60" : ""}`}
-    >
+    <Message align="end">
       <MessageContent>
         {sent !== undefined && <RetainSentPreviews messageId={message.id} />}
         {SENDER_LABELS[message.role] !== undefined && (
@@ -620,6 +651,7 @@ function OperatorMessage({
             </BubbleContent>
           </Bubble>
         )}
+        {receipt !== undefined && <ReceiptLabel receipt={receipt} />}
       </MessageContent>
     </Message>
   );
@@ -682,6 +714,7 @@ function ThreadItem({
   previous,
   enter,
   sending,
+  receipt,
   sent,
   highlighted,
   known,
@@ -694,6 +727,8 @@ function ThreadItem({
   enter: string;
   /** The server has not stored the message yet. */
   sending: boolean;
+  /** What became of the message. Only the newest message of the operator shows it. */
+  receipt: Receipt | undefined;
   /** The operator's copy of a message sent from this window, with the previews of its files. */
   sent: SentMessage | undefined;
   /** The search opened the thread at this message. */
@@ -755,6 +790,7 @@ function ThreadItem({
         <OperatorMessage
           message={message}
           sending={sending}
+          receipt={receipt}
           sent={sent}
           known={known}
           bots={bots}
@@ -812,6 +848,12 @@ export function Chat({
   const sendingIds = new Set(unconfirmed.map((sent) => sent.id));
   // The sent messages that the server has not stored yet follow its messages, so the sync and the cache never see them.
   const shownMessages = [...messages, ...unconfirmed.map(toThreadMessage)];
+  const newestSent = newestReceipt(
+    shownMessages,
+    thread.live.status,
+    sendingIds,
+    useStore(sentMidTurn),
+  );
   // The messages that the thread shows first stay still. Only later ones that arrive live ease in.
   const [shownThrough, setShownThrough] = useState(
     thread.synced
@@ -1106,6 +1148,7 @@ export function Chat({
                     previous={previous}
                     enter={enter}
                     sending={sendingIds.has(message.id)}
+                    receipt={message.id === newestSent?.messageId ? newestSent.receipt : undefined}
                     sent={sentHere.find((candidate) => candidate.id === message.id)}
                     highlighted={highlightedId === message.id}
                     known={references.known}

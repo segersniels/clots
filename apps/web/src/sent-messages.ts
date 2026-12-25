@@ -1,3 +1,4 @@
+import { makeStore } from "@clots/client-runtime";
 import type { BotId } from "@clots/contracts";
 
 import { client } from "./client.ts";
@@ -15,6 +16,16 @@ export const sentMessages = store.sentMessages;
 export const addSentMessage = store.addSentMessage;
 export const dropSentMessage = store.dropSentMessage;
 export const retainSentPreviews = store.retainSentPreviews;
+
+/**
+ * The ids of the messages that the operator sent while the bot was in the middle of a turn. The bot
+ * takes such a message at its next step. The store above forgets a message once the server has it,
+ * which can be before that step.
+ */
+export const sentMidTurn = makeStore<ReadonlySet<string>>(new Set());
+
+/** Marks a message as sent in the middle of a turn. */
+export const markSentMidTurn = (id: string) => sentMidTurn.set((ids) => new Set([...ids, id]));
 
 /** Marks a sent message as stored as soon as the thread has the server's copy. */
 export const confirmSentMessage = (botId: BotId, id: string) => {
