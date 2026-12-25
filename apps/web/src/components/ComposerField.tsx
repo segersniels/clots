@@ -388,7 +388,7 @@ export function ComposerField({
   autoFocus = true,
   readOnly = false,
   caretMargin,
-  className = "max-h-40 min-h-8 min-w-0 flex-1 overflow-y-auto",
+  className = "max-h-40 min-h-8 min-w-0 flex-1 overflow-y-auto caret-bubble-sent",
   pickerClassName,
   onTextResize,
   ref,

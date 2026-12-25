@@ -172,7 +172,7 @@ function SkillPreviewScene({
                 </span>
               )}
               {typed.text}
-              <span className="ml-px inline-block h-4 w-[1.5px] animate-[caret-blink_1s_steps(1)_infinite] bg-foreground" />
+              <span className="ml-px inline-block h-4 w-[1.5px] animate-[caret-blink_1s_steps(1)_infinite] bg-bubble-sent" />
             </>
           )}
         </div>

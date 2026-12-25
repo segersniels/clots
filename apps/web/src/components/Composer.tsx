@@ -64,6 +64,10 @@ const toBinaryUpload = async (file: File): Promise<BinaryUpload> => ({
   bytes: new Uint8Array(await file.arrayBuffer()),
 });
 
+/** The look of the send and the stop button, in the blue of the sent bubbles. */
+const ROUND_BUTTON =
+  "size-7 rounded-full bg-bubble-sent text-bubble-sent-foreground hover:bg-bubble-sent/80";
+
 /** The message field of a thread. It takes text, and files by paste, by drop or from the file dialog. */
 export function Composer({
   botId,
@@ -325,7 +329,7 @@ export function Composer({
                 size="icon-xs"
                 aria-label="Send"
                 disabled={!canSend}
-                className="size-7 rounded-full"
+                className={ROUND_BUTTON}
               >
                 <ArrowUpIcon />
               </InputGroupButton>
@@ -335,7 +339,7 @@ export function Composer({
                 size="icon-xs"
                 aria-label="Stop"
                 disabled={server.offline}
-                className="size-7 rounded-full"
+                className={ROUND_BUTTON}
                 onClick={() => client.interruptBot(botId)}
               >
                 <SquareIcon className="size-3 fill-current" />
