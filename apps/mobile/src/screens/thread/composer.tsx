@@ -155,7 +155,7 @@ export function Composer({
   const popover = useCssVariable("--popover");
   const foreground = useCssVariable("--foreground");
   const botServer = useBotServer(bot.id);
-  const primaryForeground = useCssVariable("--primary-foreground");
+  const sentForeground = useCssVariable("--bubble-sent-foreground");
   const text = draft.trim();
   const hasContent = text !== "" || files.length > 0;
   const stops = working && !hasContent;
@@ -338,7 +338,7 @@ export function Composer({
         >
           {({ pressed }) => (
             <Animated.View
-              className={`size-8 items-center justify-center rounded-full bg-primary ${sendDisabled ? "opacity-50" : ""}`}
+              className={`size-8 items-center justify-center rounded-full bg-bubble-sent ${sendDisabled ? "opacity-50" : ""}`}
               style={{
                 transform: [{ scale: pressed ? 0.97 : 1 }],
                 transitionProperty: "transform",
@@ -347,9 +347,9 @@ export function Composer({
               }}
             >
               {stops ? (
-                <View className="size-3 rounded-[2px] bg-primary-foreground" />
+                <View className="size-3 rounded-[2px] bg-bubble-sent-foreground" />
               ) : (
-                <ArrowUp size={18} color={primaryForeground} />
+                <ArrowUp size={18} color={sentForeground} />
               )}
             </Animated.View>
           )}

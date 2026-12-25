@@ -183,6 +183,7 @@ export function ReferenceField({
   const native = useRef<NativeEditor>(null);
   const foreground = useCssVariable("--foreground");
   const mutedForeground = useCssVariable("--muted-foreground");
+  const caretColor = useCssVariable("--bubble-sent");
   const characterPictures = useCharacterPictures(bots);
 
   /**
@@ -289,7 +290,7 @@ export function ReferenceField({
       themeJson={JSON.stringify({
         text: foreground,
         placeholder: mutedForeground,
-        selection: null,
+        selection: caretColor,
       })}
       placeholder={placeholder}
       fontFamily={IOS ? IOS_FONT_NAME : FONT_FAMILY}
