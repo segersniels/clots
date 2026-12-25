@@ -40,6 +40,7 @@ import {
   Layer,
   ManagedRuntime,
   Schedule as RetrySchedule,
+  Semaphore,
   Stream,
 } from "effect";
 import { RpcClient, RpcClientError, RpcSerialization } from "effect/rpc";
@@ -58,6 +59,13 @@ const OLDER_PAGE_SIZE = 50;
  * cuts idle WebSocket chatter while staying well under proxy idle timeouts.
  */
 const PING_INTERVAL: Duration.Input = "20 seconds";
+
+/**
+ * Checks whether a call failed because the connection was lost. The server can have run such a call,
+ * because only the answer may be missing.
+ */
+const lostConnection = (error: unknown) =>
+  error instanceof RpcClientError.RpcClientError && error.reason._tag.startsWith("Socket");
 
 /** A file ready to send as raw binary bytes, or to base64-encode when an older server requires it. */
 export interface BinaryUpload {
@@ -556,6 +564,20 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     return (await response.json()) as Attachment;
   };
 
+  /** Lets one message of a bot go at a time, so messages that wait for the connection arrive in their order. */
+  const sendTurns = new Map<BotId, Semaphore.Semaphore>();
+
+  const sendTurnOf = (botId: BotId) => {
+    const turn = sendTurns.get(botId) ?? Semaphore.makeUnsafe(1);
+    sendTurns.set(botId, turn);
+
+    return turn;
+  };
+
+  /**
+   * Sends a message, and sends it again after a lost connection until the server answers. The server
+   * stores a message id only once, so a message whose answer got lost does not arrive twice.
+   */
   const sendMessage = (
     botId: BotId,
     messageId: string,
@@ -565,14 +587,19 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     replyToId?: string,
   ) =>
     call((rpc) =>
-      rpc.SendMessage({
-        botId,
-        messageId,
-        text,
-        attachments,
-        ...(attachmentIds === undefined || attachmentIds.length === 0 ? {} : { attachmentIds }),
-        ...(replyToId === undefined ? {} : { replyToId }),
-      }),
+      rpc
+        .SendMessage({
+          botId,
+          messageId,
+          text,
+          attachments,
+          ...(attachmentIds === undefined || attachmentIds.length === 0 ? {} : { attachmentIds }),
+          ...(replyToId === undefined ? {} : { replyToId }),
+        })
+        .pipe(
+          Effect.retry({ while: lostConnection, schedule: RetrySchedule.spaced("1 second") }),
+          sendTurnOf(botId).withPermit,
+        ),
     );
 
   const sendMessageWithFiles = async (

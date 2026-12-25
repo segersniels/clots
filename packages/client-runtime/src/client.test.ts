@@ -364,6 +364,9 @@ const makeFakeSocketLayer = () => {
     requests,
     sendChunk: (requestId: string, values: ReadonlyArray<ThreadEvent | ReadonlyArray<unknown>>) =>
       sendFrames([{ _tag: "Chunk", requestId, values }]),
+    /** Answers a call with success. */
+    succeed: (requestId: string) =>
+      sendFrames([{ _tag: "Exit", requestId, exit: { _tag: "Success", value: null } }]),
     drop: () => activeSocket?.drop(),
   };
 };
@@ -437,6 +440,46 @@ test("seedThread sets lastSequence, sends afterSequence > 0 on SubscribeThread, 
     expect(store.get().lastSequence).toBe(12);
 
     unsubscribe();
+  } finally {
+    await client.dispose();
+  }
+});
+
+test("sendMessage waits for the connection to return and sends the messages again in their order", async () => {
+  const botId = "bot-1" as BotId;
+  const socket = makeFakeSocketLayer();
+  const client = makeClotsClient("http://localhost:4587", { webSocket: socket.layer });
+  const sends = () => socket.requests.filter((request) => request.tag === "SendMessage");
+  const firstId = crypto.randomUUID();
+  const secondId = crypto.randomUUID();
+  const sentIds = () =>
+    sends().map((request) => (request.payload as { readonly messageId: string }).messageId);
+
+  try {
+    let settled = 0;
+    const settle = () => {
+      settled += 1;
+    };
+
+    // The connection drops before the answer to the first message, and the second one starts without a connection.
+    const first = client.sendMessage(botId, firstId, "one");
+    first.then(settle, settle);
+    await waitUntil(() => sends().length === 1);
+    socket.drop();
+    await waitUntil(() => client.connection.get() === "disconnected");
+    const second = client.sendMessage(botId, secondId, "two");
+    second.then(settle, settle);
+
+    await waitUntil(() => sends().length === 2, 4000);
+    expect(settled).toBe(0);
+    socket.succeed(sends()[1]!.id);
+    await first;
+
+    await waitUntil(() => sends().length === 3, 4000);
+    socket.succeed(sends()[2]!.id);
+    await second;
+
+    expect(sentIds()).toEqual([firstId, firstId, secondId]);
   } finally {
     await client.dispose();
   }
