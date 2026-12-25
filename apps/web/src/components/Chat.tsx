@@ -89,11 +89,11 @@ const STEP_EMOJI: Readonly<Record<TraceStepKind, string>> = {
 /** The emoji that the activity bubble shows while the bot thinks between steps. */
 const THINKING_EMOJI = "🧠";
 
-/** The start delays of the three activity dots, so that they pulse one after another. */
+/** The start delays of the three activity dots, so that the light runs from left to right. */
 const ACTIVITY_DOT_DELAYS = [
   "[animation-delay:0ms]",
-  "[animation-delay:150ms]",
-  "[animation-delay:300ms]",
+  "[animation-delay:200ms]",
+  "[animation-delay:400ms]",
 ];
 
 /**
@@ -158,7 +158,7 @@ function ActivityEmoji({ emoji }: { emoji: string }) {
   );
 }
 
-/** Draws what the bot does now: the emoji of its step and three dots that pulse one after another. */
+/** Draws what the bot does now: the emoji of its step and three dots that light up one by one. */
 function ActivityRow({ emoji }: { emoji: string }) {
   return (
     <span aria-hidden className="flex h-lh items-center gap-2">

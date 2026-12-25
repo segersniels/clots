@@ -285,17 +285,19 @@ button:not(:disabled),
 }
 
 /*
- * The dots of the activity bubble pulse one after another while a bot works. The pulse changes only
- * the opacity, so it stays the same with reduced motion.
+ * The dots of the activity bubble light up one by one while a bot works. Each dot rests in the second
+ * half, so the light leaves the last dot before the first one starts again. Only the opacity changes,
+ * so it stays the same with reduced motion.
  */
 @keyframes activity-dot {
   0%,
+  50%,
   100% {
     opacity: 0.35;
   }
 
-  50% {
-    opacity: 0.6;
+  25% {
+    opacity: 0.9;
   }
 }
 
