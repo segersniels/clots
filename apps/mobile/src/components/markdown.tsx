@@ -366,6 +366,8 @@ export function Markdown({
       }
       selectionHandleColor={selectionHandle}
       selectionMenuConfig={SELECTION_MENU}
+      // A quote and a table would open their own menu on a long press, instead of the menu of the message.
+      enableBlockContextMenu={false}
       // The first block of a message stands at the top of the bubble, also when it is a heading.
       containerStyle={{ marginTop: /^#{1,6} /.test(children) ? -HEADING_SHIFT : 0 }}
       markdownStyle={markdownStyle}
