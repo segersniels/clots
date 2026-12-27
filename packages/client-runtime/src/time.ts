@@ -74,7 +74,7 @@ export const formatReset = (time: number, now = Date.now()) => {
 };
 
 /** The units of `formatAgo`, from the largest, with their length in milliseconds. */
-const AGO_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
+const AGO_UNITS: ReadonlyArray<[string, number]> = [
   ["year", 365 * DAY_MS],
   ["month", 30 * DAY_MS],
   ["week", 7 * DAY_MS],
@@ -91,10 +91,13 @@ export const formatAgo = (time: number, now = Date.now()) => {
     return "just now";
   }
 
-  // Hermes has no `Intl.RelativeTimeFormat`, so the formatter is made here and not when the module loads.
-  const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const count = Math.floor(elapsed / unit[1]);
+  if (unit[0] === "day" && count === 1) {
+    return "yesterday";
+  }
 
-  return ago.format(-Math.floor(elapsed / unit[1]), unit[0]);
+  // The mobile app runs on Hermes, which has no `Intl.RelativeTimeFormat`, so the words are put together here.
+  return `${count} ${unit[0]}${count === 1 ? "" : "s"} ago`;
 };
 
 /** The units of `formatAge`, from the largest, with their short label and length in milliseconds. */
