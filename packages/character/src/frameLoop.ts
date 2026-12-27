@@ -1,5 +1,7 @@
 /** One animated character on the page. */
 export interface Animated {
+  /** Draws at 60 fps while it moves, for the one large character of a screen. */
+  smooth?: boolean;
   /** Draws one frame. Without focus, an idle character does not breathe or blink. */
   draw(now: number, focused: boolean): void;
   /** Checks whether the character still moves: it works, waits, or has not reached its resting pose. */
@@ -68,6 +70,9 @@ export function setCharacterWindow(window: CharacterWindow) {
  */
 const FRAME_MS = 1000 / 30;
 
+/** The time between two frames while a smooth character moves. */
+const SMOOTH_FRAME_MS = 1000 / 60;
+
 /** How long before a frame is due the loop asks the browser for it, so a late timer does not miss the screen refresh. */
 const FRAME_LEAD_MS = 5;
 
@@ -75,6 +80,7 @@ const animated = new Set<Animated>();
 let frame = 0;
 let frameTimer: ReturnType<typeof setTimeout> | undefined;
 let lastDraw = -Infinity;
+let frameMs = FRAME_MS;
 let windowState: WindowState = "hidden";
 
 /** Checks whether the operator asked the system for less motion. */
@@ -93,7 +99,9 @@ function schedule(due: number) {
   frame = 0;
 
   const wait = due - performance.now() - FRAME_LEAD_MS;
-  if (wait <= 0) {
+
+  // React Native runs a timer only on a screen refresh. For a wait this short, a timer would skip a frame.
+  if (wait < SMOOTH_FRAME_MS) {
     frame = requestAnimationFrame(tick);
 
     return;
@@ -111,7 +119,7 @@ function schedule(due: number) {
  */
 export function wake() {
   if (frame === 0 && windowState !== "hidden") {
-    schedule(lastDraw + FRAME_MS);
+    schedule(lastDraw + frameMs);
   }
 }
 
@@ -155,7 +163,7 @@ function followWindow() {
  */
 function tick(now: number) {
   // The browser can run a requested frame at once with the time of the last screen refresh.
-  if (now - lastDraw < FRAME_MS - FRAME_LEAD_MS) {
+  if (now - lastDraw < frameMs - FRAME_LEAD_MS) {
     frame = requestAnimationFrame(tick);
 
     return;
@@ -165,6 +173,7 @@ function tick(now: number) {
   let moving = false;
   frame = 0;
   lastDraw = now;
+  frameMs = FRAME_MS;
 
   for (const item of animated) {
     // Without focus, a resting character keeps its pose until the window gets focus back.
@@ -172,11 +181,14 @@ function tick(now: number) {
       item.draw(now, focused);
     }
 
-    moving ||= item.moves();
+    if (item.moves()) {
+      moving = true;
+      frameMs = item.smooth ? SMOOTH_FRAME_MS : frameMs;
+    }
   }
 
   if (moving) {
-    schedule(now + FRAME_MS);
+    schedule(now + frameMs);
 
     return;
   }

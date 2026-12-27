@@ -223,6 +223,7 @@ export function Character({
   gaze,
   hops = 0,
   dimmed = false,
+  smooth = false,
 }: {
   shape: CharacterShape;
   color: CharacterColor;
@@ -237,6 +238,11 @@ export function Character({
    * view, the character stays solid, so a line behind it, such as the connector to its clones, stays hidden.
    */
   dimmed?: boolean;
+  /**
+   * Moves the character at 60 fps instead of 30, which costs more battery. Set it only on a screen
+   * where one character moves, because all characters on the screen then draw at that rate.
+   */
+  smooth?: boolean;
 }) {
   const background = useCssVariable("--background");
   // React draws the first pose only. After that, the motion owns the pose, so a new shape can morph.
@@ -264,6 +270,7 @@ export function Character({
     const motion = new CharacterPose(() => latestProps());
 
     return animate({
+      smooth,
       draw(now, focused) {
         if (!onFocusedScreen()) {
           return;

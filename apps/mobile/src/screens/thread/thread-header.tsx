@@ -107,6 +107,7 @@ function BotPill({ bot }: { bot: BotSummary }) {
                 color={bot.color}
                 mood={bot.status}
                 size={CHARACTER_SIZE}
+                smooth
               />
             </View>
             <View
