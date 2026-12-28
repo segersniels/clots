@@ -13,7 +13,8 @@ import { client } from "../client.ts";
 const INPUT_PROPS = {
   username: { type: "text", autoCapitalize: "none", spellCheck: false },
   password: { type: "password" },
-  code: { type: "text", inputMode: "numeric" },
+  // Some codes have letters, so this field keeps the full keyboard.
+  code: { type: "text", autoCapitalize: "none", spellCheck: false },
 } as const;
 
 /**
