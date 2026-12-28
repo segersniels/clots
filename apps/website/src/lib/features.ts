@@ -105,7 +105,7 @@ export const FEATURES: ReadonlyArray<FeaturePageData> = [
       {
         question: "Does the bot see my password when I log in for it?",
         answer:
-          "Not with the password card. Clots fills the password in itself and pauses the bot's browser commands until it is gone from the page. This guards the bot's normal tools, but it is not a sandbox: a bot runs as the same user as the server, so one that goes looking with its own script could still read the page during the fill. A takeover has no such pause, so use the card for passwords. Login sharing copies only the session data of one site, not the password.",
+          "Not with the password card. Clots fills the password in itself and pauses the bot's browser commands until it is gone from the page. This guards the bot's normal tools, but it is not a sandbox: a bot runs as the same user as the server, so one that goes looking with its own script could still read the page during the fill. In a takeover that the bot asked for, the bot waits until you click I am done, so it normally does not see your password there either. Login sharing copies only the session data of one site, not the password.",
       },
       {
         question: "Does browser takeover work remotely over Tailscale?",
