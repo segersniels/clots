@@ -116,7 +116,8 @@ Every bot gets its own persistent Chrome profile, so cookies and logins stay acr
 - The take-over window includes tab controls (**+** / **×**), an address bar, navigation buttons (back, forward, stop, reload), and shortcuts to copy the URL or open it in your own browser.
 - Click **Give back** when you are done to return control to the bot.
 - Click **Stop** on the preview card to close the bot's browser (its profile and logins stay saved).
-- When a bot hits a login screen, captcha, or payment step, it asks for a **handoff** in chat. Take over, complete the step, and click **I am done** so the bot can continue.
+- When a site asks for a login, the bot shows a **password card** in chat. Type the username, password, or one-time code there and click **Log in**. clots fills it into the bot's browser and submits the form. It does not show the password or code to the bot and does not save them. You can also click **Open screen** to log in there yourself, or **Decline**.
+- When a bot hits a captcha, passkey prompt, or payment step, it asks for a **handoff** in chat. Take over, complete the step, and click **I am done** so the bot can continue.
 
 ### Sharing logins between bots
 
