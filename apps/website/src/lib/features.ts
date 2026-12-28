@@ -191,10 +191,10 @@ export const FEATURES: ReadonlyArray<FeaturePageData> = [
     clot: { shape: "twin", color: "teal", mood: "working" },
     sections: [
       {
-        title: "Project-scoped bot messaging",
-        body: "Bots inside the same project share a folder on disk and can collaborate directly without leaking context across unrelated projects.",
+        title: "Bots that message each other",
+        body: "Bots in the same project can read each other's threads and send each other messages. A project bot cannot reach the bots of other projects. A bot under Personal can, so it can keep an overview for you.",
         points: [
-          "Bots can list peers in their project, read another bot's thread, and send messages that trigger a turn in that peer's conversation.",
+          "A bot can list the bots it can reach, read their threads, and send messages that trigger a turn in the other bot's conversation.",
           "Use @ mentions in chat to refer to another bot clearly (for example, asking Bob to brief Engineer #1 or asking Designer to review a screenshot).",
           "Each bot keeps its own private memory and continuous Claude Code session.",
         ],
