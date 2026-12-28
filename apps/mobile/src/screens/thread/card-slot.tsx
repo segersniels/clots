@@ -1,16 +1,18 @@
-import { formatAgo, LOGIN_RISK, type ClotsClient } from "@clots/client-runtime";
+import { CREDENTIAL_LABELS, formatAgo, LOGIN_RISK, type ClotsClient } from "@clots/client-runtime";
 import type {
   ApprovalDecision,
   BotId,
   BotSummary,
+  CredentialField,
+  CredentialRequest,
   LoginRequest,
   PendingApproval,
   ThreadLiveState,
 } from "@clots/contracts";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -21,8 +23,9 @@ import Animated, {
 
 import { Button } from "@/components/ui/button";
 
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useDockStyle } from "@/hooks/use-dock-style";
-import { Text } from "@/components/ui/text";
+import { Text, TextInput } from "@/components/ui/text";
 
 /** Gives the thread the time to make room, so the card does not show over the newest message. */
 const ROOM_DELAY_MS = 100;
@@ -147,6 +150,165 @@ function LoginRequestCard({
   );
 }
 
+/** The keyboard and the autofill of each field of the password card. */
+const CREDENTIAL_INPUTS = {
+  username: { autoComplete: "username", keyboardType: "email-address" },
+  password: { autoComplete: "current-password", secureTextEntry: true },
+
+  // Some codes have letters, which a number pad cannot type.
+  code: { autoComplete: "one-time-code", keyboardType: "numbers-and-punctuation" },
+} as const;
+
+/**
+ * Asks the operator to type a login that the server fills into the bot's browser. What the operator
+ * types stays in refs until the submit, so no state or store of the app ever holds it.
+ */
+function CredentialCard({
+  client,
+  bot,
+  request,
+  onOpenScreen,
+}: {
+  client: ClotsClient;
+  bot: BotSummary;
+  request: CredentialRequest;
+  onOpenScreen: () => void;
+}) {
+  const [screenOpened, setScreenOpened] = useState(false);
+  const mutedForeground = useCssVariable("--muted-foreground");
+  const typed = useRef<{ [Name in CredentialField]?: string }>({});
+  const inputs = useRef<{ [Name in CredentialField]?: ComponentRef<typeof TextInput> | null }>({});
+
+  const fillIn = () => {
+    const values = typed.current;
+    const missing = request.fields.find((field) => !values[field]);
+    if (missing !== undefined) {
+      inputs.current[missing]?.focus();
+
+      return;
+    }
+
+    typed.current = {};
+    for (const field of request.fields) {
+      inputs.current[field]?.clear();
+    }
+
+    Keyboard.dismiss();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void client.resolveCredentialRequest(bot.id, request.id, values);
+  };
+
+  if (request.state === "done") {
+    return (
+      <Card>
+        <Text className="text-[15px] text-foreground">Filled in on {request.host}.</Text>
+      </Card>
+    );
+  }
+
+  if (request.state === "failed") {
+    return (
+      <Card>
+        <Text className="text-[15px] text-destructive">{request.error}</Text>
+      </Card>
+    );
+  }
+
+  const filling = request.state === "filling";
+
+  return (
+    <Card>
+      <Text className="text-[15px] font-medium text-foreground">Log in on {request.host}</Text>
+      {request.pageHost !== undefined && (
+        <Text className="mt-1 text-[13px] text-muted-foreground">
+          The form is part of a page on {request.pageHost}.
+        </Text>
+      )}
+      <View className="mt-3 gap-2">
+        {request.fields.map((field, index) => {
+          const last = index === request.fields.length - 1;
+
+          return (
+            <TextInput
+              key={field}
+              ref={(input) => {
+                inputs.current[field] = input;
+              }}
+              onChangeText={(text) => {
+                typed.current[field] = text;
+              }}
+              // The keyboard stays open between the fields.
+              submitBehavior="submit"
+              onSubmitEditing={() =>
+                last ? fillIn() : inputs.current[request.fields[index + 1]!]?.focus()
+              }
+              returnKeyType={last ? "go" : "next"}
+              editable={!filling}
+              accessibilityLabel={CREDENTIAL_LABELS[field]}
+              // A label over each field would push the card under the header on a small phone with the keyboard open.
+              placeholder={CREDENTIAL_LABELS[field]}
+              placeholderTextColor={mutedForeground}
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              {...CREDENTIAL_INPUTS[field]}
+              className={`h-11 rounded-xl bg-background text-[15px] text-foreground ${filling ? "opacity-50" : ""}`}
+              // Android ignores the padding classes on a text field, so the padding is a style.
+              style={{ paddingHorizontal: 14, paddingVertical: 0 }}
+            />
+          );
+        })}
+      </View>
+      <Text className="mt-2 text-[13px] text-muted-foreground">
+        clots fills it into {bot.name}'s browser. It does not show it to {bot.name} and does not
+        save it.
+      </Text>
+      <View className="mt-3 flex-row gap-2">
+        <View className="flex-1">
+          <Button disabled={filling} onPress={fillIn}>
+            {filling ? "Filling…" : "Log in"}
+          </Button>
+        </View>
+        <Button
+          variant="outline"
+          disabled={filling}
+          onPress={() => {
+            setScreenOpened(true);
+            Keyboard.dismiss();
+            onOpenScreen();
+          }}
+        >
+          Open screen
+        </Button>
+        <Button
+          variant="outline"
+          disabled={filling}
+          onPress={() => void client.resolveCredentialRequest(bot.id, request.id, null)}
+        >
+          Decline
+        </Button>
+      </View>
+      {screenOpened && (
+        <Animated.View entering={FadeIn.duration(200)} className="mt-3 flex-row flex-wrap gap-x-1">
+          <Text className="text-[13px] text-muted-foreground">
+            Logged in on the screen yourself?
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={filling}
+            // The request brings a takeover with the same id, which this ends.
+            onPress={() => void client.resolveHandoff(bot.id, request.id)}
+            hitSlop={13}
+            className={filling ? "opacity-50" : "active:opacity-70"}
+          >
+            <Text className="text-[13px] font-medium text-foreground">I am done</Text>
+          </Pressable>
+        </Animated.View>
+      )}
+    </Card>
+  );
+}
+
 /**
  * Shows what the bot asks the operator, above the message field, so it stays in view while the
  * thread scrolls. One card shows at a time, and the next one comes when the operator answers.
@@ -161,12 +323,28 @@ export function CardSlot({
   live: ThreadLiveState;
 }) {
   const router = useRouter();
+  const openScreen = () =>
+    router.push({ pathname: "/bots/[botId]/browser", params: { botId: bot.id } });
   const approval = live.approvals[0];
   if (approval !== undefined) {
     return <Approval key={approval.id} client={client} botId={bot.id} approval={approval} />;
   }
 
-  const { handoff } = live;
+  const { credentialRequest, handoff } = live;
+
+  // The password card brings a takeover along for older clients, so it comes before the takeover.
+  if (credentialRequest) {
+    return (
+      <CredentialCard
+        key={credentialRequest.id}
+        client={client}
+        bot={bot}
+        request={credentialRequest}
+        onOpenScreen={openScreen}
+      />
+    );
+  }
+
   if (handoff !== null) {
     return (
       <Card>
@@ -176,13 +354,7 @@ export function CardSlot({
         <Text className="mt-1 text-sm text-muted-foreground">{handoff.reason}</Text>
         <View className="mt-3 flex-row gap-2">
           <View className="flex-1">
-            <Button
-              onPress={() =>
-                router.push({ pathname: "/bots/[botId]/browser", params: { botId: bot.id } })
-              }
-            >
-              Open screen
-            </Button>
+            <Button onPress={openScreen}>Open screen</Button>
           </View>
           <Button variant="outline" onPress={() => void client.resolveHandoff(bot.id, handoff.id)}>
             I am done
