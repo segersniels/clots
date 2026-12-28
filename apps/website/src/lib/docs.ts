@@ -81,6 +81,22 @@ export const DOC_ENTRIES: ReadonlyArray<DocEntry> = [
     ],
   },
   {
+    slug: "keep-claude-code-running",
+    file: "keep-claude-code-running.md",
+    group: "Start here",
+    title: "How to keep Claude Code running 24/7",
+    shortTitle: "Keep Claude Code running",
+    description:
+      "Keep Claude Code running after you close the terminal: tmux, background sessions, cron with claude -p, cloud scheduled tasks, or always-on bots.",
+    keywords: [
+      "keep Claude Code running",
+      "Claude Code 24/7",
+      "always-on Claude Code",
+      "Claude Code cron",
+      "Claude Code tmux",
+    ],
+  },
+  {
     slug: "config",
     file: "config.md",
     group: "Reference",

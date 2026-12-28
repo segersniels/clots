@@ -66,6 +66,7 @@ Each bot has a name, a clot character (it breathes when idle, rolls a droplet wh
 - [**Desktop app**](./docs/desktop.md) — installing the Mac app, first-run setup, and updates
 - [**Running a server**](./docs/install.md) — a server on Linux or another Mac, CLI commands, background service, and building from source
 - [**Remote access with Tailscale**](./docs/remote-access.md) — connecting from other devices over your private tailnet
+- [**How to keep Claude Code running 24/7**](./docs/keep-claude-code-running.md) — tmux, background sessions, cron, cloud scheduled tasks, and clots compared
 - [**Configuration**](./docs/config.md) — environment variables, data directory layout, and permissions
 - [**Architecture**](./docs/architecture.md) — how the server, sidecar, clients, and push relay fit together
 - [**Contributing**](./docs/contributing.md) — local development, checks, conventions, and releases

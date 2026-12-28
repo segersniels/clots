@@ -77,6 +77,7 @@ clots up
 - [Desktop app](https://www.clots.app/docs/desktop): the Mac and Linux app, first launch and updates
 - [Running a server](https://www.clots.app/docs/install): requirements, the clots command, systemd/launchd and building from source
 - [Remote access with Tailscale](https://www.clots.app/docs/remote-access): how to reach your bots from other devices over your private tailnet
+- [How to keep Claude Code running 24/7](https://www.clots.app/docs/keep-claude-code-running): tmux, background sessions, cron, cloud scheduled tasks and Clots compared
 - [Configuration](https://www.clots.app/docs/config): environment variables, ~/.clots data layout and permissions
 - [Architecture](https://www.clots.app/docs/architecture): how the server, sidecar, clients and push relay work together
 
