@@ -44,7 +44,7 @@ export const FEATURES: ReadonlyArray<FeaturePageData> = [
     title: "Live bot browser and takeover",
     headline: "Every bot has its own Chrome profile, and you can take over at any time",
     summary:
-      "Each bot runs a persistent Chrome browser with its own cookies and logins. Watch what it is doing live in the details pane, step in for a 2FA prompt or captcha, and share a site login with other bots in the same project without exposing passwords.",
+      "Each bot runs a persistent Chrome browser with its own cookies and logins. Watch what it is doing live in the details pane, type a login in the chat when a site asks for one, step in for a captcha, and share a site login with other bots in the same project without exposing passwords.",
     description:
       "Give every Claude Code bot its own persistent Chrome profile with live screen streaming, one-click human takeover for logins or captchas, and domain-scoped login sharing.",
     keywords: [
@@ -69,8 +69,17 @@ export const FEATURES: ReadonlyArray<FeaturePageData> = [
         body: "Whenever a bot opens a page, a live preview card appears in its details pane. Click it to open a full interactive window where your mouse, keyboard, and clipboard control the remote browser directly.",
         points: [
           "Includes tab controls, an address bar, back/forward/reload navigation, and one-click URL copy.",
-          "When a bot hits a login screen, 2FA check, captcha, or payment step, it calls request_handoff and pauses with a Needs you badge.",
+          "When a bot hits a captcha, a passkey prompt, or a payment step, it calls request_handoff and pauses with a Needs you badge.",
           "Complete the step yourself and click I am done so the bot immediately resumes from the same page.",
+        ],
+      },
+      {
+        title: "Type a login in the chat",
+        body: "When a site asks for a login, the bot shows a password card in the chat. You type the username, password, or one-time code there, and Clots fills it into the bot's browser and submits the form.",
+        points: [
+          "The card names the site that gets the login. Clots reads that name from the browser, not from the bot, and fills in nothing if the page has moved to another site.",
+          "The bot's browser commands wait until the password or code is gone from the page. Clots does not show either to the bot and does not save them.",
+          "You can also decline, or open the screen and log in there yourself.",
         ],
       },
       {
@@ -94,9 +103,9 @@ export const FEATURES: ReadonlyArray<FeaturePageData> = [
           "No. Every bot has its own separate Chrome profile directory on disk, so cookies and logins stay isolated per bot unless you explicitly share a single domain's session inside a project.",
       },
       {
-        question: "Does the bot ever see my password during a login handoff?",
+        question: "Does the bot see my password when I log in for it?",
         answer:
-          "No. You type directly into the live browser window during takeover, and login sharing copies only domain-scoped browser session data rather than raw credentials.",
+          "Not with the password card. Clots fills the password in itself and pauses the bot's browser commands until it is gone from the page. This guards the bot's normal tools, but it is not a sandbox: a bot runs as the same user as the server, so one that goes looking with its own script could still read the page during the fill. A takeover has no such pause, so use the card for passwords. Login sharing copies only the session data of one site, not the password.",
       },
       {
         question: "Does browser takeover work remotely over Tailscale?",

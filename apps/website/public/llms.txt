@@ -9,7 +9,8 @@ Clots is an independent project by Niels Segers, at https://www.clots.app and ht
 - Each bot is a Claude Code session, run through the Claude Agent SDK. It has one ongoing thread, and Clots resumes the same session after a restart.
 - A bot gets your Claude Code skills, plugins, MCP servers, claude.ai connectors and permission rules.
 - Each bot has a name, instructions, a model (Haiku, Sonnet, Opus or Fable), its own memory and its own skills. You and the bot can both edit its skills.
-- Each bot has its own browser profile with its own logins. You can watch its screen live and take over for a login, a captcha or a payment.
+- Each bot has its own browser profile with its own logins. You can watch its screen live and take over for a captcha, a passkey or a payment.
+- When a site asks for a login, the bot shows a password card in the chat. You type the username, password or one-time code there, and Clots fills it into the browser of the bot. Clots does not show the password or the code to the bot and does not save them. This is not a sandbox: a bot that goes looking with its own script could still read the page during the fill.
 - Routines send a prompt to a bot on a schedule, such as a morning briefing every day at 9:00. A routine runs in the conversation or in a clone.
 - Bots run in the auto permission mode of Claude Code. When its classifier cannot decide on a tool call, the bot asks you.
 - Bots can read and message the other bots of their project and clone a bot of their project to split a task. A bot under Personal can also read and message the bots of all projects. A project bot cannot reach Personal or other projects. A bot can reuse a site login of another bot in the same project when you allow it. A clone starts with a copy of the logins of the bot that it mirrors.
@@ -52,7 +53,7 @@ clots up
 ## Features
 
 - [Features overview](https://www.clots.app/features): summary of what every Clots bot can do
-- [Live bot browser & takeover](https://www.clots.app/features/browser): per-bot persistent Chrome profiles, live preview, captcha/login handoff, and domain login sharing
+- [Live bot browser & takeover](https://www.clots.app/features/browser): per-bot persistent Chrome profiles, live preview, a password card in the chat, captcha handoff, and domain login sharing
 - [Scheduled routines & always-on server](https://www.clots.app/features/routines): recurring cron prompts in main threads or clones, 24/7 over Tailscale
 - [Multi-bot teamwork, clones & PR reviews](https://www.clots.app/features/teamwork): project messaging, parallel clones, and inline GitHub PR review window
 - [Native Claude Code, skills, memory & approvals](https://www.clots.app/features/claude-code): Claude subscription login, inherited ~/.claude setup, private skills, and auto permissions
