@@ -751,6 +751,7 @@ export const makeDemo = ({ state, timeZone, onChange }: DemoOptions) =>
       StopTask: ({ botId }) => Effect.asVoid(findBot(botId)),
       ResolveHandoff: ({ botId }) => Effect.asVoid(findBot(botId)),
       ResolveLoginRequest: ({ botId }) => Effect.asVoid(findBot(botId)),
+      ResolveCredentialRequest: ({ botId }) => Effect.asVoid(findBot(botId)),
       StopBrowser: ({ botId }) => Effect.asVoid(findBot(botId)),
       NavigateBrowser: ({ botId }) => Effect.asVoid(findBot(botId)),
       FindLogins: ({ botId }) => Effect.as(findBot(botId), []),

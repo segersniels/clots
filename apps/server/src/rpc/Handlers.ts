@@ -442,6 +442,11 @@ export const HandlersLayer = ClotsRpcs.toLayer(
           Effect.andThen(sessions.resolveLoginRequest(botId, requestId, decision)),
         ),
 
+      ResolveCredentialRequest: ({ botId, requestId, values }) =>
+        requireBot(botId).pipe(
+          Effect.andThen(sessions.resolveCredentialRequest(botId, requestId, values)),
+        ),
+
       FindLogins: ({ botId, url }) =>
         requireBot(botId).pipe(Effect.flatMap((bot) => sessions.findLogins(bot, url))),
 

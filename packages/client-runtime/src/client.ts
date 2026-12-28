@@ -9,6 +9,7 @@ import {
   type BotModel,
   type BotSummary,
   type BrowserAction,
+  type CredentialField,
   type LoginDecision,
   type LoginSource,
   type Message,
@@ -39,6 +40,7 @@ import {
   Fiber,
   Layer,
   ManagedRuntime,
+  Redacted,
   Schedule as RetrySchedule,
   Semaphore,
   Stream,
@@ -211,6 +213,12 @@ export interface ClotsClient {
   /** Copies another bot's login on the site of a page into the bot's browser. It fails with a `LoginCopyFailed` that says why. */
   copyLogin(botId: BotId, fromBotId: BotId, url: string): Promise<void>;
   resolveLoginRequest(botId: BotId, requestId: string, decision: LoginDecision): Promise<void>;
+  /** Fills in the login that the bot asked for, or declines it with `null`. The caller forgets the values after the call. */
+  resolveCredentialRequest(
+    botId: BotId,
+    requestId: string,
+    values: { readonly [Field in CredentialField]?: string } | null,
+  ): Promise<void>;
   /** Adds a routine. With "clone", a clone of the bot runs it in its own thread. */
   createSchedule(
     botId: BotId,
@@ -808,6 +816,19 @@ export const makeClotsClient = (origin: string, options: ClotsClientOptions = {}
     copyLogin: (botId, fromBotId, url) => call((rpc) => rpc.CopyLogin({ botId, fromBotId, url })),
     resolveLoginRequest: (botId, requestId, decision) =>
       call((rpc) => rpc.ResolveLoginRequest({ botId, requestId, decision })),
+    resolveCredentialRequest: (botId, requestId, values) =>
+      call((rpc) =>
+        rpc.ResolveCredentialRequest({
+          botId,
+          requestId,
+          values:
+            values === null
+              ? null
+              : Object.fromEntries(
+                  Object.entries(values).map(([field, value]) => [field, Redacted.make(value)]),
+                ),
+        }),
+      ),
     createSchedule: (botId, cron, prompt, place) =>
       call((rpc) => rpc.CreateSchedule({ botId, cron, prompt, place })),
     updateSchedule: (id, cron, prompt, place) =>

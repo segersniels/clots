@@ -1301,6 +1301,8 @@ export const makeServers = (options: {
     copyLogin: (botId, fromBotId, url) => forBot(botId).copyLogin(botId, fromBotId, url),
     resolveLoginRequest: (botId, requestId, decision) =>
       forBot(botId).resolveLoginRequest(botId, requestId, decision),
+    resolveCredentialRequest: (botId, requestId, values) =>
+      forBot(botId).resolveCredentialRequest(botId, requestId, values),
 
     createSchedule: (botId, cron, prompt, place) =>
       forBot(botId).createSchedule(botId, cron, prompt, place),

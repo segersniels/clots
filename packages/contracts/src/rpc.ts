@@ -9,6 +9,7 @@ import {
   BotShape,
   BotModel,
   BotSummary,
+  CredentialValues,
   LoginDecision,
   LoginSource,
   Message,
@@ -438,6 +439,15 @@ export class ClotsRpcs extends RpcGroup.make(
   }),
   Rpc.make("ResolveLoginRequest", {
     payload: { botId: BotId, requestId: Schema.String, decision: LoginDecision },
+    error: BotNotFound,
+  }),
+  /** Fills in the login that the bot asked for, or declines it with `null`. The live state tells how the fill went. */
+  Rpc.make("ResolveCredentialRequest", {
+    payload: {
+      botId: BotId,
+      requestId: Schema.String,
+      values: Schema.NullOr(CredentialValues),
+    },
     error: BotNotFound,
   }),
 

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { runtimePaths } from "../paths.ts";
@@ -255,6 +255,28 @@ export const takeSharpPicture = (port: number, targetId: string) =>
     };
   });
 
+/** The file that makes the bot's browser commands wait while the server fills in a login. It holds the time when the wait ends at the latest. */
+export const browserHoldFile = (profile: string) => `${profile}.hold`;
+
+/** Waits until no login is being filled in, so the bot cannot look at the page while it holds the password. */
+export const waitForHold = async (profile: string) => {
+  const file = browserHoldFile(profile);
+
+  while (existsSync(file)) {
+    const until = Number(
+      await Bun.file(file)
+        .text()
+        .catch(() => "0"),
+    );
+
+    if (Date.now() >= until) {
+      return;
+    }
+
+    await Bun.sleep(100);
+  }
+};
+
 /**
  * Runs an agent-browser command for the bot whose Chrome the environment names. It starts that
  * Chrome first, so the real agent-browser can attach to it. Returns the command's exit code.
@@ -263,6 +285,10 @@ export const runAgentBrowserCommand = async (args: ReadonlyArray<string>) => {
   const port = Number(process.env.CLOTS_BROWSER_PORT);
   const executable = process.env.CLOTS_BROWSER_EXECUTABLE;
   const profile = process.env.CLOTS_BROWSER_PROFILE;
+
+  if (profile !== undefined) {
+    await waitForHold(profile);
+  }
 
   if (
     Number.isInteger(port) &&

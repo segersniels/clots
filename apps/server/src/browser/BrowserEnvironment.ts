@@ -136,18 +136,24 @@ export const makeBrowserEnvironment = (bot: StoredBot): Record<string, string> =
 };
 
 /**
+ * Lets agent-browser go of the bot's Chrome, which keeps its pages. The recordings and the logs of
+ * agent-browser end with it, and the bot's next command attaches again.
+ */
+export const detachAgentBrowser = (bot: StoredBot) =>
+  Bun.spawn([realAgentBrowser, "close"], {
+    env: { ...process.env, ...makeBrowserEnvironment(bot) },
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exited;
+
+/**
  * Closes the bot's browser. That frees its stream port for the next bot and stops Chromium from
  * writing to the bot's profile. A browser that hangs does not block the caller for long.
  */
 export const closeBrowser = (bot: StoredBot) =>
   Effect.promise(async () => {
     // agent-browser only lets go of a Chrome that it did not launch, so clots closes the bot's Chrome itself.
-    const detaching = Bun.spawn([realAgentBrowser, "close"], {
-      env: { ...process.env, ...makeBrowserEnvironment(bot) },
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    await detaching.exited;
+    await detachAgentBrowser(bot);
     await closeChrome(devToolsPort(bot), browserProfile(bot));
   }).pipe(Effect.timeout("15 seconds"), Effect.ignore);
 

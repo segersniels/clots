@@ -139,7 +139,7 @@ interface Cookie {
 }
 
 /** A DevTools connection to the browser target of one Chrome. */
-const connect = async (port: number) => {
+export const connect = async (port: number) => {
   const version = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()) as {
     webSocketDebuggerUrl: string;
   };

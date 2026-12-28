@@ -18,6 +18,8 @@ import type {
   Attachment,
   BotId,
   BotStatus,
+  CredentialRequest,
+  CredentialValues,
   LoginDecision,
   LoginRequest,
   LoginSource,
@@ -53,6 +55,7 @@ import {
   Option,
   PubSub,
   Queue,
+  Redacted,
   Scope,
   Stream,
 } from "effect";
@@ -76,10 +79,16 @@ import { isRunning, readPages } from "../browser/BotChrome.ts";
 import {
   botChrome,
   closeBrowser,
+  detachAgentBrowser,
   devToolsPort,
   isBrowserIdle,
   makeBrowserEnvironment,
 } from "../browser/BrowserEnvironment.ts";
+import {
+  fillCredentials,
+  findCredentialForm,
+  type CredentialInputs,
+} from "../browser/Credentials.ts";
 import { copyLogin, copySiteData, findLoginSources, siteOf } from "../browser/Logins.ts";
 import {
   botsInProjectOf,
@@ -116,6 +125,15 @@ import {
 const HANDOFF_TOOL = "request_handoff";
 
 const LOGIN_TOOL = "request_login";
+
+/** The tool that asks the operator to type a login in the chat. */
+const CREDENTIALS_TOOL = "request_credentials";
+
+/** How long the password card says that the fill failed before it leaves. */
+const CREDENTIALS_FAILED_MS = 5000;
+
+/** The fields of a login form, in the order of the password card. */
+const CREDENTIAL_FIELDS = ["username", "password", "code"] as const;
 
 /** How long the login card says that the copy worked before it leaves. */
 const LOGIN_DONE_MS = 1200;
@@ -403,6 +421,7 @@ const IDLE: ThreadLiveState = {
   approvals: [],
   handoff: null,
   loginRequest: null,
+  credentialRequest: null,
   tasks: [],
 };
 
@@ -428,6 +447,8 @@ interface BotRuntime {
   readonly approvals: Map<string, (decision: ApprovalDecision) => void>;
   finishHandoff: (() => void) | null;
   finishLoginRequest: ((decision: LoginDecision) => void) | null;
+  /** Gives the waiting password card its answer: the values, or `null` when the operator declined. */
+  finishCredentialRequest: ((values: CredentialValues | null) => void) | null;
   /** The sites whose logins in other bots the bot heard about. It hears about each site once. */
   readonly loginHints: Set<string>;
   /** The images that the running steps opened, by step id. The trace of those steps shows them. */
@@ -539,7 +560,7 @@ const systemPromptFor = (bot: StoredBot) =>
     "Answer a message directly. Read files or run commands only when the task needs them.",
     "You have a browser: use the `agent-browser` CLI through Bash. Run `agent-browser skills get core` before the first use. Your browser closes after 30 idle minutes. The next command reopens its tabs, which reload: check which tab is active.",
     "Your browser session and profile are already set in the environment. Do not pass `--session` or `--profile`, or the operator cannot see your browser.",
-    `When a page needs the operator (a login, a captcha, a payment), call the ${HANDOFF_TOOL} tool and wait.`,
+    `When a page asks for a login, call the ${CREDENTIALS_TOOL} tool. The operator types it in the chat and you never see it. Never ask for a password in a message. When a page needs the operator for something else (a captcha, a passkey, a payment), call the ${HANDOFF_TOOL} tool and wait.`,
     "To show the operator an image or a video, such as a screenshot or a screen recording, save it in your notes directory or the project directory and embed it in your reply with markdown image syntax and its absolute path: `![What it shows](/absolute/path/demo.mp4)`. The thread then shows it on every device. A bare path shows only as text.",
     bot.parentName === null
       ? ""
@@ -627,6 +648,12 @@ export class BotSessions extends Context.Service<
     findLogins(bot: StoredBot, url: string): Effect.Effect<ReadonlyArray<LoginSource>>;
     /** Copies another bot's login on the site of a page into the bot's browser, for the take-over window. */
     copyLogin(bot: StoredBot, source: StoredBot, url: string): Effect.Effect<void, LoginCopyFailed>;
+    /** Fills in the login that the bot asked for, or declines it with `null`. */
+    resolveCredentialRequest(
+      botId: BotId,
+      requestId: string,
+      values: CredentialValues | null,
+    ): Effect.Effect<void>;
     resolveLoginRequest(
       botId: BotId,
       requestId: string,
@@ -689,6 +716,7 @@ export class BotSessions extends Context.Service<
           approvals: new Map(),
           finishHandoff: null,
           finishLoginRequest: null,
+          finishCredentialRequest: null,
           loginHints: new Set(),
           stepImages: new Map(),
           subagentCalls: new Set(),
@@ -833,7 +861,8 @@ export class BotSessions extends Context.Service<
             // The handoff and the login request are themselves requests to the operator, so they need no approval.
             if (
               toolName === `mcp__clots__${HANDOFF_TOOL}` ||
-              toolName === `mcp__clots__${LOGIN_TOOL}`
+              toolName === `mcp__clots__${LOGIN_TOOL}` ||
+              toolName === `mcp__clots__${CREDENTIALS_TOOL}`
             ) {
               resolve({ behavior: "allow", updatedInput: input });
 
@@ -1759,7 +1788,7 @@ export class BotSessions extends Context.Service<
             ),
             tool(
               HANDOFF_TOOL,
-              "Ask the operator to take over your browser, for example for a login or a captcha. Returns when the operator is done.",
+              "Ask the operator to take over your browser, for example for a captcha or a passkey. Returns when the operator is done.",
               { reason: z.string().describe("What the operator must do, in one sentence.") },
               async ({ reason }) => {
                 await new Promise<void>((resolve) => {
@@ -1778,6 +1807,119 @@ export class BotSessions extends Context.Service<
                     },
                   ],
                 };
+              },
+            ),
+            tool(
+              CREDENTIALS_TOOL,
+              `Ask the operator to type a login for the page that your browser shows. Open the login page first, and point to the inputs that the page shows now, each with a CSS selector such as input[name="email"]. An @ref of agent-browser does not work. The operator types the values in the chat, and the server fills them in and submits the form. You never see the values. When a site asks for the username and the password on separate pages, call this once for each page. For a captcha or a passkey, use ${HANDOFF_TOOL}.`,
+              {
+                username: z
+                  .string()
+                  .optional()
+                  .describe("The input for the username or the email address."),
+                password: z.string().optional().describe("The password input."),
+                code: z
+                  .string()
+                  .optional()
+                  .describe("The input for a one-time code. For one box per digit, the first box."),
+              },
+              async (selectors) => {
+                const inputs = Object.fromEntries(
+                  Object.entries(selectors).filter(([, selector]) => selector !== undefined),
+                ) as CredentialInputs;
+                const fields = CREDENTIAL_FIELDS.filter((field) => inputs[field] !== undefined);
+                if (fields.length === 0) {
+                  return toolText("Point to at least one input of the page.");
+                }
+
+                // The card and the takeover share one place, so a second request would hide the first.
+                if (
+                  runtime.live.handoff !== null ||
+                  runtime.live.credentialRequest?.state === "filling"
+                ) {
+                  return toolText("Another request already waits for the operator.");
+                }
+
+                const chrome = botChrome(self);
+                if (chrome === undefined) {
+                  return toolText(
+                    `clots runs no Chrome of its own here, so it cannot fill in a login. Use ${HANDOFF_TOOL}.`,
+                  );
+                }
+
+                const form = await findCredentialForm(chrome.port, inputs);
+                if (form === undefined) {
+                  return toolText(
+                    "No page of your browser shows all these inputs. Check the selectors. The password must be a real password input. Point only to inputs that the page shows now.",
+                  );
+                }
+
+                const id = crypto.randomUUID();
+                const request: CredentialRequest = {
+                  id,
+                  host: form.host,
+                  ...(form.pageHost === undefined ? {} : { pageHost: form.pageHost }),
+                  fields,
+                  state: "asking",
+                };
+                const answer = await new Promise<CredentialValues | "takeover" | null>(
+                  (resolve) => {
+                    runtime.finishCredentialRequest = resolve;
+                    // A client that does not know the card shows this takeover, so the bot is never stuck.
+                    runtime.finishHandoff = () => resolve("takeover");
+                    setLive(runtime, {
+                      credentialRequest: request,
+                      handoff: { id, reason: `Log in on ${form.host}` },
+                      status: "waiting",
+                    });
+                  },
+                );
+                runtime.finishCredentialRequest = null;
+                runtime.finishHandoff = null;
+
+                const leaveCard = (credentialRequest: CredentialRequest | null) =>
+                  setLive(runtime, {
+                    credentialRequest,
+                    handoff: null,
+                    status: statusWhileRunning({ ...runtime.live, handoff: null }),
+                  });
+
+                if (answer === "takeover") {
+                  leaveCard(null);
+
+                  return toolText(
+                    "The operator logged in by taking over your browser. Take a snapshot to see the page.",
+                  );
+                }
+
+                if (answer === null) {
+                  leaveCard(null);
+
+                  return toolText("declined");
+                }
+
+                leaveCard({ ...request, state: "filling" });
+                const values = Object.fromEntries(
+                  fields.map((field) => [field, Redacted.value(answer[field]!)]),
+                );
+                const result = await fillCredentials(chrome, form, inputs, values, () =>
+                  detachAgentBrowser(self),
+                );
+                leaveCard({ ...request, ...result });
+                setTimeout(
+                  () => {
+                    if (runtime.live.credentialRequest?.id === id) {
+                      setLive(runtime, { credentialRequest: null });
+                    }
+                  },
+                  result.state === "done" ? LOGIN_DONE_MS : CREDENTIALS_FAILED_MS,
+                );
+
+                return toolText(
+                  result.state === "done"
+                    ? "Filled in and submitted. Take a snapshot to see the page. When it still shows the form, the site refused the login, and the password field is empty again."
+                    : `failed: ${result.error}`,
+                );
               },
             ),
             tool(
@@ -1816,7 +1958,7 @@ export class BotSessions extends Context.Service<
                 if (source === undefined) {
                   return toolText(
                     reference === undefined
-                      ? `No other bot in your project is logged in on ${host}. Use ${HANDOFF_TOOL} to ask the operator to log in.`
+                      ? `No other bot in your project is logged in on ${host}. Use ${CREDENTIALS_TOOL} to ask the operator for the login.`
                       : `${reference} is not a bot of your project that is logged in on ${host}.`,
                   );
                 }
@@ -2204,6 +2346,13 @@ export class BotSessions extends Context.Service<
                 false,
               );
               needsStatus = true;
+            }
+
+            // The tool that waits for a login ends with the stopped turn, so its card leaves too.
+            if (runtime.stopping && runtime.live.credentialRequest?.state === "asking") {
+              runtime.finishCredentialRequest = null;
+              runtime.finishHandoff = null;
+              setLive(runtime, { credentialRequest: null, handoff: null });
             }
 
             runtime.stopping = false;
@@ -2615,6 +2764,7 @@ export class BotSessions extends Context.Service<
                 runtime.approvals.clear();
                 runtime.finishHandoff = null;
                 runtime.finishLoginRequest = null;
+                runtime.finishCredentialRequest = null;
                 runtime.wakeUps = [];
                 setLive(runtime, IDLE);
               }),
@@ -3099,6 +3249,20 @@ export class BotSessions extends Context.Service<
               handoff: null,
               status: statusWhileRunning({ ...runtime.live, handoff: null }),
             });
+          }),
+
+        resolveCredentialRequest: (botId, requestId, values) =>
+          Effect.sync(() => {
+            const runtime = runtimeFor(botId);
+            const request = runtime.live.credentialRequest;
+            const complete =
+              values === null || request?.fields.every((field) => values[field] !== undefined);
+
+            if (request?.id !== requestId || request.state !== "asking" || !complete) {
+              return;
+            }
+
+            runtime.finishCredentialRequest?.(values);
           }),
 
         findLogins: (bot, url) =>

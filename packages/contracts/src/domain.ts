@@ -229,6 +229,37 @@ export type LoginRequest = typeof LoginRequest.Type;
 export const LoginDecision = Schema.Literals(["allow", "skip"]);
 export type LoginDecision = typeof LoginDecision.Type;
 
+/** A field of a login form that the operator can fill in from the chat. */
+export const CredentialField = Schema.Literals(["username", "password", "code"]);
+export type CredentialField = typeof CredentialField.Type;
+
+/**
+ * A request from the bot for the operator to type a login in the chat. The server fills it into the
+ * bot's browser page. `done` and `failed` stay shortly after the fill, so the card can say how it
+ * went. No state holds what the operator typed.
+ */
+export const CredentialRequest = Schema.Struct({
+  id: Schema.String,
+  /** The host that gets the login, with its port, as the browser reports it. It does not come from the bot. */
+  host: Schema.String,
+  /** The host of the page around the form, when the form is a frame from another host. */
+  pageHost: Schema.optional(Schema.String),
+  /** The fields that the form needs, in the order of the card. */
+  fields: Schema.Array(CredentialField),
+  state: Schema.Literals(["asking", "filling", "done", "failed"]),
+  /** Why the fill failed, in the `failed` state. */
+  error: Schema.optional(Schema.String),
+});
+export type CredentialRequest = typeof CredentialRequest.Type;
+
+/** What the operator typed. `Redacted` keeps each value out of logs and errors. */
+export const CredentialValues = Schema.Struct({
+  username: Schema.optional(Schema.RedactedFromValue(Schema.String)),
+  password: Schema.optional(Schema.RedactedFromValue(Schema.String)),
+  code: Schema.optional(Schema.RedactedFromValue(Schema.String)),
+});
+export type CredentialValues = typeof CredentialValues.Type;
+
 /** A task that runs in the background of a bot's session, such as a subagent. */
 export const BackgroundTask = Schema.Struct({
   id: Schema.String,
@@ -246,6 +277,12 @@ export const ThreadLiveState = Schema.Struct({
   approvals: Schema.Array(PendingApproval),
   handoff: Schema.NullOr(Handoff),
   loginRequest: Schema.NullOr(LoginRequest),
+  /**
+   * A server from before this field leaves it out. While the request waits, `handoff` has the same
+   * id, so a client from before this field offers the takeover instead. A client that knows this
+   * field shows only the password card.
+   */
+  credentialRequest: Schema.optional(Schema.NullOr(CredentialRequest)),
   /** The work that runs in the background. It can outlive the turn that started it. */
   tasks: Schema.Array(BackgroundTask),
   /**

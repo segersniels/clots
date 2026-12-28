@@ -58,6 +58,7 @@ import {
 } from "../sent-messages.ts";
 import { readCachedThread, saveCachedThread } from "../thread-cache.ts";
 import { Composer } from "./Composer.tsx";
+import { CredentialCard } from "./CredentialCard.tsx";
 import { PullRequestRow } from "./PullRequestRow.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
@@ -1056,6 +1057,14 @@ export function Chat({
   }
 
   const loginLeaving = live.loginRequest === null;
+  const credentialRequest = live.credentialRequest ?? null;
+  // The password card leaves in the same way.
+  const [shownCredentials, setShownCredentials] = useState(credentialRequest);
+  if (credentialRequest !== null && credentialRequest !== shownCredentials) {
+    setShownCredentials(credentialRequest);
+  }
+
+  const credentialsLeaving = credentialRequest === null;
   // The running turn belongs at the live end, so an old part of the thread does not show it.
   const showsLive = searchWindow === null || windowJoined;
 
@@ -1179,7 +1188,32 @@ export function Chat({
                   </MessageScrollerItem>
                 ))}
 
-              {showsLive && live.handoff !== null && (
+              {showsLive && shownCredentials !== null && (
+                <MessageScrollerItem messageId={shownCredentials.id} className={`pt-3 ${ENTER}`}>
+                  <div
+                    inert={credentialsLeaving}
+                    onTransitionEnd={(event) =>
+                      event.target === event.currentTarget &&
+                      credentialsLeaving &&
+                      setShownCredentials(null)
+                    }
+                    className={`transition-[opacity,translate] duration-200 ease-out ${credentialsLeaving ? "translate-y-2 opacity-0 motion-reduce:translate-y-0" : ""}`}
+                  >
+                    <FromBot>
+                      <CredentialCard
+                        key={shownCredentials.id}
+                        botId={botId}
+                        botName={botName}
+                        request={shownCredentials}
+                        onOpenScreen={onOpenScreen}
+                      />
+                    </FromBot>
+                  </div>
+                </MessageScrollerItem>
+              )}
+
+              {/* The password card brings a takeover along for older clients, which the card replaces here. */}
+              {showsLive && live.handoff !== null && credentialRequest === null && (
                 <MessageScrollerItem messageId={live.handoff.id} className={`pt-3 ${ENTER}`}>
                   <FromBot>
                     <p className="font-medium">Take over {botName}'s screen</p>
