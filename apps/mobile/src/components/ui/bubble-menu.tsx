@@ -70,8 +70,11 @@ export function BubbleMenu({ actions, disabled, children }: BubbleMenuProps) {
       const visible = Math.max(bottom - top, 0);
       const lifted = Math.min(visible, windowHeight * LIFTED_SHARE);
 
-      // The middle stays, so the part lifts from where it is.
-      setVisiblePart({ width, height: lifted, above: top - y + (visible - lifted) / 2 });
+      // A part that is too tall keeps the end of the message, or its start when only that is on the screen.
+      const showsOnlyStart = y >= top && y + height > bottom;
+      const cut = showsOnlyStart ? 0 : visible - lifted;
+
+      setVisiblePart({ width, height: lifted, above: top - y + cut });
     });
 
   const endPress = () => clearTimeout(press.current);
@@ -104,7 +107,12 @@ export function BubbleMenu({ actions, disabled, children }: BubbleMenuProps) {
                     overflow: "hidden",
                   }}
                 >
-                  <View style={{ marginTop: -visiblePart.above }}>{children}</View>
+                  {/* Out of the layout, because the height of the part would cut the text short. */}
+                  <View
+                    style={{ position: "absolute", top: -visiblePart.above, left: 0, right: 0 }}
+                  >
+                    {children}
+                  </View>
                 </View>
               </RNHostView>
             )}
