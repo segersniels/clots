@@ -37,6 +37,12 @@ const PRESS_SETTLES_MS = 120;
 const THREAD_EDGE = 56;
 
 /**
+ * How much of the screen a lifted part can fill. iOS keeps room for the menu, about a third of the
+ * screen, and crops all four sides of a part that is taller than the rest.
+ */
+const LIFTED_SHARE = 0.6;
+
+/**
  * Keeps the copy from adding its height to the bubble in the thread. The native view takes a style,
  * but the types of `@expo/ui` leave it out.
  */
@@ -61,7 +67,11 @@ export function BubbleMenu({ actions, disabled, children }: BubbleMenuProps) {
     bubble.current?.measureInWindow((_x, y, width, height) => {
       const top = Math.max(y, insets.top + THREAD_EDGE);
       const bottom = Math.min(y + height, windowHeight - insets.bottom - THREAD_EDGE);
-      setVisiblePart({ width, height: Math.max(bottom - top, 0), above: top - y });
+      const visible = Math.max(bottom - top, 0);
+      const lifted = Math.min(visible, windowHeight * LIFTED_SHARE);
+
+      // The middle stays, so the part lifts from where it is.
+      setVisiblePart({ width, height: lifted, above: top - y + (visible - lifted) / 2 });
     });
 
   const endPress = () => clearTimeout(press.current);
