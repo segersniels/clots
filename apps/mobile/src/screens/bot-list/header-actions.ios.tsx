@@ -1,5 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 
+import { useCssVariable } from "@/hooks/use-css-variable";
 import { useStore } from "@/hooks/use-store";
 import { inboxOpen, setInboxOpen } from "@/utils/inbox";
 
@@ -13,6 +14,7 @@ export function HeaderActions() {
   const router = useRouter();
   const inbox = useStore(inboxOpen);
   const dotShown = useInboxDot();
+  const sentColor = useCssVariable("--bubble-sent");
 
   // The inbox view already shows what needs the operator, so only the project view carries the dot.
   let inboxIcon: "tray.fill" | "tray.badge" | "tray" = "tray";
@@ -29,6 +31,8 @@ export function HeaderActions() {
         icon={inboxIcon}
         separateBackground
         accessibilityLabel="Inbox"
+        // The prominent style fills the glass with the tint, which shows that the inbox view is open.
+        {...(inbox && { variant: "prominent" as const, tintColor: sentColor })}
         onPress={() => setInboxOpen(!inbox)}
       />
       <Stack.Toolbar.Spacer width={8} />

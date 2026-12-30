@@ -13,6 +13,7 @@ import { useInboxDot } from "./inbox";
 export function HeaderActions() {
   const foreground = useCssVariable("--foreground");
   const background = useCssVariable("--background");
+  const sentForeground = useCssVariable("--bubble-sent-foreground");
   const inbox = useStore(inboxOpen);
   // The inbox view already shows what needs the operator, so only the project view carries the dot.
   const dotShown = useInboxDot() && !inbox;
@@ -29,10 +30,10 @@ export function HeaderActions() {
               onPress={() => setInboxOpen(!inbox)}
               hitSlop={HEADER_HIT_SLOP}
               // The circle shows that the inbox view is open. Its box stays the same, so the icons do not move, and the margin keeps the gap to Search.
-              className={`size-9 items-center justify-center rounded-full ${inbox ? "bg-secondary" : ""}`}
+              className={`size-9 items-center justify-center rounded-full ${inbox ? "bg-bubble-sent" : ""}`}
               style={{ marginHorizontal: -7 }}
             >
-              <Inbox size={22} color={foreground} />
+              <Inbox size={22} color={inbox ? sentForeground : foreground} />
               {dotShown && (
                 <View
                   className="absolute top-[5px] right-[5px] size-2 rounded-full bg-attention"
