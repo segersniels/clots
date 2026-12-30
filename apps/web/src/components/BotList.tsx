@@ -1107,7 +1107,7 @@ export function BotList() {
           size="icon"
           aria-label="Inbox"
           aria-pressed={inboxShown}
-          className={`relative rounded-full ${inboxShown ? "bg-foreground text-background hover:bg-foreground/90" : ""}`}
+          className={`relative rounded-full ${inboxShown ? "bg-bubble-sent text-bubble-sent-foreground hover:bg-bubble-sent/80" : ""}`}
           onClick={() => setSidebarView(inboxShown ? "projects" : "inbox")}
         >
           <InboxIcon />
